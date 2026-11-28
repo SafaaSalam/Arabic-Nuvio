@@ -293,6 +293,19 @@
     },
     {
       "type": "series",
+      "id": "src_akwam_series",
+      "name": "Akwam — Latest Series",
+      "pageSize": 50,
+      "extra": [
+        {
+          "name": "skip",
+          "isRequired": false
+        }
+      ],
+      "showInHome": true
+    },
+    {
+      "type": "series",
       "id": "src_krmzy_series",
       "name": "Krmzy — Latest Series",
       "pageSize": 50,
@@ -318,9 +331,35 @@
       "showInHome": true
     },
     {
+      "type": "series",
+      "id": "src_5tv_series",
+      "name": "5TV — Latest Series",
+      "pageSize": 50,
+      "extra": [
+        {
+          "name": "skip",
+          "isRequired": false
+        }
+      ],
+      "showInHome": true
+    },
+    {
       "type": "movie",
       "id": "src_aflaam_movies",
       "name": "Aflaam — Latest Movies",
+      "pageSize": 50,
+      "extra": [
+        {
+          "name": "skip",
+          "isRequired": false
+        }
+      ],
+      "showInHome": true
+    },
+    {
+      "type": "series",
+      "id": "src_aflaam_series",
+      "name": "Aflaam — Latest Series",
       "pageSize": 50,
       "extra": [
         {
@@ -344,9 +383,48 @@
       "showInHome": true
     },
     {
+      "type": "movie",
+      "id": "src_tuniflix_movies",
+      "name": "TuniFlix — Latest Movies",
+      "pageSize": 50,
+      "extra": [
+        {
+          "name": "skip",
+          "isRequired": false
+        }
+      ],
+      "showInHome": true
+    },
+    {
       "type": "series",
       "id": "src_anim3rb_series",
       "name": "Anime3rb — Latest Series",
+      "pageSize": 50,
+      "extra": [
+        {
+          "name": "skip",
+          "isRequired": false
+        }
+      ],
+      "showInHome": true
+    },
+    {
+      "type": "series",
+      "id": "src_anime4up_series",
+      "name": "Anime4Up — Latest Series",
+      "pageSize": 50,
+      "extra": [
+        {
+          "name": "skip",
+          "isRequired": false
+        }
+      ],
+      "showInHome": true
+    },
+    {
+      "type": "series",
+      "id": "src_animerco_series",
+      "name": "Animerco — Latest Series",
       "pageSize": 50,
       "extra": [
         {

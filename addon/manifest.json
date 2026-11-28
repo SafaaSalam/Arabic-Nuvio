@@ -305,6 +305,19 @@
       "showInHome": true
     },
     {
+      "type": "movie",
+      "id": "src_tuktukcima_movies",
+      "name": "TukTukcima — Latest Movies",
+      "pageSize": 50,
+      "extra": [
+        {
+          "name": "skip",
+          "isRequired": false
+        }
+      ],
+      "showInHome": true
+    },
+    {
       "type": "series",
       "id": "src_krmzy_series",
       "name": "Krmzy — Latest Series",
@@ -477,6 +490,19 @@
       "type": "series",
       "id": "src_myseed_series",
       "name": "MySeed — Latest Series",
+      "pageSize": 50,
+      "extra": [
+        {
+          "name": "skip",
+          "isRequired": false
+        }
+      ],
+      "showInHome": true
+    },
+    {
+      "type": "movie",
+      "id": "src_egybet_movies",
+      "name": "EGYBET — Latest Movies",
       "pageSize": 50,
       "extra": [
         {

@@ -970,6 +970,8 @@ async function main() {
 
   for (const cat of allExtraCatalogs) {
     if (cat.idPrefix) cat.metas = store.dedupe(groupEpisodeItems(cat));
+    // Episode grouping turns episode-like titles into series; a movie row must only hold movies.
+    if (cat.type === "movie" && Array.isArray(cat.metas)) cat.metas = cat.metas.filter((m) => !m || m.type !== "series");
   }
 
   const restoreProviders = isLocalOnly
@@ -1356,7 +1358,7 @@ async function main() {
       const tail = r.metas.slice(PAGE_SIZE);
       const enrichedHead = await imdb.enrichItems(head, imdbBudget, sourceToImdb);
       const enrichedTail = tail.length > 0 ? await imdb.enrichItems(tail, tailBudget, sourceToImdb) : [];
-      r.metas = store.dedupe([...enrichedHead, ...enrichedTail]);
+      r.metas = store.dedupe([...enrichedHead, ...enrichedTail]).filter((m) => !m || !r.type || m.type === r.type);
       for (const m of r.metas) {
         if (/^tt\d+$/i.test(m.id)) {
           totalEnriched++;

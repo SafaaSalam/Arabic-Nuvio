@@ -122,8 +122,11 @@ for (const prefix of manifest.idPrefixes || []) {
   );
   for (const type of ["movie", "series"]) {
     const catalogId = `src_${sourceKey}_${type === "movie" ? "movies" : "series"}`;
+    // Sources without playable titles have no catalog file and no collection (the sync drops empty rows).
+    if (!fs.existsSync(path.join(ADDON, "catalog", type, `${catalogId}.json`))) continue;
     const metas = catalogMetas(type, catalogId);
-    if (metas && metas.length > 0 && !defined.has(`${type}/${catalogId}`)) {
+    if (!metas || metas.length === 0) continue;
+    if (!defined.has(`${type}/${catalogId}`)) {
       errors.push(`Populated ${type} catalog missing from manifest for idPrefix ${prefix}: ${catalogId}`);
     }
     if (!collectionCatalogs.has(`${type}:${catalogId}`)) {

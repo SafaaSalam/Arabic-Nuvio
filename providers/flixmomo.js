@@ -424,6 +424,47 @@ async function extractMediaFromHtml(htmlRaw, pageUrl, baseUrl) {
   return results;
 }
 
+// FlixMomo has no streams of its own (its site embeds third-party players by TMDB id), so resolve the
+// VixSrc embed server directly: /api/<movie|tv>/<tmdb>[/<s>/<e>] -> embed page -> signed HLS master playlist.
+async function flixmomoStreams(rawId, mediaType, season, episode) {
+  var isMovie = String(mediaType || "movie").toLowerCase() === "movie";
+  var clean = String(rawId || "").replace(/^(?:tmdb:|movie:|series:|tv:|flixmomo_)/i, "").split(":")[0].trim();
+  var tmdbId = /^\d+$/.test(clean) ? clean : null;
+  if (!tmdbId && /^tt\d+$/i.test(clean)) {
+    var found = await safeJsonFetch("https://api.themoviedb.org/3/find/" + clean + "?api_key=" + getTmdbKey() + "&external_source=imdb_id");
+    if (found) {
+      var list = isMovie
+        ? (found.movie_results && found.movie_results.length ? found.movie_results : found.tv_results)
+        : (found.tv_results && found.tv_results.length ? found.tv_results : found.movie_results);
+      if (list && list.length) tmdbId = String(list[0].id);
+    }
+  }
+  if (!tmdbId) return [];
+  var base = "https://vixsrc.to";
+  var apiPath = isMovie ? "movie/" + tmdbId : "tv/" + tmdbId + "/" + (season || 1) + "/" + (episode || 1);
+  var api = await safeJsonFetch(base + "/api/" + apiPath, { headers: { Referer: base + "/" } });
+  if (!api || !api.src) return [];
+  var embed = await safeTextFetch(base + api.src, { headers: { Referer: base + "/" } });
+  if (!embed || !embed.text) return [];
+  var token = embed.text.match(/'token':\s*'([^']+)'/);
+  var expires = embed.text.match(/'expires':\s*'([^']+)'/);
+  var pl = embed.text.match(/url:\s*'(https?:\/\/[^']+\/playlist\/[^']+)'/);
+  if (!token || !expires || !pl) return [];
+  // No "h=1": that flag makes the playlist host answer 403.
+  var master = pl[1] + "?token=" + token[1] + "&expires=" + expires[1];
+  return [{
+    name: PROVIDER_NAME + " - VixSrc",
+    title: PROVIDER_NAME + " • VixSrc (HLS, multi-audio + subtitles)",
+    url: master,
+    quality: "1080p",
+    language: "en",
+    provider: PROVIDER_ID,
+    type: "hls",
+    headers: { "User-Agent": USER_AGENT, "Referer": base + "/" },
+    subtitles: []
+  }];
+}
+
 async function getStreams(tmdbId, mediaType, season, episode) {
   try {
     var mainUrl = getMainUrl();
@@ -431,6 +472,11 @@ async function getStreams(tmdbId, mediaType, season, episode) {
     if (idParts.length >= 3 && (season == null || episode == null)) {
       if (season == null && /^\d+$/.test(idParts[1])) season = parseInt(idParts[1], 10);
       if (episode == null && /^\d+$/.test(idParts[2])) episode = parseInt(idParts[2], 10);
+    }
+
+    if (PROVIDER_ID === "flixmomo") {
+      var fmStreams = await flixmomoStreams(tmdbId, mediaType, season, episode);
+      if (fmStreams.length) return fmStreams;
     }
 
     // Special handler for TVgarden (Famelack Live Channels JSON)

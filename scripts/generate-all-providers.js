@@ -629,9 +629,10 @@ const PROVIDERS_CATALOG = [
   },
   {
     id: "flixmomo",
+    preserveFile: true, // hand-edited: resolves VixSrc embed streams directly (see providers/flixmomo.js)
     name: "CVN-FlixMomo",
     description: "FlixMomo — Movies and series",
-    version: "1.0.0",
+    version: "1.0.1",
     mainUrl: "https://flixmomo.city",
     logo: "https://www.google.com/s2/favicons?domain=flixmomo.city&sz=128",
     supportedTypes: ["movie", "tv"],

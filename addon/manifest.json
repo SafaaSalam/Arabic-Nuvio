@@ -227,6 +227,32 @@
       "showInHome": true
     },
     {
+      "type": "movie",
+      "id": "src_cinemana_movies",
+      "name": "Cinemana — Latest Movies",
+      "pageSize": 50,
+      "extra": [
+        {
+          "name": "skip",
+          "isRequired": false
+        }
+      ],
+      "showInHome": true
+    },
+    {
+      "type": "series",
+      "id": "src_cinemana_series",
+      "name": "Cinemana — Latest Series",
+      "pageSize": 50,
+      "extra": [
+        {
+          "name": "skip",
+          "isRequired": false
+        }
+      ],
+      "showInHome": true
+    },
+    {
       "type": "series",
       "id": "src_3isk_series",
       "name": "3isk — Latest Series",
@@ -267,45 +293,6 @@
     },
     {
       "type": "series",
-      "id": "src_akwam_series",
-      "name": "Akwam — Latest Series",
-      "pageSize": 50,
-      "extra": [
-        {
-          "name": "skip",
-          "isRequired": false
-        }
-      ],
-      "showInHome": true
-    },
-    {
-      "type": "movie",
-      "id": "src_tuktukcima_movies",
-      "name": "TukTukcima — Latest Movies",
-      "pageSize": 50,
-      "extra": [
-        {
-          "name": "skip",
-          "isRequired": false
-        }
-      ],
-      "showInHome": true
-    },
-    {
-      "type": "series",
-      "id": "src_lodynet_series",
-      "name": "LodyNet — Latest Series",
-      "pageSize": 50,
-      "extra": [
-        {
-          "name": "skip",
-          "isRequired": false
-        }
-      ],
-      "showInHome": true
-    },
-    {
-      "type": "series",
       "id": "src_krmzy_series",
       "name": "Krmzy — Latest Series",
       "pageSize": 50,
@@ -321,19 +308,6 @@
       "type": "series",
       "id": "src_aia2tv_series",
       "name": "Asia2TV — Latest Series",
-      "pageSize": 50,
-      "extra": [
-        {
-          "name": "skip",
-          "isRequired": false
-        }
-      ],
-      "showInHome": true
-    },
-    {
-      "type": "series",
-      "id": "src_5tv_series",
-      "name": "5TV — Latest Series",
       "pageSize": 50,
       "extra": [
         {
@@ -370,9 +344,9 @@
       "showInHome": true
     },
     {
-      "type": "movie",
-      "id": "src_tuniflix_movies",
-      "name": "TuniFlix — Latest Movies",
+      "type": "series",
+      "id": "src_anim3rb_series",
+      "name": "Anime3rb — Latest Series",
       "pageSize": 50,
       "extra": [
         {
@@ -397,125 +371,8 @@
     },
     {
       "type": "movie",
-      "id": "src_moviesmod_movies",
-      "name": "Moviesmod — Latest Movies",
-      "pageSize": 50,
-      "extra": [
-        {
-          "name": "skip",
-          "isRequired": false
-        }
-      ],
-      "showInHome": true
-    },
-    {
-      "type": "series",
-      "id": "src_moviesmod_series",
-      "name": "Moviesmod — Latest Series",
-      "pageSize": 50,
-      "extra": [
-        {
-          "name": "skip",
-          "isRequired": false
-        }
-      ],
-      "showInHome": true
-    },
-    {
-      "type": "movie",
-      "id": "src_bollyflix_movies",
-      "name": "Bollyflix — Latest Movies",
-      "pageSize": 50,
-      "extra": [
-        {
-          "name": "skip",
-          "isRequired": false
-        }
-      ],
-      "showInHome": true
-    },
-    {
-      "type": "series",
-      "id": "src_bollyflix_series",
-      "name": "Bollyflix — Latest Series",
-      "pageSize": 50,
-      "extra": [
-        {
-          "name": "skip",
-          "isRequired": false
-        }
-      ],
-      "showInHome": true
-    },
-    {
-      "type": "movie",
       "id": "src_moviesdrive_movies",
       "name": "MoviesDrive — Latest Movies",
-      "pageSize": 50,
-      "extra": [
-        {
-          "name": "skip",
-          "isRequired": false
-        }
-      ],
-      "showInHome": true
-    },
-    {
-      "type": "series",
-      "id": "src_moviesdrive_series",
-      "name": "MoviesDrive — Latest Series",
-      "pageSize": 50,
-      "extra": [
-        {
-          "name": "skip",
-          "isRequired": false
-        }
-      ],
-      "showInHome": true
-    },
-    {
-      "type": "movie",
-      "id": "src_aflamstream_movies",
-      "name": "AflamStream — Latest Movies",
-      "pageSize": 50,
-      "extra": [
-        {
-          "name": "skip",
-          "isRequired": false
-        }
-      ],
-      "showInHome": true
-    },
-    {
-      "type": "movie",
-      "id": "src_egybet_movies",
-      "name": "EGYBET — Latest Movies",
-      "pageSize": 50,
-      "extra": [
-        {
-          "name": "skip",
-          "isRequired": false
-        }
-      ],
-      "showInHome": true
-    },
-    {
-      "type": "series",
-      "id": "src_egybet_series",
-      "name": "EGYBET — Latest Series",
-      "pageSize": 50,
-      "extra": [
-        {
-          "name": "skip",
-          "isRequired": false
-        }
-      ],
-      "showInHome": true
-    },
-    {
-      "type": "series",
-      "id": "src_qdrama_series",
-      "name": "QDrama — Latest Series",
       "pageSize": 50,
       "extra": [
         {
@@ -529,6 +386,32 @@
       "type": "movie",
       "id": "src_myseed_movies",
       "name": "MySeed — Latest Movies",
+      "pageSize": 50,
+      "extra": [
+        {
+          "name": "skip",
+          "isRequired": false
+        }
+      ],
+      "showInHome": true
+    },
+    {
+      "type": "series",
+      "id": "src_myseed_series",
+      "name": "MySeed — Latest Series",
+      "pageSize": 50,
+      "extra": [
+        {
+          "name": "skip",
+          "isRequired": false
+        }
+      ],
+      "showInHome": true
+    },
+    {
+      "type": "series",
+      "id": "src_qdrama_series",
+      "name": "QDrama — Latest Series",
       "pageSize": 50,
       "extra": [
         {

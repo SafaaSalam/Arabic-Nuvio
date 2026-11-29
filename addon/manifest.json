@@ -319,6 +319,19 @@
     },
     {
       "type": "series",
+      "id": "src_lodynet_series",
+      "name": "LodyNet — Latest Series",
+      "pageSize": 50,
+      "extra": [
+        {
+          "name": "skip",
+          "isRequired": false
+        }
+      ],
+      "showInHome": true
+    },
+    {
+      "type": "series",
       "id": "src_krmzy_series",
       "name": "Krmzy — Latest Series",
       "pageSize": 50,

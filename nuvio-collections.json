@@ -243,7 +243,7 @@
     "id": "3isk-collection",
     "title": "3isk — Turkish Drama",
     "name": "3isk — Turkish Drama",
-    "backdropImageUrl": "https://3iskk.xyz/wp-content/uploads/2025/09/guller-ve-gunahlar-1.jpg",
+    "backdropImageUrl": "https://3iskk.xyz/wp-content/uploads/2026/08/uzak-sehir-sezon-3.jpg",
     "pinToTop": false,
     "focusGlowEnabled": true,
     "viewMode": "TABBED_GRID",
@@ -253,12 +253,12 @@
         "id": "folder-src_3isk_series",
         "title": "Latest Series",
         "name": "Latest Series",
-        "coverImageUrl": "https://3iskk.xyz/wp-content/uploads/2025/09/guller-ve-gunahlar-1.jpg",
+        "coverImageUrl": "https://3iskk.xyz/wp-content/uploads/2026/08/uzak-sehir-sezon-3.jpg",
         "focusGifEnabled": true,
         "coverEmoji": "📺",
         "tileShape": "POSTER",
         "hideTitle": false,
-        "heroBackdropUrl": "https://3iskk.xyz/wp-content/uploads/2025/09/guller-ve-gunahlar-1.jpg",
+        "heroBackdropUrl": "https://3iskk.xyz/wp-content/uploads/2026/08/uzak-sehir-sezon-3.jpg",
         "titleLogoUrl": "https://3esk.onl/wp-content/uploads/2021/01/3isk-logo.png",
         "sources": [
           {
@@ -282,7 +282,7 @@
     "id": "alooytv-collection",
     "title": "AlooyTv — Gulf, Arabic & Turkish Series",
     "name": "AlooyTv — Gulf, Arabic & Turkish Series",
-    "backdropImageUrl": "https://ga.alooytv16.xyz/uploads/video_thumb/2016.jpg",
+    "backdropImageUrl": "https://ga.alooytv16.xyz/uploads/video_thumb/1637.jpg",
     "pinToTop": false,
     "focusGlowEnabled": true,
     "viewMode": "TABBED_GRID",
@@ -292,12 +292,12 @@
         "id": "folder-src_alooytv_series",
         "title": "Latest Series",
         "name": "Latest Series",
-        "coverImageUrl": "https://ga.alooytv16.xyz/uploads/video_thumb/2016.jpg",
+        "coverImageUrl": "https://ga.alooytv16.xyz/uploads/video_thumb/1637.jpg",
         "focusGifEnabled": true,
         "coverEmoji": "📺",
         "tileShape": "POSTER",
         "hideTitle": false,
-        "heroBackdropUrl": "https://ga.alooytv16.xyz/uploads/video_thumb/2016.jpg",
+        "heroBackdropUrl": "https://ga.alooytv16.xyz/uploads/video_thumb/1637.jpg",
         "titleLogoUrl": "https://fitnur.com/uploads/avatars/c5ae8dadf88bcea9549657ec451a1563.jpg",
         "sources": [
           {
@@ -417,6 +417,45 @@
             "addonId": "org.nuvio.arabic.cinemana",
             "type": "movie",
             "catalogId": "src_tuktukcima_movies"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "lodynet-collection",
+    "title": "LodyNet — Turkish & Asian Series",
+    "name": "LodyNet — Turkish & Asian Series",
+    "backdropImageUrl": "https://lodynet.watch/wp-content/uploads/2015/08/raaz-1-147x220.jpg",
+    "pinToTop": false,
+    "focusGlowEnabled": true,
+    "viewMode": "TABBED_GRID",
+    "showAllTab": false,
+    "folders": [
+      {
+        "id": "folder-src_lodynet_series",
+        "title": "Latest Series",
+        "name": "Latest Series",
+        "coverImageUrl": "https://lodynet.watch/wp-content/uploads/2015/08/raaz-1-147x220.jpg",
+        "focusGifEnabled": true,
+        "coverEmoji": "📺",
+        "tileShape": "POSTER",
+        "hideTitle": false,
+        "heroBackdropUrl": "https://lodynet.watch/wp-content/uploads/2015/08/raaz-1-147x220.jpg",
+        "titleLogoUrl": "https://lodynet.watch/wp-content/themes/Lodynet2020/Img/Logo.webp",
+        "sources": [
+          {
+            "provider": "addon",
+            "addonId": "org.nuvio.arabic.cinemana",
+            "type": "series",
+            "catalogId": "src_lodynet_series"
+          }
+        ],
+        "catalogSources": [
+          {
+            "addonId": "org.nuvio.arabic.cinemana",
+            "type": "series",
+            "catalogId": "src_lodynet_series"
           }
         ]
       }

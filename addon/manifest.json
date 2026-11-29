@@ -461,6 +461,32 @@
       "showInHome": true
     },
     {
+      "type": "series",
+      "id": "src_witanime_series",
+      "name": "WitAnime — Latest Series",
+      "pageSize": 50,
+      "extra": [
+        {
+          "name": "skip",
+          "isRequired": false
+        }
+      ],
+      "showInHome": true
+    },
+    {
+      "type": "series",
+      "id": "src_animephoenix_series",
+      "name": "Anime Phoenix — Latest Series",
+      "pageSize": 50,
+      "extra": [
+        {
+          "name": "skip",
+          "isRequired": false
+        }
+      ],
+      "showInHome": true
+    },
+    {
       "type": "movie",
       "id": "src_replaymatch_movies",
       "name": "FullMatchShows — Latest Movies",

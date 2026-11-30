@@ -243,7 +243,7 @@
     "id": "3isk-collection",
     "title": "3isk — Turkish Drama",
     "name": "3isk — Turkish Drama",
-    "backdropImageUrl": "https://3iskk.xyz/wp-content/uploads/2026/08/teskilat-7.png",
+    "backdropImageUrl": "https://3iskk.xyz/wp-content/uploads/2026/09/Omur-Usta-2.jpg",
     "pinToTop": false,
     "focusGlowEnabled": true,
     "viewMode": "TABBED_GRID",
@@ -253,12 +253,12 @@
         "id": "folder-src_3isk_series",
         "title": "Latest Series",
         "name": "Latest Series",
-        "coverImageUrl": "https://3iskk.xyz/wp-content/uploads/2026/08/teskilat-7.png",
+        "coverImageUrl": "https://3iskk.xyz/wp-content/uploads/2026/09/Omur-Usta-2.jpg",
         "focusGifEnabled": true,
         "coverEmoji": "📺",
         "tileShape": "POSTER",
         "hideTitle": false,
-        "heroBackdropUrl": "https://3iskk.xyz/wp-content/uploads/2026/08/teskilat-7.png",
+        "heroBackdropUrl": "https://3iskk.xyz/wp-content/uploads/2026/09/Omur-Usta-2.jpg",
         "titleLogoUrl": "https://3esk.onl/wp-content/uploads/2021/01/3isk-logo.png",
         "sources": [
           {
@@ -321,7 +321,7 @@
     "id": "akwam-collection",
     "title": "Akwam — Movies & Series",
     "name": "Akwam — Movies & Series",
-    "backdropImageUrl": "https://live.metahub.space/background/medium/tt42643242/img",
+    "backdropImageUrl": "https://live.metahub.space/background/medium/tt50016818/img",
     "pinToTop": false,
     "focusGlowEnabled": true,
     "viewMode": "TABBED_GRID",
@@ -331,12 +331,12 @@
         "id": "folder-src_akwam_movies",
         "title": "Latest Movies",
         "name": "Latest Movies",
-        "coverImageUrl": "https://live.metahub.space/poster/small/tt42643242/img",
+        "coverImageUrl": "https://live.metahub.space/poster/small/tt50016818/img",
         "focusGifEnabled": true,
         "coverEmoji": "🎬",
         "tileShape": "POSTER",
         "hideTitle": false,
-        "heroBackdropUrl": "https://live.metahub.space/background/medium/tt42643242/img",
+        "heroBackdropUrl": "https://live.metahub.space/background/medium/tt50016818/img",
         "titleLogoUrl": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQ2vuGLv4zY3XpoN2jza2unCQ95xFfypfe-h3k3xteMbGxl7taw-ziXyNg&s=10",
         "sources": [
           {
@@ -957,6 +957,72 @@
     ]
   },
   {
+    "id": "moviesmod-collection",
+    "title": "Moviesmod — Hindi & English Movies",
+    "name": "Moviesmod — Hindi & English Movies",
+    "backdropImageUrl": "https://images.metahub.space/background/medium/tt40311603/img",
+    "pinToTop": false,
+    "focusGlowEnabled": true,
+    "viewMode": "TABBED_GRID",
+    "showAllTab": true,
+    "folders": [
+      {
+        "id": "folder-src_moviesmod_movies",
+        "title": "Latest Movies",
+        "name": "Latest Movies",
+        "coverImageUrl": "https://images.metahub.space/poster/small/tt40311603/img",
+        "focusGifEnabled": true,
+        "coverEmoji": "🎬",
+        "tileShape": "POSTER",
+        "hideTitle": false,
+        "heroBackdropUrl": "https://images.metahub.space/background/medium/tt40311603/img",
+        "titleLogoUrl": "https://www.google.com/s2/favicons?domain=moviesmod.meme&sz=128",
+        "sources": [
+          {
+            "provider": "addon",
+            "addonId": "org.nuvio.arabic.cinemana",
+            "type": "movie",
+            "catalogId": "src_moviesmod_movies"
+          }
+        ],
+        "catalogSources": [
+          {
+            "addonId": "org.nuvio.arabic.cinemana",
+            "type": "movie",
+            "catalogId": "src_moviesmod_movies"
+          }
+        ]
+      },
+      {
+        "id": "folder-src_moviesmod_series",
+        "title": "Latest Series",
+        "name": "Latest Series",
+        "coverImageUrl": "https://images.metahub.space/poster/small/tt39365612/img",
+        "focusGifEnabled": true,
+        "coverEmoji": "📺",
+        "tileShape": "POSTER",
+        "hideTitle": false,
+        "heroBackdropUrl": "https://images.metahub.space/background/medium/tt39365612/img",
+        "titleLogoUrl": "https://www.google.com/s2/favicons?domain=moviesmod.meme&sz=128",
+        "sources": [
+          {
+            "provider": "addon",
+            "addonId": "org.nuvio.arabic.cinemana",
+            "type": "series",
+            "catalogId": "src_moviesmod_series"
+          }
+        ],
+        "catalogSources": [
+          {
+            "addonId": "org.nuvio.arabic.cinemana",
+            "type": "series",
+            "catalogId": "src_moviesmod_series"
+          }
+        ]
+      }
+    ]
+  },
+  {
     "id": "moviesdrive-collection",
     "title": "MoviesDrive — Hindi & English Movies",
     "name": "MoviesDrive — Hindi & English Movies",
@@ -1143,7 +1209,7 @@
     "id": "flixmomo-collection",
     "title": "FlixMomo — Movies & Series",
     "name": "FlixMomo — Movies & Series",
-    "backdropImageUrl": "https://images.metahub.space/background/medium/tt38077943/img",
+    "backdropImageUrl": "https://images.metahub.space/background/medium/tt37267166/img",
     "pinToTop": false,
     "focusGlowEnabled": true,
     "viewMode": "TABBED_GRID",
@@ -1153,12 +1219,12 @@
         "id": "folder-src_flixmomo_movies",
         "title": "Latest Movies",
         "name": "Latest Movies",
-        "coverImageUrl": "https://images.metahub.space/poster/small/tt38077943/img",
+        "coverImageUrl": "https://images.metahub.space/poster/small/tt37267166/img",
         "focusGifEnabled": true,
         "coverEmoji": "🎬",
         "tileShape": "POSTER",
         "hideTitle": false,
-        "heroBackdropUrl": "https://images.metahub.space/background/medium/tt38077943/img",
+        "heroBackdropUrl": "https://images.metahub.space/background/medium/tt37267166/img",
         "titleLogoUrl": "https://www.google.com/s2/favicons?domain=flixmomo.city&sz=128",
         "sources": [
           {
@@ -1180,12 +1246,12 @@
         "id": "folder-src_flixmomo_series",
         "title": "Latest Series",
         "name": "Latest Series",
-        "coverImageUrl": "https://images.metahub.space/poster/small/tt7631058/img",
+        "coverImageUrl": "https://images.metahub.space/poster/small/tt31510819/img",
         "focusGifEnabled": true,
         "coverEmoji": "📺",
         "tileShape": "POSTER",
         "hideTitle": false,
-        "heroBackdropUrl": "https://images.metahub.space/background/medium/tt7631058/img",
+        "heroBackdropUrl": "https://images.metahub.space/background/medium/tt31510819/img",
         "titleLogoUrl": "https://www.google.com/s2/favicons?domain=flixmomo.city&sz=128",
         "sources": [
           {

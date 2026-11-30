@@ -501,6 +501,32 @@
     },
     {
       "type": "movie",
+      "id": "src_moviesmod_movies",
+      "name": "Moviesmod — Latest Movies",
+      "pageSize": 50,
+      "extra": [
+        {
+          "name": "skip",
+          "isRequired": false
+        }
+      ],
+      "showInHome": true
+    },
+    {
+      "type": "series",
+      "id": "src_moviesmod_series",
+      "name": "Moviesmod — Latest Series",
+      "pageSize": 50,
+      "extra": [
+        {
+          "name": "skip",
+          "isRequired": false
+        }
+      ],
+      "showInHome": true
+    },
+    {
+      "type": "movie",
       "id": "src_moviesdrive_movies",
       "name": "MoviesDrive — Latest Movies",
       "pageSize": 50,

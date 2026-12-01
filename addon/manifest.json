@@ -565,6 +565,19 @@
       "showInHome": true
     },
     {
+      "type": "series",
+      "id": "src_moviesdrive_series",
+      "name": "MoviesDrive — Latest Series",
+      "pageSize": 50,
+      "extra": [
+        {
+          "name": "skip",
+          "isRequired": false
+        }
+      ],
+      "showInHome": true
+    },
+    {
       "type": "movie",
       "id": "src_myseed_movies",
       "name": "MySeed — Latest Movies",

@@ -29,6 +29,8 @@ const CINEMANA_BASE_URL = "https://cinemana.shabakaty.cc";
 const CINEMANA_API = `${CINEMANA_BASE_URL}/api/android`;
 const ADDON_ID = "org.nuvio.arabic.cinemana";
 const LOCAL_ONLY_SOURCES = new Set(["cinemana", "cee", "cimanow", "egydeadca"]);
+// Cinemana and CEE stay playback-only: their rows exist for the collections but are hidden from the home screen.
+const HIDDEN_HOME_PROVIDERS = new Set(["cinemana", "cee"]);
 
 const USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36";
 
@@ -597,7 +599,8 @@ async function main() {
   const existingHealth = isLocalOnly && fs.existsSync(path.join(ROOT_DIR, "data", "health.json"))
     ? JSON.parse(fs.readFileSync(path.join(ROOT_DIR, "data", "health.json"), "utf8")).sources || {}
     : {};
-  const ADDON_LOGO_URL = "https://raw.githubusercontent.com/SafaaSalam/Arabic-Nuvio/main/assets/icons/Arabic-Nuvio.png";
+  const REPO_SLUG = process.env.NUVIO_REPO_SLUG || process.env.GITHUB_REPOSITORY || "SafaaSalam/Arabic-Nuvio";
+  const ADDON_LOGO_URL = `https://raw.githubusercontent.com/${REPO_SLUG}/main/assets/icons/Arabic-Nuvio.png`;
   console.log("🔄 Syncing from https://github.com/Abodabodd/re-3arabi (cinemana) and https://cinemana.shabakaty.cc ...");
 
   const seedData = loadSeedData();
@@ -627,7 +630,7 @@ async function main() {
       iconUrl: ADDON_LOGO_URL,
       manifestVersion: 1,
       pluginLists: [
-        "https://raw.githubusercontent.com/SafaaSalam/Arabic-Nuvio/main/plugins.json"
+        `https://raw.githubusercontent.com/${REPO_SLUG}/main/plugins.json`
       ]
     });
     console.log("✅ Wrote repo.json");
@@ -1565,7 +1568,7 @@ async function main() {
       const tabTitle = isMovie ? "Latest Movies" : "Latest Series";
       const emoji = isMovie ? "🎬" : "📺";
       newIds.add(id);
-      catalogDefinitions.push({ type: g.type, id, name: `${pName} — ${tabTitle}`, pageSize: PAGE_SIZE, extra: [{ name: "skip", isRequired: false }], showInHome: true });
+      catalogDefinitions.push({ type: g.type, id, name: `${pName} — ${tabTitle}`, pageSize: PAGE_SIZE, extra: [{ name: "skip", isRequired: false }], showInHome: !HIDDEN_HOME_PROVIDERS.has(g.provider) });
       store.writePagedCatalog(g.type, id, metas);
       const cover = (metas.find(m => m.poster) || {}).poster || g.logo;
       const backdrop = (metas[0] && (metas[0].background || metas[0].poster)) || cover;

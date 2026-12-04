@@ -1,6 +1,6 @@
 /**
  * CimaLight | سيما لايت - Nuvio JS Provider
- * Repository: https://github.com/SafaaSalam/Arabic-Nuvio
+ * Repository: https://github.com/nerdjb/Arabic-Nuvio
  *
  * Compatible with:
  * - NuvioTV (QuickJS 1.0.5)
@@ -8,11 +8,15 @@
  */
 
 var DEFAULT_MAIN_URL = "https://r.cimalight.co";
+var FALLBACK_URLS = ["https://cimalight.co"];
+var DOMAIN_CACHE = null;
+var DOMAIN_PROBED = false;
 var DEFAULT_TMDB_API_KEY = "8265bd1679663a7ea12ac168da84d2e8";
 var PROVIDER_ID = "cimalight";
 var PROVIDER_NAME = "CimaLight | سيما لايت";
 var CUSTOM_PREFIX = "cimalight_";
 var SEARCH_PATH = "/search.php?keywords={query}";
+var SEARCH_PATHS = ["/search.php?keywords={query}","/?s={query}","/search?q={query}","/search/?q={query}","/search/{query}"];
 var USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36";
 
 function getSettings() {
@@ -20,10 +24,81 @@ function getSettings() {
   return s || {};
 }
 
+function candidateUrls() {
+  var list = [DEFAULT_MAIN_URL];
+  for (var i = 0; i < FALLBACK_URLS.length; i++) {
+    if (FALLBACK_URLS[i] && list.indexOf(FALLBACK_URLS[i]) === -1) list.push(FALLBACK_URLS[i]);
+  }
+  return list;
+}
+
+// Nuvio's HTTP stack rejects headers containing raw non-ASCII characters
+// (e.g. "Unexpected char 0x627"), so every URL sent as a header value must be percent-encoded.
+function encodeHeaderUrl(url) {
+  var s = String(url || "");
+  if (!s) return s;
+  var out = "";
+  for (var i = 0; i < s.length; i++) {
+    if (s.charCodeAt(i) <= 0x7F) {
+      out += s.charAt(i);
+      continue;
+    }
+    // Collect the whole non-ASCII run so surrogate pairs are encoded correctly.
+    var run = "";
+    while (i < s.length && s.charCodeAt(i) > 0x7F) {
+      run += s.charAt(i);
+      i++;
+    }
+    i--;
+    out += encodeURIComponent(run).toUpperCase();
+  }
+  return out;
+}
+
+// Never lets a raw non-ASCII URL reach fetch(): encodes Referer/Home/Origin style header values.
+function safeHeaders(extraHeaders) {
+  var headers = Object.assign({}, extraHeaders || {});
+  for (var key in headers) {
+    if (!Object.prototype.hasOwnProperty.call(headers, key)) continue;
+    if (typeof headers[key] === "string" && headers[key].indexOf("http") !== -1) {
+      headers[key] = encodeHeaderUrl(headers[key]);
+    }
+  }
+  return headers;
+}
+
 function getMainUrl() {
   var s = getSettings();
   var domain = (s.domain && String(s.domain).trim()) ? String(s.domain).trim() : DEFAULT_MAIN_URL;
   return domain.replace(/\/+$/, "");
+}
+
+// Resolves the working domain once per session: any HTTP answer (even a 403 challenge page)
+// proves the domain is alive, so a reachable domain wins over a dead one, and 2xx/3xx domains
+// are preferred over blocked ones. The last known good domain is cached for the session.
+async function resolveMainUrl() {
+  var s = getSettings();
+  if (s.domain && String(s.domain).trim()) return String(s.domain).trim().replace(/\/+$/, "");
+  if (DOMAIN_CACHE) return DOMAIN_CACHE;
+  if (DOMAIN_PROBED) return DEFAULT_MAIN_URL.replace(/\/+$/, "");
+  DOMAIN_PROBED = true;
+  if (typeof fetch !== "function") return DEFAULT_MAIN_URL.replace(/\/+$/, "");
+  var candidates = candidateUrls();
+  var accepted = null;
+  for (var i = 0; i < candidates.length; i++) {
+    try {
+      var res = await fetch(candidates[i], { method: "HEAD", headers: safeHeaders({ "User-Agent": USER_AGENT }) });
+      if (!res || res.status >= 500) continue;
+      if (res.status >= 200 && res.status < 400) {
+        DOMAIN_CACHE = candidates[i].replace(/\/+$/, "");
+        return DOMAIN_CACHE;
+      }
+      if (!accepted) accepted = candidates[i];
+    } catch (e) { /* unreachable: try the next domain */ }
+  }
+  var picked = accepted || DEFAULT_MAIN_URL;
+  DOMAIN_CACHE = picked.replace(/\/+$/, "");
+  return DOMAIN_CACHE;
 }
 
 function getTmdbKey() {
@@ -36,10 +111,10 @@ function getTmdbKey() {
 async function safeTextFetch(url, options) {
   try {
     var opts = options || {};
-    var headers = Object.assign({
+    var headers = safeHeaders(Object.assign({
       "User-Agent": USER_AGENT,
       "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
-    }, opts.headers || {});
+    }, opts.headers || {}));
     var res = await fetch(url, {
       method: opts.method || "GET",
       headers: headers,
@@ -56,10 +131,10 @@ async function safeTextFetch(url, options) {
 async function safeJsonFetch(url, options) {
   try {
     var opts = options || {};
-    var headers = Object.assign({
+    var headers = safeHeaders(Object.assign({
       "User-Agent": USER_AGENT,
       "Accept": "application/json, text/plain, */*"
-    }, opts.headers || {});
+    }, opts.headers || {}));
     var res = await fetch(url, {
       method: opts.method || "GET",
       headers: headers,
@@ -160,6 +235,27 @@ function urlIsEpisode(url, episode) {
   return !!sx && parseInt(sx[1], 10) === wantEp;
 }
 
+// Registrable domain of a host: "w.fasel-hd.net" and "fasel-hd.net" are the same site,
+// which matters because many Arabic sites bounce between rotating subdomains.
+function siteKey(hostname) {
+  var h = String(hostname || "").toLowerCase().replace(/^www\./, "");
+  if (!h) return "";
+  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(h)) return h;
+  var parts = h.split(".");
+  var take = 2;
+  var last = parts[parts.length - 1];
+  var secondLast = parts.length > 1 ? parts[parts.length - 2] : "";
+  if (last.length <= 3 && ["co", "com", "net", "org", "gov", "edu", "ac"].indexOf(secondLast) !== -1) take = 3;
+  return parts.slice(-take).join(".");
+}
+
+function sameSite(pageHost, href) {
+  if (!pageHost) return true;
+  var hrefHost = "";
+  try { hrefHost = new URL(href).hostname; } catch (e) { return false; }
+  return siteKey(pageHost) === siteKey(hrefHost);
+}
+
 // Picks the search result whose title/URL best matches one of the wanted titles.
 // An exact title match beats a whole-word match, which beats a plain substring match.
 // With no match at all it returns null (a wrong show is worse than no result), except when the
@@ -177,7 +273,7 @@ function pickBestSearchResult(html, pageUrl, titles) {
   var cands = [];
   while ((m = re.exec(html)) !== null) {
     var href = m[1];
-    if (host && href.indexOf(host) === -1) continue;
+    if (!sameSite(host, href)) continue;
     if (/\/(?:category|tag|genre|page|search|login|register|contact|wp-content|wp-admin|feed|author)\b/i.test(href)) continue;
     if (href.replace(/\/+$/, "") === String(pageUrl).replace(/\/+$/, "")) continue;
     if (cands.indexOf(href) === -1) cands.push(href);
@@ -203,6 +299,51 @@ function fixUrl(url, baseUrl) {
   if (u.indexOf("//") === 0) return "https:" + u;
   if (u.indexOf("/") === 0) return baseUrl + u;
   return baseUrl + "/" + u;
+}
+
+// Fallback domains that are not the one currently in use.
+function otherDomainUrls(currentBaseUrl) {
+  var out = [];
+  var current = String(currentBaseUrl || "").replace(/\/+$/, "");
+  for (var i = 0; i < FALLBACK_URLS.length; i++) {
+    var d = String(FALLBACK_URLS[i] || "").replace(/\/+$/, "");
+    if (d && d !== current) out.push(d);
+  }
+  return out;
+}
+
+// Captured links are reused on whichever domain is currently answering, so an old
+// subdomain stored at sync time does not break playback after the site moves.
+function moveSlugToDomain(slug, baseUrl) {
+  var s = String(slug || "");
+  if (!s) return "";
+  if (s.indexOf("http://") !== 0 && s.indexOf("https://") !== 0) return fixUrl(s, baseUrl);
+  var base = String(baseUrl || "").replace(/\/+$/, "");
+  var baseHost = base.replace(/^https?:\/\//, "").toLowerCase();
+  var rest = s.replace(/^https?:\/\//, "");
+  var slash = rest.indexOf("/");
+  var host = (slash === -1 ? rest : rest.slice(0, slash)).toLowerCase();
+  if (siteKey(host) === siteKey(baseHost)) return s;
+  return base + (slash === -1 ? "" : rest.slice(slash));
+}
+
+// Search every title variant (Arabic / English / original) in parallel instead of one after another.
+// Each domain is tried with every known search path, because sites that change domain often
+// change their search URL too (WordPress /?s= vs /search.php?keywords= vs /search/{q}).
+async function searchTargetUrl(baseUrl, targetInfo) {
+  var searchTitles = (targetInfo && targetInfo.titles ? targetInfo.titles : []).slice(0, 2);
+  for (var pi = 0; pi < SEARCH_PATHS.length; pi++) {
+    var path = SEARCH_PATHS[pi];
+    var found = await Promise.all(searchTitles.map(function (q) {
+      var sUrl = baseUrl + path.replace("{query}", encodeURIComponent(q));
+      return safeTextFetch(sUrl, { headers: { Referer: baseUrl + "/" } }).then(function (sRes) {
+        if (!sRes || !sRes.text) return null;
+        return pickBestSearchResult(sRes.text, sRes.url || baseUrl, targetInfo.titles);
+      }).catch(function () { return null; });
+    }));
+    for (var fi = 0; fi < found.length; fi++) { if (found[fi]) return found[fi]; }
+  }
+  return null;
 }
 
 function unpackDeanEdwards(evalText) {
@@ -426,7 +567,7 @@ async function extractMediaFromHtml(htmlRaw, pageUrl, baseUrl) {
 
 async function getStreams(tmdbId, mediaType, season, episode) {
   try {
-    var mainUrl = getMainUrl();
+    var mainUrl = await resolveMainUrl();
     var idParts = String(tmdbId || "").split(":");
     if (idParts.length >= 3 && (season == null || episode == null)) {
       if (season == null && /^\d+$/.test(idParts[1])) season = parseInt(idParts[1], 10);
@@ -461,39 +602,40 @@ async function getStreams(tmdbId, mediaType, season, episode) {
     }
 
     var targetInfo = await resolveTargetInfo(tmdbId, mediaType);
+    var capturedSlug = targetInfo.customSlug || null;
+    var episodeResolved = false;
+    var pageRes = null;
     var targetUrl = null;
 
-    if (targetInfo.customSlug) {
-      targetUrl = targetInfo.customSlug.indexOf("http") === 0
-        ? targetInfo.customSlug
-        : fixUrl(targetInfo.customSlug, mainUrl);
-    } else {
-      // Search every title variant (Arabic / English / original) in parallel instead of one after another.
-      var searchTitles = targetInfo.titles.slice(0, 3);
-      var found = await Promise.all(searchTitles.map(function (q) {
-        var sUrl = mainUrl + SEARCH_PATH.replace("{query}", encodeURIComponent(q));
-        return safeTextFetch(sUrl, { headers: { Referer: mainUrl + "/" } }).then(function (sRes) {
-          if (!sRes || !sRes.text) return null;
-          return pickBestSearchResult(sRes.text, sRes.url || mainUrl, targetInfo.titles);
-        }).catch(function () { return null; });
-      }));
-      for (var fi = 0; fi < found.length; fi++) { if (found[fi]) { targetUrl = found[fi]; break; } }
-    }
-
-    if (!targetUrl) return [];
-
-    var episodeResolved = false;
-    if (String(mediaType || "").toLowerCase() !== "movie" && episode != null && targetInfo.customSlug) {
+    // TV episode scraped at sync time: prefer the exact episode URL over re-resolving the series page.
+    if (String(mediaType || "").toLowerCase() !== "movie" && episode != null && capturedSlug) {
       var epMeta = await lookupEpisodeMeta(tmdbId, season, episode);
       if (epMeta && epMeta.episodeUrl) {
-        targetUrl = epMeta.episodeUrl;
+        capturedSlug = epMeta.episodeUrl;
         episodeResolved = true;
       } else if (epMeta && epMeta.website) {
-        targetUrl = epMeta.website;
+        capturedSlug = epMeta.website;
       }
     }
 
-    var pageRes = await safeTextFetch(targetUrl, { headers: { Referer: mainUrl + "/" } });
+    // Try the primary domain first, then every fallback domain: sites rename their subdomain
+    // constantly, and one dead domain should not make the whole provider return nothing.
+    var domainTries = [mainUrl].concat(otherDomainUrls(mainUrl));
+    for (var di = 0; di < domainTries.length; di++) {
+      var baseUrl = domainTries[di];
+      targetUrl = capturedSlug
+        ? moveSlugToDomain(capturedSlug, baseUrl)
+        : await searchTargetUrl(baseUrl, targetInfo);
+      if (!targetUrl) continue;
+      pageRes = await safeTextFetch(targetUrl, { headers: { Referer: baseUrl + "/" } });
+      if (pageRes && pageRes.text) {
+        mainUrl = baseUrl;
+        DOMAIN_CACHE = baseUrl;
+        break;
+      }
+      pageRes = null;
+    }
+
     if (!pageRes || !pageRes.text) return [];
     var html = pageRes.text;
     var finalPageUrl = pageRes.url || targetUrl;
@@ -540,10 +682,10 @@ async function getStreams(tmdbId, mediaType, season, episode) {
         language: "ar",
         provider: PROVIDER_ID,
         type: isHls ? "hls" : "mp4",
-        headers: {
+        headers: safeHeaders({
           "User-Agent": USER_AGENT,
           "Referer": item.referer || finalPageUrl
-        },
+        }),
         subtitles: []
       });
     }

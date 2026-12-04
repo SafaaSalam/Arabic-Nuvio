@@ -9,6 +9,10 @@
 
 var GATEWAY_URL = "https://fitnur.com/alooytv";
 var FALLBACK_DOMAIN = "https://ga.alooytv16.xyz";
+var DEFAULT_MAIN_URL = FALLBACK_DOMAIN;
+var FALLBACK_URLS = [];
+var DOMAIN_CACHE = null;
+var DOMAIN_PROBED = false;
 var DEFAULT_TMDB_API_KEY = "8265bd1679663a7ea12ac168da84d2e8";
 var PROVIDER_NAME = "AlooyTv";
 var USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36";
@@ -33,10 +37,10 @@ function decodeIdSlug(slug) {
 async function safeTextFetch(url, options) {
   try {
     var opts = options || {};
-    var headers = Object.assign({
+    var headers = safeHeaders(Object.assign({
       "User-Agent": USER_AGENT,
       "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
-    }, opts.headers || {});
+    }, opts.headers || {}));
     var res = await fetch(url, {
       method: opts.method || "GET",
       headers: headers,
@@ -54,13 +58,80 @@ async function safeJsonFetch(url) {
   try {
     var res = await fetch(url, {
       method: "GET",
-      headers: { "User-Agent": USER_AGENT, "Accept": "application/json" }
+      headers: safeHeaders({ "User-Agent": USER_AGENT, "Accept": "application/json" })
     });
     if (!res || !res.ok || res.status === 0) return null;
     return await res.json();
   } catch (e) {
     return null;
   }
+}
+
+// Nuvio's HTTP stack rejects headers containing raw non-ASCII characters
+// (e.g. "Unexpected char 0x627"), so every URL used as a header value is percent-encoded.
+function encodeHeaderUrl(url) {
+  var s = String(url || "");
+  if (!s) return s;
+  var out = "";
+  for (var i = 0; i < s.length; i++) {
+    if (s.charCodeAt(i) <= 0x7F) {
+      out += s.charAt(i);
+      continue;
+    }
+    var run = "";
+    while (i < s.length && s.charCodeAt(i) > 0x7F) {
+      run += s.charAt(i);
+      i++;
+    }
+    i--;
+    out += encodeURIComponent(run).toUpperCase();
+  }
+  return out;
+}
+
+function safeHeaders(extraHeaders) {
+  var headers = Object.assign({}, extraHeaders || {});
+  for (var key in headers) {
+    if (!Object.prototype.hasOwnProperty.call(headers, key)) continue;
+    if (typeof headers[key] === "string" && headers[key].indexOf("http") !== -1) {
+      headers[key] = encodeHeaderUrl(headers[key]);
+    }
+  }
+  return headers;
+}
+
+function candidateUrls() {
+  var list = [DEFAULT_MAIN_URL];
+  for (var i = 0; i < FALLBACK_URLS.length; i++) {
+    if (FALLBACK_URLS[i] && list.indexOf(FALLBACK_URLS[i]) === -1) list.push(FALLBACK_URLS[i]);
+  }
+  return list;
+}
+
+// Resolves a live domain once per session: a 2xx/3xx answer wins, a reachable challenge
+// page (4xx) is only used when nothing better answered, and the result is cached.
+async function resolveMainUrl() {
+  var s = getSettings();
+  if (s.domain && String(s.domain).trim()) return String(s.domain).trim().replace(/\/+$/, "");
+  if (DOMAIN_CACHE) return DOMAIN_CACHE;
+  if (DOMAIN_PROBED) return DEFAULT_MAIN_URL.replace(/\/+$/, "");
+  DOMAIN_PROBED = true;
+  if (typeof fetch !== "function") return DEFAULT_MAIN_URL.replace(/\/+$/, "");
+  var candidates = candidateUrls();
+  var accepted = null;
+  for (var i = 0; i < candidates.length; i++) {
+    try {
+      var res = await fetch(candidates[i], { method: "HEAD", headers: safeHeaders({ "User-Agent": USER_AGENT }) });
+      if (!res || res.status >= 500) continue;
+      if (res.status >= 200 && res.status < 400) {
+        DOMAIN_CACHE = candidates[i].replace(/\/+$/, "");
+        return DOMAIN_CACHE;
+      }
+      if (!accepted) accepted = candidates[i];
+    } catch (e) { /* unreachable: try the next domain */ }
+  }
+  DOMAIN_CACHE = (accepted || DEFAULT_MAIN_URL).replace(/\/+$/, "");
+  return DOMAIN_CACHE;
 }
 
 async function resolveActiveDomain() {
@@ -143,7 +214,7 @@ async function getStreams(tmdbId, mediaType, season, episode) {
       for (var i = 0; i < targetInfo.titles.length; i++) {
         var q = targetInfo.titles[i];
         var sRes = await safeTextFetch(domain + "/search?q=" + encodeURIComponent(q), {
-          headers: { Referer: domain + "/" }
+          headers: safeHeaders({ Referer: domain + "/" })
         });
         if (!sRes || !sRes.text) continue;
         var m = sRes.text.match(/<div[^>]*class=["'][^"']*movie-title[^"']*["'][^>]*>[\s\S]*?<a[^>]*href=["']([^"']+)["']/i);
@@ -156,7 +227,7 @@ async function getStreams(tmdbId, mediaType, season, episode) {
 
     if (!watchUrl) return [];
 
-    var pageRes = await safeTextFetch(watchUrl, { headers: { Referer: domain + "/" } });
+    var pageRes = await safeTextFetch(watchUrl, { headers: safeHeaders({ Referer: domain + "/" }) });
     if (!pageRes || !pageRes.text) return [];
 
     var targetHtml = pageRes.text;
@@ -184,7 +255,7 @@ async function getStreams(tmdbId, mediaType, season, episode) {
         }
       }
       if (!chosen) chosen = epLinks[0];
-      var epRes = await safeTextFetch(chosen.url, { headers: { Referer: watchUrl } });
+      var epRes = await safeTextFetch(chosen.url, { headers: safeHeaders({ Referer: watchUrl }) });
       if (epRes && epRes.text) {
         targetHtml = epRes.text;
       }
@@ -207,10 +278,10 @@ async function getStreams(tmdbId, mediaType, season, episode) {
         language: "ar",
         provider: "alooytv",
         type: isHls ? "hls" : "mp4",
-        headers: {
+        headers: safeHeaders({
           "User-Agent": USER_AGENT,
           "Referer": domain + "/"
-        },
+        }),
         subtitles: []
       });
     }

@@ -152,9 +152,13 @@ async function runTests() {
 
   let totalCatalogItems = 0;
   const catalogIds = new Set();
+  const hiddenRows = [];
   for (const cat of addonManifest.catalogs) {
     catalogIds.add(cat.id);
-    assert(!/cinemana|cee/i.test(cat.id) && !/cinemana|cee/i.test(cat.name), `Hidden category check failed: ${cat.id} (${cat.name}) should not appear on home page`);
+    if (/cinemana|cee/i.test(cat.id) || /cinemana|cee/i.test(cat.name)) {
+      assert(cat.showInHome === false, `Hidden category check failed: ${cat.id} (${cat.name}) must be flagged showInHome: false`);
+      hiddenRows.push(cat.id);
+    }
     const catFile = path.join(ROOT_DIR, "addon", "catalog", cat.type, `${cat.id}.json`);
     assert(fs.existsSync(catFile), `Missing catalog file: ${catFile}`);
     const catData = JSON.parse(fs.readFileSync(catFile, "utf8"));
@@ -164,7 +168,8 @@ async function runTests() {
   for (const reqGlobal of ["arabic_latest_additions", "arabic_trending_now", "arabic_latest_movies", "arabic_latest_series", "arabic_new_episodes_today", "arabic_top_10_week"]) {
     assert(catalogIds.has(reqGlobal), `Missing required global discovery row: ${reqGlobal}`);
   }
-  console.log(`✅ [2/4] Addon manifest.json & ${addonManifest.catalogs.length} catalog files valid (${totalCatalogItems} total items, Cee & Cinemana hidden)`);
+  assert(hiddenRows.length >= 2, "Cinemana/CEE rows should be present and hidden from the home page");
+  console.log(`✅ [2/4] Addon manifest.json & ${addonManifest.catalogs.length} catalog files valid (${totalCatalogItems} total items, hidden home rows: ${hiddenRows.join(", ")})`);
 
   // 3. Verify nuvio-collections.json
   const collectionsPath = path.join(ROOT_DIR, "nuvio-collections.json");

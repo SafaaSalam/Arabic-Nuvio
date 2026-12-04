@@ -8,6 +8,9 @@
  */
 
 var DEFAULT_MAIN_URL = "https://3iskk.xyz";
+var FALLBACK_URLS = ["https://3iskk.xyz","https://3esk.onl"];
+var DOMAIN_CACHE = null;
+var DOMAIN_PROBED = false;
 var FALLBACK_MAIN_URL = "https://3esk.onl";
 var DEFAULT_TMDB_API_KEY = "8265bd1679663a7ea12ac168da84d2e8";
 var PROVIDER_NAME = "3isk | \u0642\u0635\u0629 \u0639\u0634\u0642";
@@ -22,6 +25,73 @@ function getMainUrl() {
   var s = getSettings();
   var domain = (s.domain && String(s.domain).trim()) ? String(s.domain).trim() : DEFAULT_MAIN_URL;
   return domain.replace(/\/+$/, "");
+}
+
+// Nuvio's HTTP stack rejects headers containing raw non-ASCII characters
+// (e.g. "Unexpected char 0x627"), so every URL used as a header value is percent-encoded.
+function encodeHeaderUrl(url) {
+  var s = String(url || "");
+  if (!s) return s;
+  var out = "";
+  for (var i = 0; i < s.length; i++) {
+    if (s.charCodeAt(i) <= 0x7F) {
+      out += s.charAt(i);
+      continue;
+    }
+    var run = "";
+    while (i < s.length && s.charCodeAt(i) > 0x7F) {
+      run += s.charAt(i);
+      i++;
+    }
+    i--;
+    out += encodeURIComponent(run).toUpperCase();
+  }
+  return out;
+}
+
+function safeHeaders(extraHeaders) {
+  var headers = Object.assign({}, extraHeaders || {});
+  for (var key in headers) {
+    if (!Object.prototype.hasOwnProperty.call(headers, key)) continue;
+    if (typeof headers[key] === "string" && headers[key].indexOf("http") !== -1) {
+      headers[key] = encodeHeaderUrl(headers[key]);
+    }
+  }
+  return headers;
+}
+
+function candidateUrls() {
+  var list = [DEFAULT_MAIN_URL];
+  for (var i = 0; i < FALLBACK_URLS.length; i++) {
+    if (FALLBACK_URLS[i] && list.indexOf(FALLBACK_URLS[i]) === -1) list.push(FALLBACK_URLS[i]);
+  }
+  return list;
+}
+
+// Resolves a live domain once per session: a 2xx/3xx answer wins, a reachable challenge
+// page (4xx) is only used when nothing better answered, and the result is cached.
+async function resolveMainUrl() {
+  var s = getSettings();
+  if (s.domain && String(s.domain).trim()) return String(s.domain).trim().replace(/\/+$/, "");
+  if (DOMAIN_CACHE) return DOMAIN_CACHE;
+  if (DOMAIN_PROBED) return DEFAULT_MAIN_URL.replace(/\/+$/, "");
+  DOMAIN_PROBED = true;
+  if (typeof fetch !== "function") return DEFAULT_MAIN_URL.replace(/\/+$/, "");
+  var candidates = candidateUrls();
+  var accepted = null;
+  for (var i = 0; i < candidates.length; i++) {
+    try {
+      var res = await fetch(candidates[i], { method: "HEAD", headers: safeHeaders({ "User-Agent": USER_AGENT }) });
+      if (!res || res.status >= 500) continue;
+      if (res.status >= 200 && res.status < 400) {
+        DOMAIN_CACHE = candidates[i].replace(/\/+$/, "");
+        return DOMAIN_CACHE;
+      }
+      if (!accepted) accepted = candidates[i];
+    } catch (e) { /* unreachable: try the next domain */ }
+  }
+  DOMAIN_CACHE = (accepted || DEFAULT_MAIN_URL).replace(/\/+$/, "");
+  return DOMAIN_CACHE;
 }
 
 function getTmdbKey() {
@@ -39,10 +109,10 @@ function decodeIdSlug(slug) {
 async function safeTextFetch(url, options) {
   try {
     var opts = options || {};
-    var headers = Object.assign({
+    var headers = safeHeaders(Object.assign({
       "User-Agent": USER_AGENT,
       "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
-    }, opts.headers || {});
+    }, opts.headers || {}));
     var res = await fetch(url, {
       method: opts.method || "GET",
       headers: headers,
@@ -59,10 +129,10 @@ async function safeTextFetch(url, options) {
 async function safeJsonFetch(url, options) {
   try {
     var opts = options || {};
-    var headers = Object.assign({
+    var headers = safeHeaders(Object.assign({
       "User-Agent": USER_AGENT,
       "Accept": "application/json, text/plain, */*"
-    }, opts.headers || {});
+    }, opts.headers || {}));
     var res = await fetch(url, {
       method: opts.method || "GET",
       headers: headers,
@@ -215,7 +285,7 @@ async function resolveEpisodeUrl(baseUrl, targetInfo, season, episode) {
 
 async function extractMediaFromEmbed(embedUrl, referer) {
   var results = [];
-  var r1 = await safeTextFetch(embedUrl, { headers: { Referer: referer } });
+  var r1 = await safeTextFetch(embedUrl, { headers: safeHeaders({ Referer: referer }) });
   if (!r1 || !r1.text) return results;
 
   var html1 = r1.text.replace(/\\\//g, "/");
@@ -223,7 +293,7 @@ async function extractMediaFromEmbed(embedUrl, referer) {
   // Direct playback JSON endpoint (ukrcdn.club)
   var pbMatch = html1.match(/https?:\/\/[^"'\s]+\/api\/videos\/[^"'\s]+\/playback[^"'\s]*/i);
   if (pbMatch) {
-    var pbJson = await safeJsonFetch(pbMatch[0], { headers: { Referer: embedUrl } });
+    var pbJson = await safeJsonFetch(pbMatch[0], { headers: safeHeaders({ Referer: embedUrl }) });
     if (pbJson && pbJson.url) {
       results.push({ url: pbJson.url, referer: embedUrl, label: "UkrCDN HLS" });
     }
@@ -250,12 +320,12 @@ async function extractMediaFromEmbed(embedUrl, referer) {
   var iframeMatch = html1.match(/<iframe[^>]*src=["']([^"']+)["']/i);
   if (iframeMatch && iframeMatch[1] && results.length === 0) {
     var innerUrl = iframeMatch[1].indexOf("//") === 0 ? ("https:" + iframeMatch[1]) : iframeMatch[1];
-    var r2 = await safeTextFetch(innerUrl, { headers: { Referer: embedUrl } });
+    var r2 = await safeTextFetch(innerUrl, { headers: safeHeaders({ Referer: embedUrl }) });
     if (r2 && r2.text) {
       var html2 = r2.text.replace(/\\\//g, "/");
       var pbMatch2 = html2.match(/https?:\/\/[^"'\s]+\/api\/videos\/[^"'\s]+\/playback[^"'\s]*/i);
       if (pbMatch2) {
-        var pbJson2 = await safeJsonFetch(pbMatch2[0], { headers: { Referer: innerUrl } });
+        var pbJson2 = await safeJsonFetch(pbMatch2[0], { headers: safeHeaders({ Referer: innerUrl }) });
         if (pbJson2 && pbJson2.url) {
           results.push({ url: pbJson2.url, referer: innerUrl, label: "UkrCDN HLS" });
         }
@@ -287,7 +357,7 @@ async function getStreams(tmdbId, mediaType, season, episode) {
       if (episode == null && /^\d+$/.test(idParts[2])) episode = parseInt(idParts[2], 10);
       tmdbId = idParts[0];
     }
-    var baseUrl = getMainUrl();
+    var baseUrl = await resolveMainUrl();
     var targetInfo = await resolveTmdbTitles(tmdbId, mediaType);
     var epUrl = await resolveEpisodeUrl(baseUrl, targetInfo, season, episode);
     if (!epUrl) return [];
@@ -371,10 +441,10 @@ async function getStreams(tmdbId, mediaType, season, episode) {
           language: "ar",
           provider: "3isk",
           type: isHls ? "hls" : "mp4",
-          headers: {
+          headers: safeHeaders({
             "User-Agent": USER_AGENT,
             "Referer": item.referer || baseUrl + "/"
-          },
+          }),
           subtitles: []
         });
       }

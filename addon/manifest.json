@@ -617,6 +617,19 @@
       "showInHome": true
     },
     {
+      "type": "series",
+      "id": "src_egybet_series",
+      "name": "EGYBET — Latest Series",
+      "pageSize": 50,
+      "extra": [
+        {
+          "name": "skip",
+          "isRequired": false
+        }
+      ],
+      "showInHome": true
+    },
+    {
       "type": "movie",
       "id": "src_aflamstream_movies",
       "name": "AflamStream — Latest Movies",

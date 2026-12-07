@@ -3,7 +3,7 @@
   "description": "Comprehensive Arabic Nuvio Providers & Collections — Sequenced starting with Shabakaty Cinemana, CEE, 3isk, AlooyTv, Akwam, and 36+ Arabic Movie, Series, Anime & Live TV sources.",
   "version": "2.0.0",
   "author": "SafaaSalam",
-  "logo": "https://raw.githubusercontent.com/nerdjb/Arabic-Nuvio/main/assets/icons/Arabic-Nuvio.png",
+  "logo": "https://raw.githubusercontent.com/SafaaSalam/Arabic-Nuvio/main/assets/icons/Arabic-Nuvio.png",
   "scrapers": [
     {
       "id": "cinemana",
@@ -270,7 +270,7 @@
       ],
       "filename": "providers/egy.js",
       "enabled": true,
-      "logo": "https://raw.githubusercontent.com/nerdjb/Arabic-Nuvio/main/assets/icons/egy.png",
+      "logo": "https://raw.githubusercontent.com/SafaaSalam/Arabic-Nuvio/main/assets/icons/egy.png",
       "contentLanguage": [
         "ar"
       ],
@@ -477,7 +477,7 @@
       ],
       "filename": "providers/5tv.js",
       "enabled": true,
-      "logo": "https://raw.githubusercontent.com/nerdjb/Arabic-Nuvio/main/assets/icons/5tv.png",
+      "logo": "https://raw.githubusercontent.com/SafaaSalam/Arabic-Nuvio/main/assets/icons/5tv.png",
       "contentLanguage": [
         "ar"
       ],
@@ -523,7 +523,7 @@
       ],
       "filename": "providers/oscartv.js",
       "enabled": true,
-      "logo": "https://raw.githubusercontent.com/nerdjb/Arabic-Nuvio/main/assets/icons/oscartv.png",
+      "logo": "https://raw.githubusercontent.com/SafaaSalam/Arabic-Nuvio/main/assets/icons/oscartv.png",
       "contentLanguage": [
         "ar"
       ],
@@ -707,7 +707,7 @@
       ],
       "filename": "providers/animerco.js",
       "enabled": true,
-      "logo": "https://raw.githubusercontent.com/nerdjb/Arabic-Nuvio/main/assets/icons/animerco.png",
+      "logo": "https://raw.githubusercontent.com/SafaaSalam/Arabic-Nuvio/main/assets/icons/animerco.png",
       "contentLanguage": [
         "ar"
       ],
@@ -730,7 +730,7 @@
       ],
       "filename": "providers/animewitcher.js",
       "enabled": true,
-      "logo": "https://raw.githubusercontent.com/nerdjb/Arabic-Nuvio/main/assets/icons/animewitcher.png",
+      "logo": "https://raw.githubusercontent.com/SafaaSalam/Arabic-Nuvio/main/assets/icons/animewitcher.png",
       "contentLanguage": [
         "ar"
       ],
@@ -799,7 +799,7 @@
       ],
       "filename": "providers/animerift.js",
       "enabled": true,
-      "logo": "https://raw.githubusercontent.com/nerdjb/Arabic-Nuvio/main/assets/icons/animerift.png",
+      "logo": "https://raw.githubusercontent.com/SafaaSalam/Arabic-Nuvio/main/assets/icons/animerift.png",
       "contentLanguage": [
         "ar"
       ],
@@ -891,7 +891,7 @@
       ],
       "filename": "providers/youtube.js",
       "enabled": true,
-      "logo": "https://raw.githubusercontent.com/nerdjb/Arabic-Nuvio/main/assets/icons/youtube.jpg",
+      "logo": "https://raw.githubusercontent.com/SafaaSalam/Arabic-Nuvio/main/assets/icons/youtube.jpg",
       "contentLanguage": [
         "ar"
       ],

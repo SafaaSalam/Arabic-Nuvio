@@ -1,6 +1,6 @@
 /**
  * Elif | إليف - Nuvio JS Provider
- * Repository: https://github.com/nerdjb/Arabic-Nuvio
+ * Repository: https://github.com/SafaaSalam/Arabic-Nuvio
  *
  * Compatible with:
  * - NuvioTV (QuickJS 1.0.5)

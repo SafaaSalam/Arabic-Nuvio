@@ -1,13 +1,13 @@
 /**
  * Bollyflix - Nuvio JS Provider
- * Repository: https://github.com/nerdjb/Arabic-Nuvio
+ * Repository: https://github.com/SafaaSalam/Arabic-Nuvio
  *
  * Compatible with:
  * - NuvioTV (QuickJS 1.0.5)
  * - NuvioMobile (QuickJS 1.0.15)
  */
 
-var DEFAULT_MAIN_URL = "https://bollyflix.church";
+var DEFAULT_MAIN_URL = "https://new1.bollyflix.tours";
 var FALLBACK_URLS = ["https://new1.bollyflix.tours"];
 var DOMAIN_CACHE = null;
 var DOMAIN_PROBED = false;

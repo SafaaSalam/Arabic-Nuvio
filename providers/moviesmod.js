@@ -1,13 +1,13 @@
 /**
  * Moviesmod - Nuvio JS Provider
- * Repository: https://github.com/nerdjb/Arabic-Nuvio
+ * Repository: https://github.com/SafaaSalam/Arabic-Nuvio
  *
  * Compatible with:
  * - NuvioTV (QuickJS 1.0.5)
  * - NuvioMobile (QuickJS 1.0.15)
  */
 
-var DEFAULT_MAIN_URL = "https://moviesmod.meme";
+var DEFAULT_MAIN_URL = "https://moviesmod.free";
 var FALLBACK_URLS = [];
 var DOMAIN_CACHE = null;
 var DOMAIN_PROBED = false;

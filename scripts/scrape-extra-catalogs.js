@@ -11,9 +11,10 @@
 
 const fs = require("fs");
 const path = require("path");
+const { execFile } = require("child_process");
 
 const ROOT_DIR = path.resolve(__dirname, "..");
-const USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36";
+const USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 
 const fav = (d) => `https://www.google.com/s2/favicons?domain=${d}&sz=128`;
 const REPO_SLUG = process.env.NUVIO_REPO_SLUG || process.env.GITHUB_REPOSITORY || "SafaaSalam/Arabic-Nuvio";
@@ -44,13 +45,53 @@ const LOGOS = {
   tvgarden: "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcS9Lci-tXtOtWaHcEp9An7bqIkXs4yzH7EcfA&s",
 };
 
+function fetchWithCurl(url, accept, timeoutMs) {
+  return new Promise((resolve) => {
+    const marker = "\n__CURL_META__:";
+    const maxSecs = Math.max(3, Math.ceil(timeoutMs / 1000));
+    execFile(
+      "curl",
+      [
+        "-sSL",
+        "--compressed",
+        "--max-time", String(maxSecs),
+        "-A", USER_AGENT,
+        "-H", `Accept: ${accept}`,
+        "-H", "Accept-Language: ar,en-US;q=0.9,en;q=0.8",
+        "-H", "Upgrade-Insecure-Requests: 1",
+        "-w", `${marker}%{http_code} %{url_effective}`,
+        url,
+      ],
+      { maxBuffer: 10 * 1024 * 1024 },
+      (err, stdout) => {
+        if (err || !stdout) return resolve({ ok: false, status: "network" });
+        const idx = stdout.lastIndexOf(marker);
+        if (idx === -1) return resolve({ ok: false, status: "network" });
+        const body = stdout.slice(0, idx);
+        const meta = stdout.slice(idx + marker.length).trim();
+        const sp = meta.indexOf(" ");
+        const code = parseInt(sp >= 0 ? meta.slice(0, sp) : meta, 10) || 0;
+        const finalUrl = sp >= 0 ? meta.slice(sp + 1).trim() : url;
+        if (code === 404 || code === 410) return resolve({ ok: true, end: true, url: finalUrl });
+        if (code >= 200 && code < 400) return resolve({ ok: true, end: false, text: body, url: finalUrl });
+        return resolve({ ok: false, status: code || "network" });
+      }
+    );
+  });
+}
+
 /** status-aware GET: { ok:true, end:true } for 404/410 (page does not exist) ; { ok:false } for transient failures */
 async function getRaw(url, accept, timeoutMs, retries = 1) {
   let lastStatus = null;
   for (let attempt = 0; attempt <= retries; attempt++) {
     try {
       const res = await fetch(url, {
-        headers: { "User-Agent": USER_AGENT, Accept: accept },
+        headers: {
+          "User-Agent": USER_AGENT,
+          Accept: accept,
+          "Accept-Language": "ar,en-US;q=0.9,en;q=0.8",
+          "Upgrade-Insecure-Requests": "1",
+        },
         redirect: "follow",
         signal: AbortSignal.timeout(timeoutMs),
       });
@@ -58,7 +99,14 @@ async function getRaw(url, accept, timeoutMs, retries = 1) {
       if (!res.ok) { lastStatus = res.status; throw new Error("HTTP " + res.status); }
       return { ok: true, end: false, text: await res.text(), url: res.url || url };
     } catch (e) {
-      if (attempt === retries) return { ok: false, status: lastStatus || "network" };
+      if (attempt === retries) {
+        if (lastStatus === 403 || lastStatus === 429 || lastStatus === 503 || lastStatus === null) {
+          const curlRes = await fetchWithCurl(url, accept, timeoutMs);
+          if (curlRes.ok) return curlRes;
+          if (curlRes.status && curlRes.status !== "network") lastStatus = curlRes.status;
+        }
+        return { ok: false, status: lastStatus || "network" };
+      }
       await new Promise((r) => setTimeout(r, 600));
     }
   }
@@ -195,7 +243,7 @@ function parseGeneric(html, base, cfg) {
   const blocks = html.match(cfg.itemRegex) || [];
   for (const block of blocks) {
     const aM = block.match(cfg.linkRegex || /<a[^>]*href=["']([^"']+)["']/i);
-    const titleM = cfg.titleRegex ? block.match(cfg.titleRegex) : block.match(/title=["']([^"']+)["']/i) || block.match(/<h[234][^>]*>([\s\S]*?)<\/h[234]>/i);
+    const titleM = (cfg.titleRegex && block.match(cfg.titleRegex)) || block.match(/title=["']([^"']+)["']/i) || block.match(/<img[^>]*alt=["']([^"']+)["']/i) || block.match(/<h[234][^>]*>([\s\S]*?)<\/h[234]>/i);
     let poster = null;
     if (cfg.styleBg) {
       const bgM = block.match(/url\(['"]?([^'")]+)['"]?\)/i);
@@ -273,25 +321,25 @@ async function htmlSource(fetchPageUrls, parse) {
 
 const SERIES_RE = /season|series|\bS\d{1,2}\b|\bE\d{1,3}\b|episode/i;
 const GENERIC_SOURCES = [
-  { id: "tuktukcima_recent", providerKey: "tuktukcima", prefix: "tuktukcima", group: "drama", type: "movie", base: "https://tuktukcinemas.com", bases: ["https://tuktukcinemas.com", "https://tuktukhd.com"], pageUrl: (n) => `/recent/page/${n}`,
+  { id: "tuktukcima_recent", providerKey: "tuktukcima", prefix: "tuktukcima", group: "drama", type: "movie", base: "https://www.tuktukcinemas.com", bases: ["https://www.tuktukcinemas.com", "https://tuktukcinemas.com", "https://tuktukhd.com"], pageUrl: (n) => `/recent/page/${n}`,
     arTitle: "توك توك سيما - المضاف حديثاً", enTitle: "TukTukcima Recently Added", emoji: "🎬", logo: LOGOS.tuktukcima,
     itemRegex: /<(?:li|div)[^>]*class=["'][^"']*(?:Small--Box|Block--Item)[^"']*["'][^>]*>[\s\S]*?<\/(?:li|div)>/gi },
   { id: "lodynet_latest", providerKey: "lodynet", prefix: "lodynet", group: "drama", type: "series", base: "https://lodynet.watch", pageUrl: (n) => (n > 1 ? `/page/${n}/` : "/"),
     arTitle: "لودي نت - أحدث الحلقات والمسلسلات", enTitle: "LodyNet Latest Drama & Series", emoji: "📺", logo: LOGOS.lodynet, styleBg: true,
     itemRegex: /<div[^>]*class=["'][^"']*ItemNewlyField[^"']*["'][^>]*>[\s\S]*?<\/a>\s*<\/div>/gi,
     titleRegex: /<div[^>]*class=["'][^"']*NewlyTitle[^"']*["'][^>]*>([\s\S]*?)<\/div>/i },
-  { id: "krmzy_series", providerKey: "krmzy", prefix: "krmzy", group: "drama", type: "series", base: "https://krmzi.org", pageUrl: (n) => `/series-list/page/${n}`,
+  { id: "krmzy_series", providerKey: "krmzy", prefix: "krmzy", group: "drama", type: "series", base: "https://krmzi.org", bases: ["https://krmzi.org", "https://krmzy.cam"], pageUrl: (n) => `/series-list/page/${n}`,
     arTitle: "قرمزي - مسلسلات تركية", enTitle: "Krmzy Turkish Series", emoji: "🇹🇷", logo: LOGOS.krmzy, styleBg: true,
     itemRegex: /<article[^>]*class=["'][^"']*postEp[^"']*["'][^>]*>[\s\S]*?<\/article>/gi,
     titleRegex: /<div[^>]*class=["'][^"']*title[^"']*["'][^>]*>([\s\S]*?)<\/div>/i },
-  { id: "eseek_series", providerKey: "eseek", prefix: "eseek", group: "drama", type: "series", base: "https://qeseh.net", pageUrl: (n) => `/all-series/page/${n}`,
+  { id: "eseek_series", providerKey: "eseek", prefix: "eseek", group: "drama", type: "series", base: "https://qeseh.net", pageUrl: (n) => (n > 1 ? `/page/${n}/` : "/"),
     arTitle: "عشق 2 - المسلسلات التركية", enTitle: "Eseek Turkish Series", emoji: "❤️", logo: LOGOS.eseek, styleBg: true,
-    itemRegex: /<article[^>]*class=["'][^"']*post[^"']*["'][^>]*>[\s\S]*?<\/article>/gi,
+    itemRegex: /<div[^>]*class=["'][^"']*block-post[^"']*["'][^>]*>[\s\S]*?<\/a>\s*<\/div>/gi,
     titleRegex: /<div[^>]*class=["'][^"']*title[^"']*["'][^>]*>([\s\S]*?)<\/div>/i },
   { id: "asia2tv_drama", providerKey: "aia2tv", prefix: "aia2tv", group: "drama", type: "series", base: "https://ww1.asia2tv.pw", pageUrl: (n) => `/category/asian-drama/${n > 1 ? `page/${n}/` : ""}`,
     arTitle: "آسيا تو تي في - الدراما الآسيوية", enTitle: "Asia2TV Korean & Asian Drama", emoji: "🇰🇷", logo: LOGOS.aia2tv,
     itemRegex: /<div[^>]*class=["'][^"']*box-item[^"']*["'][^>]*>[\s\S]*?<\/div>\s*<\/div>\s*<\/div>/gi },
-  { id: "5tv_featured", providerKey: "5tv", prefix: "5tv", group: "drama", type: "series", base: "https://new61.5tv.lol", pageUrl: (n) => (n > 1 ? `/page/${n}/` : "/"),
+  { id: "5tv_featured", providerKey: "5tv", prefix: "5tv", group: "drama", type: "series", base: "https://5tv.rest", bases: ["https://5tv.rest", "https://5tv.asia", "https://new61.5tv.lol"], pageUrl: (n) => (n > 1 ? `/page/${n}/` : "/"),
     arTitle: "5TV - أحدث الأفلام والمسلسلات", enTitle: "5TV Featured Series & Movies", emoji: "🌟", logo: LOGOS["5tv"],
     itemRegex: /<article[^>]*class=["'][^"']*ftv-home-poster-card[^"']*["'][^>]*>[\s\S]*?<\/article>/gi,
     titleRegex: /class=["'][^"']*ftv-home-poster-card__title[^"']*["'][^>]*>([\s\S]*?)<\//i },
@@ -312,11 +360,11 @@ const GENERIC_SOURCES = [
     arTitle: "أنمي عرب - أحدث الحلقات", enTitle: "Anime3rb Latest Anime", emoji: "⛩️", logo: LOGOS.anim3rb,
     itemRegex: /<a[^>]*class=["'][^"']*video-card[^"']*["'][^>]*>[\s\S]*?<\/a>/gi, linkRegex: /^<a[^>]*href=["']([^"']+)["']/i,
     titleRegex: /<h3[^>]*class=["'][^"']*title-name[^"']*["'][^>]*>([\s\S]*?)<\/h3>/i },
-  { id: "anime4up_latest", providerKey: "anime4up", prefix: "anime4up", group: "anime", type: "series", base: "https://w1.anime4up.rest", pageUrl: () => "/", paginated: false,
+  { id: "anime4up_latest", providerKey: "anime4up", prefix: "anime4up", group: "anime", type: "series", base: "https://4k.qqv2tio.shop", bases: ["https://4k.qqv2tio.shop", "https://4f.pnsd77v.shop", "https://w1.anime4up.rest"], pageUrl: () => "/", paginated: false,
     arTitle: "أنمي فور أب - أحدث الأنميات", enTitle: "Anime4Up Latest Anime", emoji: "⚔️", logo: LOGOS.anime4up,
     itemRegex: /<div[^>]*class=["'][^"']*(?:anime-card-container|themexblock)[^"']*["'][^>]*>[\s\S]*?<\/h3>[\s\S]*?<\/div>\s*<\/div>/gi,
     titleRegex: /<h3>\s*<a[^>]*>([\s\S]*?)<\/a>\s*<\/h3>/i },
-  { id: "animerco_latest", providerKey: "animerco", prefix: "animerco", group: "anime", type: "series", base: "https://eva.animerco.org", pageUrl: () => "/", paginated: false,
+  { id: "animerco_latest", providerKey: "animerco", prefix: "animerco", group: "anime", type: "series", base: "https://jet.animerco.org", bases: ["https://jet.animerco.org", "https://eva.animerco.org"], pageUrl: () => "/", paginated: false,
     arTitle: "أنميركو - أنميات مميزة", enTitle: "Animerco Featured Anime", emoji: "🔥", logo: LOGOS.animerco,
     itemRegex: /<div[^>]*class=["'][^"']*anime-card[^"']*["'][^>]*>[\s\S]*?<\/h3>[\s\S]*?<\/div>\s*<\/div>/gi, titleRegex: /<h3>([\s\S]*?)<\/h3>/i },
   { id: "witanime_latest", providerKey: "witanime", prefix: "witanime", group: "anime", type: "series", base: "https://witanime.site", pageUrl: () => "/", paginated: false,
@@ -347,16 +395,16 @@ const GENERIC_SOURCES = [
   { id: "vegamovies_series", providerKey: "vegamovies", prefix: "vegamovies", group: "hindi", noResolve: true, type: "series", base: "https://1vegamovies.shop", pageUrl: (n) => `/category/web-series/page/${n}/`,
     arTitle: "فيغا موفيز - أحدث المسلسلات", enTitle: "VegaMovies Latest Web Series", emoji: "📺", logo: LOGOS.vegamovies,
     itemRegex: /<a\b[^>]*>(?:(?!<\/a>)[\s\S])*?<img[\s\S]*?<\/a>/gi, titleRegex: /<img[^>]*alt=["']([^"']+)["']/i },
-  { id: "bollyflix_movies", providerKey: "bollyflix", prefix: "bollyflix", group: "hindi", noResolve: true, type: "movie", base: "https://bollyflix.church", pageUrl: (n) => (n > 1 ? `/movies/hollywood/page/${n}/` : "/movies/hollywood/"),
+  { id: "bollyflix_movies", providerKey: "bollyflix", prefix: "bollyflix", group: "hindi", noResolve: true, type: "movie", base: "https://bollyflix.church", bases: ["https://bollyflix.church", "https://new1.bollyflix.tours"], pageUrl: (n) => (n > 1 ? `/movies/hollywood/page/${n}/` : "/movies/hollywood/"),
     arTitle: "بولي فليكس - أحدث الأفلام", enTitle: "Bollyflix Latest Movies", emoji: "🎬", logo: LOGOS.bollyflix,
     itemRegex: /<article\b[\s\S]*?<\/article>/gi, keep: (t) => !SERIES_RE.test(t) },
-  { id: "bollyflix_series", providerKey: "bollyflix", prefix: "bollyflix", group: "hindi", noResolve: true, type: "series", base: "https://bollyflix.church", pageUrl: (n) => (n > 1 ? `/page/${n}/` : "/"),
+  { id: "bollyflix_series", providerKey: "bollyflix", prefix: "bollyflix", group: "hindi", noResolve: true, type: "series", base: "https://bollyflix.church", bases: ["https://bollyflix.church", "https://new1.bollyflix.tours"], pageUrl: (n) => (n > 1 ? `/page/${n}/` : "/"),
     arTitle: "بولي فليكس - أحدث المسلسلات", enTitle: "Bollyflix Latest Series", emoji: "📺", logo: LOGOS.bollyflix,
     itemRegex: /<article\b[\s\S]*?<\/article>/gi, keep: (t) => SERIES_RE.test(t) },
-  { id: "moviesdrive_movies", providerKey: "moviesdrive", prefix: "moviesdrive", group: "hindi", noResolve: true, type: "movie", base: "https://new1.moviesdrive.cyou", pageUrl: (n) => `/page/${n}`,
+  { id: "moviesdrive_movies", providerKey: "moviesdrive", prefix: "moviesdrive", group: "hindi", noResolve: true, type: "movie", base: "https://new1.moviesdrive.cyou", bases: ["https://new1.moviesdrive.cyou", "https://new5.moviesdrive.cyou"], pageUrl: (n) => `/page/${n}`,
     arTitle: "موفيز درايف - أحدث الأفلام", enTitle: "MoviesDrive Latest Movies", emoji: "🎬", logo: LOGOS.moviesdrive,
     itemRegex: /<a\b[^>]*>(?:(?!<\/a>)[\s\S])*?<img[\s\S]*?<\/a>/gi, titleRegex: /<p[^>]*>([\s\S]*?)<\/p>/i, keep: (t) => !SERIES_RE.test(t) },
-  { id: "moviesdrive_series", providerKey: "moviesdrive", prefix: "moviesdrive", group: "hindi", noResolve: true, type: "series", base: "https://new1.moviesdrive.cyou", pageUrl: (n) => `/page/${n}`,
+  { id: "moviesdrive_series", providerKey: "moviesdrive", prefix: "moviesdrive", group: "hindi", noResolve: true, type: "series", base: "https://new1.moviesdrive.cyou", bases: ["https://new1.moviesdrive.cyou", "https://new5.moviesdrive.cyou"], pageUrl: (n) => `/page/${n}`,
     arTitle: "موفيز درايف - أحدث المسلسلات", enTitle: "MoviesDrive Latest Series", emoji: "📺", logo: LOGOS.moviesdrive,
     itemRegex: /<a\b[^>]*>(?:(?!<\/a>)[\s\S])*?<img[\s\S]*?<\/a>/gi, titleRegex: /<p[^>]*>([\s\S]*?)<\/p>/i, keep: (t) => SERIES_RE.test(t) },
   // ---- New providers from arabic-cinema-hub
@@ -366,10 +414,10 @@ const GENERIC_SOURCES = [
   { id: "myseed_series", providerKey: "myseed", prefix: "myseed", group: "drama", type: "series", base: "https://m.myseed.tv", pageUrl: () => "/series/", paginated: false,
     arTitle: "ماي سيد - أحدث المسلسلات", enTitle: "MySeed Latest Series", emoji: "📺", logo: LOGOS.myseed,
     itemRegex: /<div[^>]*class=["']innov-series-card["'][^>]*>[\s\S]*?<\/a>/gi },
-  { id: "egybet_movies", providerKey: "egybet", prefix: "egybet", group: "drama", type: "movie", base: "https://egibest.info", pageUrl: (n) => (n > 1 ? `/movies/page/${n}/` : "/movies/"),
+  { id: "egybet_movies", providerKey: "egybet", prefix: "egybet", group: "drama", type: "movie", base: "https://egibest.info", bases: ["https://egibest.info", "https://egibest.be", "https://egybest.be"], pageUrl: (n) => (n > 1 ? `/movies/page/${n}/` : "/movies/"),
     arTitle: "ايجي بت - أحدث الأفلام", enTitle: "EGYBET Latest Movies", emoji: "🎬", logo: LOGOS.egybet,
     itemRegex: /<a\b[^>]*class=["'][^"']*postBlockCol[^"']*["'][^>]*>[\s\S]*?<\/a>/gi, linkRegex: /^<a[^>]*href=["']([^"']+)["']/i },
-  { id: "egybet_series", providerKey: "egybet", prefix: "egybet", group: "drama", type: "series", base: "https://egibest.info", pageUrl: (n) => (n > 1 ? `/series/page/${n}/` : "/series/"),
+  { id: "egybet_series", providerKey: "egybet", prefix: "egybet", group: "drama", type: "series", base: "https://egibest.info", bases: ["https://egibest.info", "https://egibest.be", "https://egybest.be"], pageUrl: (n) => (n > 1 ? `/series/page/${n}/` : "/series/"),
     arTitle: "ايجي بت - أحدث المسلسلات", enTitle: "EGYBET Latest Series", emoji: "📺", logo: LOGOS.egybet,
     itemRegex: /<a\b[^>]*class=["'][^"']*postBlockCol[^"']*["'][^>]*>[\s\S]*?<\/a>/gi, linkRegex: /^<a[^>]*href=["']([^"']+)["']/i },
   // ---- Counterparts so every source offers both Latest Movies and Latest Series
@@ -394,7 +442,7 @@ const GENERIC_SOURCES = [
     arTitle: "توني فليكس - أحدث المسلسلات", enTitle: "TuniFlix Latest Series", emoji: "🇹🇳", logo: LOGOS.tuniflix,
     itemRegex: /<article[^>]*class=["'][^"']*TPost[^"']*["'][^>]*>[\s\S]*?<\/article>/gi,
     titleRegex: /<h2[^>]*class=["'][^"']*Title[^"']*["'][^>]*>([\s\S]*?)<\/h2>/i },
-  { id: "qdrama_series", providerKey: "qdrama", prefix: "qdrama", group: "drama", type: "series", base: "https://w3.q-drama.com", pageUrl: () => "/", paginated: false,
+  { id: "qdrama_series", providerKey: "qdrama", prefix: "qdrama", group: "drama", type: "series", base: "https://hd.q-drama.com", bases: ["https://hd.q-drama.com", "https://w3.q-drama.com"], pageUrl: () => "/", paginated: false,
     arTitle: "كيو دراما - أحدث المسلسلات", enTitle: "QDrama Latest Series", emoji: "📺", logo: LOGOS.qdrama,
     itemRegex: /<a\b[^>]*class=["'][^"']*header-featured-item[^"']*["'][^>]*>[\s\S]*?<\/a>/gi, linkRegex: /^<a[^>]*href=["']([^"']+)["']/i },
   { id: "aflamstream_movies", providerKey: "aflamstream", prefix: "aflamstream", group: "drama", type: "movie", base: "https://aflamstream.com", pageUrl: (n) => (n > 1 ? `/movies/page/${n}/` : "/"),
@@ -418,16 +466,18 @@ const GENERIC_SOURCES = [
   { id: "cimanow_series", providerKey: "cimanow", prefix: "cimanow", group: "drama", type: "series", base: "https://cimanow.cc", pageUrl: (n) => `/category/%d9%85%d8%b3%d9%84%d8%b3%d9%84%d8%a7%d8%aa/page/${n}/`,
     arTitle: "سيما ناو - أحدث المسلسلات", enTitle: "CimaNow Latest Series", emoji: "📺", logo: LOGOS.cimanow,
     itemRegex: /<article\b[\s\S]*?<\/article>/gi },
-  { id: "faselhd2_movies", providerKey: "faselhd2", prefix: "faselhd2", group: "drama", type: "movie", base: "https://www.fasel-hd.com", pageUrl: (n) => `/movies/page/${n}`,
+  { id: "faselhd2_movies", providerKey: "faselhd2", prefix: "faselhd2", group: "drama", type: "movie", base: "https://www.fasel-hd.co", bases: ["https://www.fasel-hd.co", "https://fasel-hd.net", "https://www.fasel-hd.com"], pageUrl: (n) => `/movies/page/${n}`,
     arTitle: "فاصل إعلاني 2 - أحدث الأفلام", enTitle: "FaselHD2 Latest Movies", emoji: "🎬", logo: LOGOS.faselhd2,
-    itemRegex: /<div[^>]*class=["'][^"']*postDiv[^"']*["'][^>]*>[\s\S]*?<\/a>\s*<\/div>/gi },
-  { id: "faselhd2_series", providerKey: "faselhd2", prefix: "faselhd2", group: "drama", type: "series", base: "https://www.fasel-hd.com", pageUrl: (n) => `/series/page/${n}`,
+    itemRegex: /<div[^>]*class=["'][^"']*postDiv[^"']*["'][^>]*>[\s\S]*?<\/a>\s*<\/div>/gi,
+    titleRegex: /alt=["']([^"']+)["']/i },
+  { id: "faselhd2_series", providerKey: "faselhd2", prefix: "faselhd2", group: "drama", type: "series", base: "https://www.fasel-hd.co", bases: ["https://www.fasel-hd.co", "https://fasel-hd.net", "https://www.fasel-hd.com"], pageUrl: (n) => `/series/page/${n}`,
     arTitle: "فاصل إعلاني 2 - أحدث المسلسلات", enTitle: "FaselHD2 Latest Series", emoji: "📺", logo: LOGOS.faselhd2,
-    itemRegex: /<div[^>]*class=["'][^"']*postDiv[^"']*["'][^>]*>[\s\S]*?<\/a>\s*<\/div>/gi },
-  { id: "egydeadca_movies", providerKey: "egydeadca", prefix: "egydeadca", group: "drama", type: "movie", base: "https://egydead.ca", pageUrl: (n) => `/category/movies/page/${n}/`,
+    itemRegex: /<div[^>]*class=["'][^"']*postDiv[^"']*["'][^>]*>[\s\S]*?<\/a>\s*<\/div>/gi,
+    titleRegex: /alt=["']([^"']+)["']/i },
+  { id: "egydeadca_movies", providerKey: "egydeadca", prefix: "egydeadca", group: "drama", type: "movie", base: "https://egydead.ca", bases: ["https://egydead.ca", "https://tv10.egydead.live"], pageUrl: (n) => `/category/movies/page/${n}/`,
     arTitle: "ايجي ديد CA - أحدث الأفلام", enTitle: "EgyDead CA Latest Movies", emoji: "🎬", logo: LOGOS.egydeadca,
     itemRegex: /<li[^>]*class=["'][^"']*movieItem[^"']*["'][^>]*>[\s\S]*?<\/li>/gi },
-  { id: "egydeadca_series", providerKey: "egydeadca", prefix: "egydeadca", group: "drama", type: "series", base: "https://egydead.ca", pageUrl: (n) => `/category/series/page/${n}/`,
+  { id: "egydeadca_series", providerKey: "egydeadca", prefix: "egydeadca", group: "drama", type: "series", base: "https://egydead.ca", bases: ["https://egydead.ca", "https://tv10.egydead.live"], pageUrl: (n) => `/category/series/page/${n}/`,
     arTitle: "ايجي ديد CA - أحدث المسلسلات", enTitle: "EgyDead CA Latest Series", emoji: "📺", logo: LOGOS.egydeadca,
     itemRegex: /<li[^>]*class=["'][^"']*movieItem[^"']*["'][^>]*>[\s\S]*?<\/li>/gi },
   { id: "qfilm_movies", providerKey: "qfilm", prefix: "qfilm", group: "drama", type: "movie", base: "https://a.qfilm.tv", pageUrl: (n) => `/movies/page/${n}/`,
@@ -495,10 +545,11 @@ function buildSources(options = {}) {
 
   // ---- Priority 6+: everything else
   for (const cfg of GENERIC_SOURCES) {
+    const bases = cfg.bases && cfg.bases.length ? cfg.bases : [cfg.base];
     S.push({
-      id: cfg.id, idPrefix: cfg.prefix, bases: cfg.bases || [cfg.base], type: cfg.type, arTitle: cfg.arTitle, enTitle: cfg.enTitle, emoji: cfg.emoji, providerKey: cfg.providerKey, group: cfg.group, logo: cfg.logo,
+      id: cfg.id, idPrefix: cfg.prefix, bases, type: cfg.type, arTitle: cfg.arTitle, enTitle: cfg.enTitle, emoji: cfg.emoji, providerKey: cfg.providerKey, group: cfg.group, logo: cfg.logo,
       paginated: cfg.paginated, noResolve: cfg.noResolve,
-      fetchPage: (n) => htmlSource([cfg.base + cfg.pageUrl(n)], (h, o) => parseGeneric(h, o, cfg)),
+      fetchPage: (n) => htmlSource(bases.map((b) => b + cfg.pageUrl(n)), (h, o) => parseGeneric(h, o, cfg)),
     });
   }
   // ---- FlixMomo JSON API (https://e.danbooru.top/v1)

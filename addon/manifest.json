@@ -345,6 +345,19 @@
     },
     {
       "type": "series",
+      "id": "src_eseek_series",
+      "name": "Eseek — Latest Series",
+      "pageSize": 50,
+      "extra": [
+        {
+          "name": "skip",
+          "isRequired": false
+        }
+      ],
+      "showInHome": true
+    },
+    {
+      "type": "series",
       "id": "src_aia2tv_series",
       "name": "Asia2TV — Latest Series",
       "pageSize": 50,
@@ -386,6 +399,19 @@
       "type": "series",
       "id": "src_aflaam_series",
       "name": "Aflaam — Latest Series",
+      "pageSize": 50,
+      "extra": [
+        {
+          "name": "skip",
+          "isRequired": false
+        }
+      ],
+      "showInHome": true
+    },
+    {
+      "type": "movie",
+      "id": "src_shahidwbas_movies",
+      "name": "ShahidWBas — Latest Movies",
       "pageSize": 50,
       "extra": [
         {
@@ -646,6 +672,32 @@
       "type": "series",
       "id": "src_qdrama_series",
       "name": "QDrama — Latest Series",
+      "pageSize": 50,
+      "extra": [
+        {
+          "name": "skip",
+          "isRequired": false
+        }
+      ],
+      "showInHome": true
+    },
+    {
+      "type": "movie",
+      "id": "src_fasselhd_movies",
+      "name": "FasselHD — Latest Movies",
+      "pageSize": 50,
+      "extra": [
+        {
+          "name": "skip",
+          "isRequired": false
+        }
+      ],
+      "showInHome": true
+    },
+    {
+      "type": "series",
+      "id": "src_fasselhd_series",
+      "name": "FasselHD — Latest Series",
       "pageSize": 50,
       "extra": [
         {

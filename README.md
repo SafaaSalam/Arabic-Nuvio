@@ -20,7 +20,7 @@ Direct multi-quality MP4 and HLS streams (`240p` up to `4K 2160p`) with Arabic a
 - **In Nuvio:** Go to **Settings → Plugins → Add Repository**
 - **Repository URL:**
 ```text
-https://raw.githubusercontent.com/nerdjb/Arabic-Nuvio/main/manifest.json
+https://raw.githubusercontent.com/SafaaSalam/Arabic-Nuvio/main/manifest.json
 ```
 
 ---
@@ -33,7 +33,7 @@ Adds **40 catalogs** to your Nuvio home screen with standardized **IMDb IDs (`tt
 - **In Nuvio:** Go to **Addons → Add Addon**
 - **Addon URL:**
 ```text
-https://raw.githubusercontent.com/nerdjb/Arabic-Nuvio/main/addon/manifest.json
+https://raw.githubusercontent.com/SafaaSalam/Arabic-Nuvio/main/addon/manifest.json
 ```
 
 ---
@@ -44,7 +44,7 @@ Imports pre-configured, priority-sequenced collections and folders with official
 - **In Nuvio:** Go to **Collections → Import → From URL**
 - **Collections URL:**
 ```text
-https://raw.githubusercontent.com/nerdjb/Arabic-Nuvio/main/nuvio-collections.json
+https://raw.githubusercontent.com/SafaaSalam/Arabic-Nuvio/main/nuvio-collections.json
 ```
 
 ---
@@ -53,7 +53,7 @@ https://raw.githubusercontent.com/nerdjb/Arabic-Nuvio/main/nuvio-collections.jso
 For **NuvioTV** external plugin support:
 
 ```text
-https://raw.githubusercontent.com/nerdjb/Arabic-Nuvio/main/repo.json
+https://raw.githubusercontent.com/SafaaSalam/Arabic-Nuvio/main/repo.json
 ```
 
 ---
@@ -62,7 +62,7 @@ https://raw.githubusercontent.com/nerdjb/Arabic-Nuvio/main/repo.json
 Each provider is one self-contained JS file; add just the one you want from **Settings → Plugins → Add Provider**, e.g. Akwam:
 
 ```text
-https://raw.githubusercontent.com/nerdjb/Arabic-Nuvio/main/providers/akwam.js
+https://raw.githubusercontent.com/SafaaSalam/Arabic-Nuvio/main/providers/akwam.js
 ```
 
 > **Already installed an older copy?** Re-add the repository URL above (or press *Update* on the plugin) so the fixed provider files replace the cached ones.

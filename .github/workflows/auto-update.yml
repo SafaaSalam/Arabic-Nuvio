@@ -46,7 +46,15 @@ jobs:
           node scripts/test-canonical-slugs.js
 
       - name: Sync reachable sources and preserve locally synced catalogs
-        run: node scripts/sync-from-source.js --ci
+        env:
+          SYNC_RUNNER: ${{ vars.SYNC_RUNNER || 'ubuntu-latest' }}
+          SYNC_CEE: ${{ vars.SYNC_RUNNER == 'self-hosted' && '1' || '0' }}
+        run: |
+          if [ "${{ vars.SYNC_RUNNER }}" = "self-hosted" ]; then
+            node scripts/sync-from-source.js
+          else
+            node scripts/sync-from-source.js --ci
+          fi
 
       - name: Verify catalogs (no duplicates, paging consistent, collections valid)
         run: node scripts/verify-catalogs.js

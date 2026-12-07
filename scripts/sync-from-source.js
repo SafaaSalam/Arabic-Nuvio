@@ -589,7 +589,8 @@ async function buildCustomItemMetaAndStreams(nb, defaultType, cinemanaLogo, isCi
 
 async function main() {
   const isLocalOnly = process.argv.includes("--local-only");
-  const isCiSync = (process.argv.includes("--ci") || process.env.GITHUB_ACTIONS === "true") && !isLocalOnly;
+  const isSelfHosted = process.env.SYNC_RUNNER === "self-hosted";
+  const isCiSync = (process.argv.includes("--ci") || (process.env.GITHUB_ACTIONS === "true" && !isSelfHosted)) && !isLocalOnly;
   const existingAddonManifest = fs.existsSync(path.join(ADDON_DIR, "manifest.json"))
     ? JSON.parse(fs.readFileSync(path.join(ADDON_DIR, "manifest.json"), "utf8"))
     : { catalogs: [] };
@@ -959,7 +960,7 @@ async function main() {
   const extraData = await scrapeAllExtraCatalogs(isLocalOnly
     ? { providerKeys: [...LOCAL_ONLY_SOURCES].filter((source) => source !== "cinemana"), includeCee: true, skipCsxRefresh: true }
     : isCiSync
-      ? { excludedProviderKeys: [...LOCAL_ONLY_SOURCES].filter((source) => source !== "cinemana") }
+      ? { excludedProviderKeys: ["cee"] }
       : {});
   Object.assign(healthReport, extraData.health);
 

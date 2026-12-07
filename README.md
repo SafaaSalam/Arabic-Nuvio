@@ -33,7 +33,7 @@ Adds **40 catalogs** to your Nuvio home screen with standardized **IMDb IDs (`tt
 - **In Nuvio:** Go to **Addons → Add Addon**
 - **Addon URL:**
 ```text
-https://raw.githubusercontent.com/SafaaSalam/Arabic-Nuvio/main/addon/manifest.json
+https://raw.githubusercontent.com/SafaaSalam/Arabic-Nuvio/data/addon/manifest.json
 ```
 
 ---
@@ -44,7 +44,7 @@ Imports pre-configured, priority-sequenced collections and folders with official
 - **In Nuvio:** Go to **Collections → Import → From URL**
 - **Collections URL:**
 ```text
-https://raw.githubusercontent.com/SafaaSalam/Arabic-Nuvio/main/nuvio-collections.json
+https://raw.githubusercontent.com/SafaaSalam/Arabic-Nuvio/data/nuvio-collections.json
 ```
 
 ---

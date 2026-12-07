@@ -2,3 +2,9 @@ node_modules/
 .DS_Store
 *.log
 Archive.zip
+
+# Generated catalogs, metadata, streams, store & collections live on the `data` branch
+addon/
+data/
+nuvio-collections.json
+_data_branch/

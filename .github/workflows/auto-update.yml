@@ -28,8 +28,29 @@ jobs:
     runs-on: ${{ vars.SYNC_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 25
     steps:
-      - name: Checkout repository
+      - name: Checkout code (main)
         uses: actions/checkout@v4
+
+      - name: Checkout generated data branch (data)
+        id: data-checkout
+        continue-on-error: true
+        uses: actions/checkout@v4
+        with:
+          ref: data
+          path: _data_branch
+          fetch-depth: 1
+
+      - name: Seed workspace from data branch
+        run: |
+          if [ -d "_data_branch/addon" ]; then
+            rm -rf addon && cp -a _data_branch/addon addon
+          fi
+          if [ -d "_data_branch/data" ]; then
+            rm -rf data && cp -a _data_branch/data data
+          fi
+          if [ -f "_data_branch/nuvio-collections.json" ]; then
+            cp -a _data_branch/nuvio-collections.json nuvio-collections.json
+          fi
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -63,22 +84,35 @@ jobs:
         continue-on-error: true
         run: node scripts/test-provider.js
 
-      - name: Commit and push updates
+      - name: Commit and push updates to data branch
         run: |
+          if [ ! -d "_data_branch/.git" ]; then
+            mkdir -p _data_branch
+            cd _data_branch
+            git init
+            git remote add origin "$(git -C .. remote get-url origin)"
+            git checkout --orphan data
+            cd ..
+          fi
+
+          rm -rf _data_branch/addon _data_branch/data _data_branch/nuvio-collections.json
+          cp -a addon _data_branch/addon
+          cp -a data _data_branch/data
+          cp -a nuvio-collections.json _data_branch/nuvio-collections.json
+
+          cd _data_branch
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add manifest.json repo.json plugins.json nuvio-collections.json addon/ data/ providers/
+          git add -A addon/ data/ nuvio-collections.json
           if git diff --staged --quiet; then
-            echo "No changes to commit."
+            echo "No data changes to commit."
             exit 0
           fi
-          node scripts/verify-catalogs.js
-          git add addon/catalog/
-          git commit -m "chore(sync): auto-update catalogs, collections & provider manifest"
+          git commit -m "chore(sync): auto-update catalogs, collections & data"
           for attempt in 1 2 3 4; do
-            if git push; then exit 0; fi
+            if git push -u origin data; then exit 0; fi
             echo "push rejected (attempt $attempt) - rebasing"
-            git pull --rebase --autostash -X theirs origin main || git rebase --abort
+            git pull --rebase --autostash -X theirs origin data || git rebase --abort
             sleep $((attempt * 5))
           done
-          echo "could not push after retries" && exit 1
+          echo "could not push to data branch after retries" && exit 1

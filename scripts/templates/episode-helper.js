@@ -1,4 +1,4 @@
-var ADDON_META_RAW = "https://raw.githubusercontent.com/SafaaSalam/Arabic-Nuvio/main/addon/meta";
+var ADDON_META_RAW = "https://raw.githubusercontent.com/SafaaSalam/Arabic-Nuvio/data/addon/meta";
 var EP_WORD_RE = "(?:الحلقة|الحلقه|حلقة|حلقه|episodes?|eps|ep)";
 
 function safeDecodeUri(s) {

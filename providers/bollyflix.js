@@ -7,7 +7,7 @@
  * - NuvioMobile (QuickJS 1.0.15)
  */
 
-var DEFAULT_MAIN_URL = "https://new1.bollyflix.tours";
+var DEFAULT_MAIN_URL = "https://bollyflix.church";
 var FALLBACK_URLS = ["https://new1.bollyflix.tours"];
 var DOMAIN_CACHE = null;
 var DOMAIN_PROBED = false;
@@ -158,7 +158,7 @@ async function safeJsonFetch(url, options) {
   }
 }
 
-var ADDON_META_RAW = "https://raw.githubusercontent.com/SafaaSalam/Arabic-Nuvio/main/addon/meta";
+var ADDON_META_RAW = "https://raw.githubusercontent.com/SafaaSalam/Arabic-Nuvio/data/addon/meta";
 var EP_WORD_RE = "(?:الحلقة|الحلقه|حلقة|حلقه|episodes?|eps|ep)";
 
 function safeDecodeUri(s) {

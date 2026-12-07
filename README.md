@@ -12,28 +12,28 @@ The architecture separates **content discovery** (Catalog Add-on with standardiz
 
 ## 🔗 Quick Setup Links for Nuvio
 
-Copy and paste the following URLs directly into the **Nuvio** app:
+Copy and paste these URLs directly into the **Nuvio** app. One paste per section — no other configuration is needed, and every provider already tries its backup domains on its own.
 
 ### 1. Streaming Providers (Nuvio JS Plugins — 56 Sequenced Providers)
-Provides direct multi-quality MP4 and HLS streams (`240p` up to `4K 2160p`) with Arabic and English subtitles across 56 prioritized Arabic, Turkish, Asian, Hindi/English, anime, and live sports providers (including **Shabakaty Cinemana**, **CEE**, and 13 additional **Arabic Nuvio** providers).
+Direct multi-quality MP4 and HLS streams (`240p` up to `4K 2160p`) with Arabic and English subtitles across 56 prioritized Arabic, Turkish, Asian, Hindi/English, anime, and live sports providers (including **Shabakaty Cinemana**, **CEE**, and 13 additional **Arabic Nuvio** providers).
 
 - **In Nuvio:** Go to **Settings → Plugins → Add Repository**
 - **Repository URL:**
 ```text
-https://raw.githubusercontent.com/SafaaSalam/Arabic-Nuvio/main/manifest.json
+https://raw.githubusercontent.com/nerdjb/Arabic-Nuvio/main/manifest.json
 ```
 
 ---
 
 ### 2. Catalog & Metadata Addon (IMDb-Linked)
-Adds **30 catalogs** to your Nuvio home screen with standardized **IMDb IDs (`tt...`)**, high-resolution Cinemeta posters/backdrops, and `imdbId:season:episode` matching:
+Adds **40 catalogs** to your Nuvio home screen with standardized **IMDb IDs (`tt...`)**, high-resolution Cinemeta posters/backdrops, and `imdbId:season:episode` matching:
 - **6 Global Discovery Rows:** *Latest Additions (All Sources)*, *Trending Now / Popular Today*, *Latest Movies*, *Latest Series*, *New Episodes Today / Recently Updated*, and *Top 10 This Week*.
 - **Per-Source Rows:** Dedicated *Latest Movies* and *Latest Series* rows for integrated sources (**Cee** and **Cinemana** are hidden from the home page and kept strictly as playback providers in the Stream Plugin).
 
 - **In Nuvio:** Go to **Addons → Add Addon**
 - **Addon URL:**
 ```text
-https://raw.githubusercontent.com/SafaaSalam/Arabic-Nuvio/main/addon/manifest.json
+https://raw.githubusercontent.com/nerdjb/Arabic-Nuvio/main/addon/manifest.json
 ```
 
 ---
@@ -44,7 +44,7 @@ Imports pre-configured, priority-sequenced collections and folders with official
 - **In Nuvio:** Go to **Collections → Import → From URL**
 - **Collections URL:**
 ```text
-https://raw.githubusercontent.com/SafaaSalam/Arabic-Nuvio/main/nuvio-collections.json
+https://raw.githubusercontent.com/nerdjb/Arabic-Nuvio/main/nuvio-collections.json
 ```
 
 ---
@@ -53,8 +53,29 @@ https://raw.githubusercontent.com/SafaaSalam/Arabic-Nuvio/main/nuvio-collections
 For **NuvioTV** external plugin support:
 
 ```text
-https://raw.githubusercontent.com/SafaaSalam/Arabic-Nuvio/main/repo.json
+https://raw.githubusercontent.com/nerdjb/Arabic-Nuvio/main/repo.json
 ```
+
+---
+
+### 5. Single Provider (Optional — install one provider only)
+Each provider is one self-contained JS file; add just the one you want from **Settings → Plugins → Add Provider**, e.g. Akwam:
+
+```text
+https://raw.githubusercontent.com/nerdjb/Arabic-Nuvio/main/providers/akwam.js
+```
+
+> **Already installed an older copy?** Re-add the repository URL above (or press *Update* on the plugin) so the fixed provider files replace the cached ones.
+
+---
+
+## 🩹 Resilience & Recent Fixes
+
+- **Arabic `Referer` headers no longer break playback.** Every URL sent as an HTTP header (and every header handed to the player) is percent-encoded, which fixes the Nuvio error `Unexpected char 0x627` that stopped many episodes — most visibly on **Akwam** (Issue #4), and the same pattern in 3isk, AlooyTv, CEE, Cinemana, FlixMomo and the generated providers.
+- **Backup domains per provider.** Each provider carries a `FALLBACK_URLS` list: it probes the primary domain, then the backups, keeps the first live one for the session, and rebuilds captured episode links on whichever domain is currently answering. `FALLBACK_DOMAINS` in `scripts/generate-all-providers.js` is the single place to add a new domain.
+- **Search-path fallbacks.** If a site's own search URL changes (`/?s=` → `/search.php?keywords=` → `/search/{q}`), providers try the common CMS paths instead of returning nothing.
+- **Rotating subdomains are treated as the same site** (`w.fasel-hd.net` ≡ `fasel-hd.net`), so search results on a redirected host are no longer discarded.
+- **Verified live domains (2026-12).** `akwam.ss`, `akwam.live`, `fasel-hd.net`, `mycima.tours`, `shahied-4u.net`, `wecima.cloud`, `5tv.rest`, `3iskk.xyz`, `anime-rift.com`, `krmzy.cam`, `cimalight.co`, `egibest.be`. Blocked/geo-fenced: `cinemana.shabakaty.cc` (Iraq only), `cee.buzz`, EgyDead and several anime sites (Cloudflare).
 
 ---
 

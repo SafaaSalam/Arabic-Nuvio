@@ -86,6 +86,27 @@ function urlIsEpisode(url, episode) {
   return !!sx && parseInt(sx[1], 10) === wantEp;
 }
 
+// Registrable domain of a host: "w.fasel-hd.net" and "fasel-hd.net" are the same site,
+// which matters because many Arabic sites bounce between rotating subdomains.
+function siteKey(hostname) {
+  var h = String(hostname || "").toLowerCase().replace(/^www\./, "");
+  if (!h) return "";
+  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(h)) return h;
+  var parts = h.split(".");
+  var take = 2;
+  var last = parts[parts.length - 1];
+  var secondLast = parts.length > 1 ? parts[parts.length - 2] : "";
+  if (last.length <= 3 && ["co", "com", "net", "org", "gov", "edu", "ac"].indexOf(secondLast) !== -1) take = 3;
+  return parts.slice(-take).join(".");
+}
+
+function sameSite(pageHost, href) {
+  if (!pageHost) return true;
+  var hrefHost = "";
+  try { hrefHost = new URL(href).hostname; } catch (e) { return false; }
+  return siteKey(pageHost) === siteKey(hrefHost);
+}
+
 // Picks the search result whose title/URL best matches one of the wanted titles.
 // An exact title match beats a whole-word match, which beats a plain substring match.
 // With no match at all it returns null (a wrong show is worse than no result), except when the
@@ -103,7 +124,7 @@ function pickBestSearchResult(html, pageUrl, titles) {
   var cands = [];
   while ((m = re.exec(html)) !== null) {
     var href = m[1];
-    if (host && href.indexOf(host) === -1) continue;
+    if (!sameSite(host, href)) continue;
     if (/\/(?:category|tag|genre|page|search|login|register|contact|wp-content|wp-admin|feed|author)\b/i.test(href)) continue;
     if (href.replace(/\/+$/, "") === String(pageUrl).replace(/\/+$/, "")) continue;
     if (cands.indexOf(href) === -1) cands.push(href);

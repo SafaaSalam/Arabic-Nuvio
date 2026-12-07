@@ -8,6 +8,9 @@
  */
 
 var DEFAULT_MAIN_URL = "https://cee.buzz";
+var FALLBACK_URLS = ["https://cee.buzz"];
+var DOMAIN_CACHE = null;
+var DOMAIN_PROBED = false;
 var DEFAULT_TMDB_API_KEY = "8265bd1679663a7ea12ac168da84d2e8";
 var PROVIDER_NAME = "CEE (\uD83C\uDDEE\uD83C\uDDF6)";
 var USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36";
@@ -23,6 +26,73 @@ function getMainUrl() {
   return domain.replace(/\/+$/, "");
 }
 
+// Nuvio's HTTP stack rejects headers containing raw non-ASCII characters
+// (e.g. "Unexpected char 0x627"), so every URL used as a header value is percent-encoded.
+function encodeHeaderUrl(url) {
+  var s = String(url || "");
+  if (!s) return s;
+  var out = "";
+  for (var i = 0; i < s.length; i++) {
+    if (s.charCodeAt(i) <= 0x7F) {
+      out += s.charAt(i);
+      continue;
+    }
+    var run = "";
+    while (i < s.length && s.charCodeAt(i) > 0x7F) {
+      run += s.charAt(i);
+      i++;
+    }
+    i--;
+    out += encodeURIComponent(run).toUpperCase();
+  }
+  return out;
+}
+
+function safeHeaders(extraHeaders) {
+  var headers = Object.assign({}, extraHeaders || {});
+  for (var key in headers) {
+    if (!Object.prototype.hasOwnProperty.call(headers, key)) continue;
+    if (typeof headers[key] === "string" && headers[key].indexOf("http") !== -1) {
+      headers[key] = encodeHeaderUrl(headers[key]);
+    }
+  }
+  return headers;
+}
+
+function candidateUrls() {
+  var list = [DEFAULT_MAIN_URL];
+  for (var i = 0; i < FALLBACK_URLS.length; i++) {
+    if (FALLBACK_URLS[i] && list.indexOf(FALLBACK_URLS[i]) === -1) list.push(FALLBACK_URLS[i]);
+  }
+  return list;
+}
+
+// Resolves a live domain once per session: a 2xx/3xx answer wins, a reachable challenge
+// page (4xx) is only used when nothing better answered, and the result is cached.
+async function resolveMainUrl() {
+  var s = getSettings();
+  if (s.domain && String(s.domain).trim()) return String(s.domain).trim().replace(/\/+$/, "");
+  if (DOMAIN_CACHE) return DOMAIN_CACHE;
+  if (DOMAIN_PROBED) return DEFAULT_MAIN_URL.replace(/\/+$/, "");
+  DOMAIN_PROBED = true;
+  if (typeof fetch !== "function") return DEFAULT_MAIN_URL.replace(/\/+$/, "");
+  var candidates = candidateUrls();
+  var accepted = null;
+  for (var i = 0; i < candidates.length; i++) {
+    try {
+      var res = await fetch(candidates[i], { method: "HEAD", headers: safeHeaders({ "User-Agent": USER_AGENT }) });
+      if (!res || res.status >= 500) continue;
+      if (res.status >= 200 && res.status < 400) {
+        DOMAIN_CACHE = candidates[i].replace(/\/+$/, "");
+        return DOMAIN_CACHE;
+      }
+      if (!accepted) accepted = candidates[i];
+    } catch (e) { /* unreachable: try the next domain */ }
+  }
+  DOMAIN_CACHE = (accepted || DEFAULT_MAIN_URL).replace(/\/+$/, "");
+  return DOMAIN_CACHE;
+}
+
 function getTmdbKey() {
   if (typeof globalThis !== "undefined" && globalThis.TMDB_API_KEY && String(globalThis.TMDB_API_KEY).trim()) {
     return String(globalThis.TMDB_API_KEY).trim();
@@ -33,10 +103,10 @@ function getTmdbKey() {
 async function safeJsonFetch(url, options) {
   try {
     var opts = options || {};
-    var headers = Object.assign({
+    var headers = safeHeaders(Object.assign({
       "User-Agent": USER_AGENT,
       "Accept": "application/json, text/plain, */*"
-    }, opts.headers || {});
+    }, opts.headers || {}));
     var res = await fetch(url, {
       method: opts.method || "GET",
       headers: headers,
@@ -404,7 +474,7 @@ async function fetchSubtitlesForNb(apiV2, targetNb) {
 
 async function getStreams(tmdbId, mediaType, season, episode) {
   try {
-    var mainUrl = getMainUrl();
+    var mainUrl = await resolveMainUrl();
     var apiV2 = mainUrl + "/api/android";
     var settings = getSettings();
     var preferredQuality = settings.preferredQuality || "all";
@@ -484,10 +554,10 @@ async function getStreams(tmdbId, mediaType, season, episode) {
         language: "ar",
         provider: "cee",
         type: container,
-        headers: {
+        headers: safeHeaders({
           "User-Agent": USER_AGENT,
           "Referer": mainUrl + "/"
-        },
+        }),
         subtitles: subtitles
       });
     }

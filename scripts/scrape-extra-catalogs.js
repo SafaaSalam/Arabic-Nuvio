@@ -16,6 +16,7 @@ const ROOT_DIR = path.resolve(__dirname, "..");
 const USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36";
 
 const fav = (d) => `https://www.google.com/s2/favicons?domain=${d}&sz=128`;
+const REPO_SLUG = process.env.NUVIO_REPO_SLUG || process.env.GITHUB_REPOSITORY || "SafaaSalam/Arabic-Nuvio";
 const LOGOS = {
   moviesmod: fav("moviesmod.meme"), vegamovies: fav("1vegamovies.shop"), bollyflix: fav("bollyflix.church"), moviesdrive: fav("moviesdrive.cyou"),
   cimanow: fav("cimanow.cc"), aflamstream: fav("aflamstream.com"), qfilm: fav("a.qfilm.tv"), egybet: fav("egibest.info"),
@@ -30,13 +31,13 @@ const LOGOS = {
   lodynet: "https://lodynet.watch/wp-content/themes/Lodynet2020/Img/Logo.webp",
   tuktukcima: "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQ10TEG3tTtkEF9_g3IslEP3xs0wx9EVhBs7b_H5M1gpg&s=10",
   aia2tv: "https://media.licdn.com/dms/image/v2/C4D0BAQEhyYSi351HRw/company-logo_200_200/company-logo_200_200/0/1630489719119?e=2147483647&v=beta&t=Br69OJ2AwT5vdJHgl-DTvliEqOmp6VQLYwUWcFqG4u4",
-  "5tv": "https://raw.githubusercontent.com/SafaaSalam/Arabic-Nuvio/main/assets/icons/5tv.png",
+  "5tv": `https://raw.githubusercontent.com/${REPO_SLUG}/main/assets/icons/5tv.png`,
   aflaam: "https://aflaam.com/style/assets/images/logo.png",
   shahidwbas: "https://cdn.wccftech.com/wp-content/uploads/2018/01/Youtube-music.png",
   tuniflix: "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcTe95deIIAAbyR9ArSievPWdM2QwiVG9bbQ6Y1uDIbRBpathzSs45b8uQ4&s=10",
   anim3rb: "https://images.anime3rb.com/favicon/apple-touch-icon.png",
   anime4up: "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcTkVDfHjqUpRyrWJjW8wUHH87BhSO6B9uxI-B80sAy_AQ&s=10",
-  animerco: "https://raw.githubusercontent.com/SafaaSalam/Arabic-Nuvio/main/assets/icons/animerco.png",
+  animerco: `https://raw.githubusercontent.com/${REPO_SLUG}/main/assets/icons/animerco.png`,
   witanime: "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQ7AH2oC7LwumXRpHM8_WLpIFvDIfmS67jkjlhsCKpPaZdqcneigzUQX4g&s=10",
   "anime-phoenix": "https://yt3.googleusercontent.com/mBIIR5cqQC4Y-o7HaxbkJfs305X6tbHLSNPk6MRMCDJsH8xP0SfGhK-CBDpSmH95wSff9z99sg=s900-c-k-c0x00ffffff-no-rj",
   replaymatch: "https://fullmatchshows.com/wp-content/uploads/2024/04/LOGOSASO.png",

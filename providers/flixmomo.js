@@ -8,6 +8,9 @@
  */
 
 var DEFAULT_MAIN_URL = "https://flixmomo.city";
+var FALLBACK_URLS = ["https://flixmomo.city","https://flixmomo.digital"];
+var DOMAIN_CACHE = null;
+var DOMAIN_PROBED = false;
 var DEFAULT_TMDB_API_KEY = "8265bd1679663a7ea12ac168da84d2e8";
 var PROVIDER_ID = "flixmomo";
 var PROVIDER_NAME = "CVN-FlixMomo";
@@ -26,6 +29,73 @@ function getMainUrl() {
   return domain.replace(/\/+$/, "");
 }
 
+// Nuvio's HTTP stack rejects headers containing raw non-ASCII characters
+// (e.g. "Unexpected char 0x627"), so every URL used as a header value is percent-encoded.
+function encodeHeaderUrl(url) {
+  var s = String(url || "");
+  if (!s) return s;
+  var out = "";
+  for (var i = 0; i < s.length; i++) {
+    if (s.charCodeAt(i) <= 0x7F) {
+      out += s.charAt(i);
+      continue;
+    }
+    var run = "";
+    while (i < s.length && s.charCodeAt(i) > 0x7F) {
+      run += s.charAt(i);
+      i++;
+    }
+    i--;
+    out += encodeURIComponent(run).toUpperCase();
+  }
+  return out;
+}
+
+function safeHeaders(extraHeaders) {
+  var headers = Object.assign({}, extraHeaders || {});
+  for (var key in headers) {
+    if (!Object.prototype.hasOwnProperty.call(headers, key)) continue;
+    if (typeof headers[key] === "string" && headers[key].indexOf("http") !== -1) {
+      headers[key] = encodeHeaderUrl(headers[key]);
+    }
+  }
+  return headers;
+}
+
+function candidateUrls() {
+  var list = [DEFAULT_MAIN_URL];
+  for (var i = 0; i < FALLBACK_URLS.length; i++) {
+    if (FALLBACK_URLS[i] && list.indexOf(FALLBACK_URLS[i]) === -1) list.push(FALLBACK_URLS[i]);
+  }
+  return list;
+}
+
+// Resolves a live domain once per session: a 2xx/3xx answer wins, a reachable challenge
+// page (4xx) is only used when nothing better answered, and the result is cached.
+async function resolveMainUrl() {
+  var s = getSettings();
+  if (s.domain && String(s.domain).trim()) return String(s.domain).trim().replace(/\/+$/, "");
+  if (DOMAIN_CACHE) return DOMAIN_CACHE;
+  if (DOMAIN_PROBED) return DEFAULT_MAIN_URL.replace(/\/+$/, "");
+  DOMAIN_PROBED = true;
+  if (typeof fetch !== "function") return DEFAULT_MAIN_URL.replace(/\/+$/, "");
+  var candidates = candidateUrls();
+  var accepted = null;
+  for (var i = 0; i < candidates.length; i++) {
+    try {
+      var res = await fetch(candidates[i], { method: "HEAD", headers: safeHeaders({ "User-Agent": USER_AGENT }) });
+      if (!res || res.status >= 500) continue;
+      if (res.status >= 200 && res.status < 400) {
+        DOMAIN_CACHE = candidates[i].replace(/\/+$/, "");
+        return DOMAIN_CACHE;
+      }
+      if (!accepted) accepted = candidates[i];
+    } catch (e) { /* unreachable: try the next domain */ }
+  }
+  DOMAIN_CACHE = (accepted || DEFAULT_MAIN_URL).replace(/\/+$/, "");
+  return DOMAIN_CACHE;
+}
+
 function getTmdbKey() {
   if (typeof globalThis !== "undefined" && globalThis.TMDB_API_KEY && String(globalThis.TMDB_API_KEY).trim()) {
     return String(globalThis.TMDB_API_KEY).trim();
@@ -36,10 +106,10 @@ function getTmdbKey() {
 async function safeTextFetch(url, options) {
   try {
     var opts = options || {};
-    var headers = Object.assign({
+    var headers = safeHeaders(Object.assign({
       "User-Agent": USER_AGENT,
       "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
-    }, opts.headers || {});
+    }, opts.headers || {}));
     var res = await fetch(url, {
       method: opts.method || "GET",
       headers: headers,
@@ -56,10 +126,10 @@ async function safeTextFetch(url, options) {
 async function safeJsonFetch(url, options) {
   try {
     var opts = options || {};
-    var headers = Object.assign({
+    var headers = safeHeaders(Object.assign({
       "User-Agent": USER_AGENT,
       "Accept": "application/json, text/plain, */*"
-    }, opts.headers || {});
+    }, opts.headers || {}));
     var res = await fetch(url, {
       method: opts.method || "GET",
       headers: headers,
@@ -393,13 +463,13 @@ async function extractMediaFromHtml(htmlRaw, pageUrl, baseUrl) {
 
   for (var i = 0; i < Math.min(embedUrls.length, 3); i++) {
     var emb = embedUrls[i];
-    var eRes = await safeTextFetch(emb, { headers: { Referer: pageUrl } });
+    var eRes = await safeTextFetch(emb, { headers: safeHeaders({ Referer: pageUrl }) });
     if (!eRes || !eRes.text) continue;
     var eHtml = eRes.text.replace(/\\\//g, "/");
 
     var pbMatch = eHtml.match(/https?:\/\/[^"'\s]+\/api\/videos\/[^"'\s]+\/playback[^"'\s]*/i);
     if (pbMatch) {
-      var pbJson = await safeJsonFetch(pbMatch[0], { headers: { Referer: emb } });
+      var pbJson = await safeJsonFetch(pbMatch[0], { headers: safeHeaders({ Referer: emb }) });
       if (pbJson && pbJson.url) {
         results.push({ url: pbJson.url, quality: "1080p", referer: emb, label: "HLS Server" });
       }
@@ -442,9 +512,9 @@ async function flixmomoStreams(rawId, mediaType, season, episode) {
   if (!tmdbId) return [];
   var base = "https://vixsrc.to";
   var apiPath = isMovie ? "movie/" + tmdbId : "tv/" + tmdbId + "/" + (season || 1) + "/" + (episode || 1);
-  var api = await safeJsonFetch(base + "/api/" + apiPath, { headers: { Referer: base + "/" } });
+  var api = await safeJsonFetch(base + "/api/" + apiPath, { headers: safeHeaders({ Referer: base + "/" }) });
   if (!api || !api.src) return [];
-  var embed = await safeTextFetch(base + api.src, { headers: { Referer: base + "/" } });
+  var embed = await safeTextFetch(base + api.src, { headers: safeHeaders({ Referer: base + "/" }) });
   if (!embed || !embed.text) return [];
   var token = embed.text.match(/'token':\s*'([^']+)'/);
   var expires = embed.text.match(/'expires':\s*'([^']+)'/);
@@ -467,7 +537,7 @@ async function flixmomoStreams(rawId, mediaType, season, episode) {
 
 async function getStreams(tmdbId, mediaType, season, episode) {
   try {
-    var mainUrl = getMainUrl();
+    var mainUrl = await resolveMainUrl();
     var idParts = String(tmdbId || "").split(":");
     if (idParts.length >= 3 && (season == null || episode == null)) {
       if (season == null && /^\d+$/.test(idParts[1])) season = parseInt(idParts[1], 10);
@@ -518,7 +588,7 @@ async function getStreams(tmdbId, mediaType, season, episode) {
       var searchTitles = targetInfo.titles.slice(0, 3);
       var found = await Promise.all(searchTitles.map(function (q) {
         var sUrl = mainUrl + SEARCH_PATH.replace("{query}", encodeURIComponent(q));
-        return safeTextFetch(sUrl, { headers: { Referer: mainUrl + "/" } }).then(function (sRes) {
+        return safeTextFetch(sUrl, { headers: safeHeaders({ Referer: mainUrl + "/" }) }).then(function (sRes) {
           if (!sRes || !sRes.text) return null;
           return pickBestSearchResult(sRes.text, sRes.url || mainUrl, targetInfo.titles);
         }).catch(function () { return null; });
@@ -539,7 +609,7 @@ async function getStreams(tmdbId, mediaType, season, episode) {
       }
     }
 
-    var pageRes = await safeTextFetch(targetUrl, { headers: { Referer: mainUrl + "/" } });
+    var pageRes = await safeTextFetch(targetUrl, { headers: safeHeaders({ Referer: mainUrl + "/" }) });
     if (!pageRes || !pageRes.text) return [];
     var html = pageRes.text;
     var finalPageUrl = pageRes.url || targetUrl;
@@ -548,7 +618,7 @@ async function getStreams(tmdbId, mediaType, season, episode) {
     if (String(mediaType || "").toLowerCase() !== "movie" && episode != null && !episodeResolved) {
       var epUrl = findEpisodeUrl(html, finalPageUrl, season, episode);
       if (epUrl) {
-        var epRes = await safeTextFetch(epUrl, { headers: { Referer: finalPageUrl } });
+        var epRes = await safeTextFetch(epUrl, { headers: safeHeaders({ Referer: finalPageUrl }) });
         if (epRes && epRes.text) {
           html = epRes.text;
           finalPageUrl = epRes.url || epUrl;
@@ -563,7 +633,7 @@ async function getStreams(tmdbId, mediaType, season, episode) {
     var watchBtnMatch = html.match(/<a[^>]*href=["']([^"']+)["'][^>]*class=["'][^"']*(?:watch_player|xtgo|link-show)[^"']*["']|<a[^>]*class=["'][^"']*(?:watch_player|xtgo|link-show)[^"']*["'][^>]*href=["']([^"']+)["']/i);
     if (watchBtnMatch && (watchBtnMatch[1] || watchBtnMatch[2])) {
       var wUrl = fixUrl(watchBtnMatch[1] || watchBtnMatch[2], mainUrl);
-      var wRes = await safeTextFetch(wUrl, { headers: { Referer: finalPageUrl } });
+      var wRes = await safeTextFetch(wUrl, { headers: safeHeaders({ Referer: finalPageUrl }) });
       if (wRes && wRes.text) {
         html = wRes.text + "\n" + html;
       }
@@ -586,10 +656,10 @@ async function getStreams(tmdbId, mediaType, season, episode) {
         language: "ar",
         provider: PROVIDER_ID,
         type: isHls ? "hls" : "mp4",
-        headers: {
+        headers: safeHeaders({
           "User-Agent": USER_AGENT,
           "Referer": item.referer || finalPageUrl
-        },
+        }),
         subtitles: []
       });
     }

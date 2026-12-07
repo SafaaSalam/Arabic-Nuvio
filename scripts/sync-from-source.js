@@ -1661,20 +1661,33 @@ async function main() {
   writeJson(path.join(ROOT_DIR, "data", "health.json"), { sources: healthReport });
   console.log(`✅ Wrote addon/manifest.json with ${catalogDefinitions.length} catalogs`);
 
-  // 6. Build nuvio-collections.json sequenced in strict priority order with English-only titles
+  // 6. Build nuvio-collections.json sequenced into distinctive, easy-to-browse Category Collections
+  const usedCollectionPosters = new Set();
+  function pickDistinctMedia(metas, fallback) {
+    const list = Array.isArray(metas) ? metas : [];
+    let picked = list.find(m => m && m.poster && !usedCollectionPosters.has(m.poster));
+    if (!picked) picked = list.find(m => m && m.poster);
+    if (picked && picked.poster) usedCollectionPosters.add(picked.poster);
+    const coverImage = (picked && picked.poster) || fallback || cinemanaLogoUrl;
+    const heroBackdrop = (picked && (picked.background || picked.poster)) || coverImage;
+    return { coverImage, heroBackdrop };
+  }
+
   function makeFolder(catInfo, tileShape = "POSTER") {
     if (!catInfo) return null;
+    const catMetas = readPagedCatalog(catInfo.type, catInfo.id);
+    const media = pickDistinctMedia(catMetas, catInfo.coverImage || cinemanaLogoUrl);
     return {
       id: `folder-${catInfo.id}`,
       title: catInfo.enTitle,
       name: catInfo.enTitle,
-      coverImageUrl: catInfo.coverImage || cinemanaLogoUrl,
+      coverImageUrl: media.coverImage,
       focusGifEnabled: true,
       coverEmoji: catInfo.emoji || "🎬",
       tileShape: tileShape,
       hideTitle: false,
-      heroBackdropUrl: catInfo.heroBackdrop || catInfo.coverImage || cinemanaLogoUrl,
-      titleLogoUrl: cinemanaLogoUrl,
+      heroBackdropUrl: media.heroBackdrop,
+      titleLogoUrl: catInfo.logo || ADDON_LOGO_URL,
       sources: [
         {
           provider: "addon",
@@ -1693,11 +1706,98 @@ async function main() {
     };
   }
 
+  const CATEGORY_GROUPS = [
+    {
+      id: "arabic-movies-collection",
+      title: "Arabic & Translated Movies",
+      pinToTop: true,
+      providers: new Set(["akwam", "aflaam", "shahidwbas", "myseed", "egybet", "tuniflix", "aflamstream", "fasselhd", "faselhd2", "tuktukcima", "tukcima", "cimanow", "egydeadca", "qfilm", "flixmomo", "cinemana", "cee"]),
+      types: new Set(["movie"])
+    },
+    {
+      id: "arabic-series-collection",
+      title: "Arabic & Translated Series",
+      pinToTop: false,
+      providers: new Set(["akwam", "aflaam", "shahidwbas", "myseed", "egybet", "aflamstream", "fasselhd", "faselhd2", "5tv", "ahwaktv", "cimanow", "egydeadca", "qfilm", "flixmomo", "cinemana", "cee"]),
+      types: new Set(["series"])
+    },
+    {
+      id: "turkish-drama-collection",
+      title: "Turkish Drama",
+      pinToTop: false,
+      providers: new Set(["3isk", "alooytv", "krmzy", "eseek", "lodynet"]),
+      types: new Set(["movie", "series"])
+    },
+    {
+      id: "asian-drama-collection",
+      title: "Korean & Asian Drama",
+      pinToTop: false,
+      providers: new Set(["aia2tv", "qdrama"]),
+      types: new Set(["movie", "series"])
+    },
+    {
+      id: "anime-hub-collection",
+      title: "Anime Hub",
+      pinToTop: false,
+      providers: new Set(["anim3rb", "anime4up", "animerco", "witanime", "anime-phoenix"]),
+      types: new Set(["movie", "series"])
+    },
+    {
+      id: "bollywood-international-collection",
+      title: "Bollywood & International",
+      pinToTop: false,
+      providers: new Set(["moviesmod", "vegamovies", "bollyflix", "moviesdrive"]),
+      types: new Set(["movie", "series"])
+    },
+    {
+      id: "sports-replays-collection",
+      title: "Sports & Football Replays",
+      pinToTop: false,
+      providers: new Set(["replaymatch"]),
+      types: new Set(["movie", "series"])
+    }
+  ];
+
+  const categoryCollections = [];
+  for (const grp of CATEGORY_GROUPS) {
+    const folders = [];
+    for (const [provKey, v] of providerFolders.entries()) {
+      if (!grp.providers.has(provKey)) continue;
+      for (const f of v.folders) {
+        const src = (f.sources && f.sources[0]) || {};
+        if (!grp.types.has(src.type)) continue;
+        const pName = PROVIDER_NAMES[provKey] || provKey;
+        const catMetas = readPagedCatalog(src.type, src.catalogId);
+        const media = pickDistinctMedia(catMetas, f.coverImageUrl);
+        const tabLabel = `${pName} — ${f.title.replace(/^Latest\s+/i, "")}`;
+        folders.push({
+          ...f,
+          title: tabLabel,
+          name: tabLabel,
+          coverImageUrl: media.coverImage,
+          heroBackdropUrl: media.heroBackdrop
+        });
+      }
+    }
+    if (folders.length === 0) continue;
+    categoryCollections.push({
+      id: grp.id,
+      title: grp.title,
+      name: grp.title,
+      backdropImageUrl: folders[0].heroBackdropUrl || cinemanaLogoUrl,
+      pinToTop: grp.pinToTop,
+      focusGlowEnabled: true,
+      viewMode: "TABBED_GRID",
+      showAllTab: folders.length > 1,
+      folders
+    });
+  }
+
   let nuvioCollections = [
     {
       id: "arabic-latest-all-collection",
-      title: "Latest — All Sources",
-      name: "Latest — All Sources",
+      title: "Latest & Trending — All Sources",
+      name: "Latest & Trending — All Sources",
       backdropImageUrl: (latestInfos[0] && latestInfos[0].heroBackdrop) || cinemanaLogoUrl,
       pinToTop: true,
       focusGlowEnabled: true,
@@ -1705,17 +1805,7 @@ async function main() {
       showAllTab: true,
       folders: latestInfos.map(i => makeFolder(i, "POSTER"))
     },
-    ...[...providerFolders.entries()].map(([key, v]) => ({
-      id: `${key}-collection`,
-      title: `${PROVIDER_NAMES[key] || key} — ${PROVIDER_SUBTITLES[key] || "Catalog"}`,
-      name: `${PROVIDER_NAMES[key] || key} — ${PROVIDER_SUBTITLES[key] || "Catalog"}`,
-      backdropImageUrl: (v.folders[0] && v.folders[0].heroBackdropUrl) || cinemanaLogoUrl,
-      pinToTop: false,
-      focusGlowEnabled: true,
-      viewMode: "TABBED_GRID",
-      showAllTab: v.folders.length > 1,
-      folders: v.folders
-    }))
+    ...categoryCollections
   ].filter(c => c.folders.length > 0);
 
   if (isLocalOnly) {

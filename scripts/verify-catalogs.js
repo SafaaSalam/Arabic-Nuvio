@@ -103,6 +103,14 @@ for (const col of collections) {
   }
 }
 
+const allCollectionCatalogs = new Set(
+  collections.flatMap(col =>
+    (col.folders || []).flatMap(folder =>
+      (folder.catalogSources || []).map(source => `${source.type}:${source.catalogId}`)
+    )
+  )
+);
+
 for (const prefix of manifest.idPrefixes || []) {
   if (typeof prefix !== "string" || !prefix.endsWith("_")) continue;
   const providerPrefix = prefix === "cine_"
@@ -115,11 +123,9 @@ for (const prefix of manifest.idPrefixes || []) {
   }[providerPrefix] || providerPrefix;
   const sourceKey = canonicalProvider.replace(/[^a-z0-9]/gi, "").toLowerCase();
   const collection = collections.find(col => col.id === `${canonicalProvider}-collection`);
-  const collectionCatalogs = new Set(
-    (collection && collection.folders || []).flatMap(folder =>
-      (folder.catalogSources || []).map(source => `${source.type}:${source.catalogId}`)
-    )
-  );
+  const collectionCatalogs = collection
+    ? new Set((collection.folders || []).flatMap(folder => (folder.catalogSources || []).map(source => `${source.type}:${source.catalogId}`)))
+    : allCollectionCatalogs;
   for (const type of ["movie", "series"]) {
     const catalogId = `src_${sourceKey}_${type === "movie" ? "movies" : "series"}`;
     // Sources without playable titles have no catalog file and no collection (the sync drops empty rows).
@@ -130,7 +136,7 @@ for (const prefix of manifest.idPrefixes || []) {
       errors.push(`Populated ${type} catalog missing from manifest for idPrefix ${prefix}: ${catalogId}`);
     }
     if (!collectionCatalogs.has(`${type}:${catalogId}`)) {
-      errors.push(`Collection ${canonicalProvider}-collection is missing ${type} catalog tab: ${catalogId}`);
+      errors.push(`Collections missing ${type} catalog tab: ${catalogId}`);
     }
   }
 }

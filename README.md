@@ -25,16 +25,18 @@ https://raw.githubusercontent.com/SafaaSalam/Arabic-Nuvio/main/manifest.json
 
 ---
 
-### 2. Catalog & Metadata Addon (IMDb-Linked)
-Adds **40 catalogs** to your Nuvio home screen with standardized **IMDb IDs (`tt...`)**, high-resolution Cinemeta posters/backdrops, and `imdbId:season:episode` matching:
+### 2. Catalog & Metadata Addon (Live Search + IMDb-Linked)
+Adds **45+ catalogs** + **live Arabic/English Search** and **fresh on-demand streams** to your Nuvio home screen with standardized **IMDb IDs (`tt...`)**, high-resolution Cinemeta posters/backdrops, and `imdbId:season:episode` matching:
+- **Live Search:** Instant Arabic & English search across all synced Movies & Series catalogs.
 - **6 Global Discovery Rows:** *Latest Additions (All Sources)*, *Trending Now / Popular Today*, *Latest Movies*, *Latest Series*, *New Episodes Today / Recently Updated*, and *Top 10 This Week*.
 - **Per-Source Rows:** Dedicated *Latest Movies* and *Latest Series* rows for integrated sources (**Cee** and **Cinemana** are hidden from the home page and kept strictly as playback providers in the Stream Plugin).
 
 - **In Nuvio:** Go to **Addons → Add Addon**
-- **Addon URL:**
+- **Primary Live Addon URL (Recommended — Cloudflare Workers):**
 ```text
-https://raw.githubusercontent.com/SafaaSalam/Arabic-Nuvio/data/addon/manifest.json
+https://arabic-nuvio-addon.arabic-nuvio.workers.dev/manifest.json
 ```
+- *Static GitHub fallback (without live search):* `https://raw.githubusercontent.com/SafaaSalam/Arabic-Nuvio/data/addon/manifest.json`
 
 ---
 
@@ -69,14 +71,8 @@ https://raw.githubusercontent.com/SafaaSalam/Arabic-Nuvio/main/providers/akwam.j
 
 ---
 
-### 6. Live Dynamic Addon on Cloudflare Workers (Instant Search + Fresh Streams)
-Live deployed URL (add directly in **Nuvio → Addons → Add Addon**):
-
-```text
-https://arabic-nuvio-addon.arabic-nuvio.workers.dev/manifest.json
-```
-
-To deploy your own copy of [worker/index.js](worker/index.js) on Cloudflare's free tier (`100,000` requests/day):
+### 6. Self-Hosting the Cloudflare Worker (Optional)
+To deploy your own free copy of [worker/index.js](worker/index.js) on Cloudflare's free tier (`100,000` requests/day):
 
 ```bash
 npx wrangler login

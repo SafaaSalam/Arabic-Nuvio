@@ -55,7 +55,7 @@ function mediaUrlsIn(text) {
   let m;
   while ((m = re.exec(text)) !== null) {
     const u = m[1].replace(/&amp;/g, "&").replace(/^\/\//, "https://");
-    if (!/\/(?:ads?|vast|preroll)\//i.test(u) && !found.includes(u)) found.push(u);
+    if (!/\/(?:ads?|vast|preroll|trailer|teaser|promo)\b|media-imdb\.com|youtube\.com|youtu\.be/i.test(u) && !found.includes(u)) found.push(u);
   }
   return found;
 }
@@ -142,8 +142,10 @@ async function resolveEmbed(url, referer) {
       if (media.length) { url = p2.url; break; }
     }
   }
-  const origin = (() => { try { return new URL(url).origin + "/"; } catch (_) { return undefined; } })();
-  return media.map((u) => ({ url: u, host: (() => { try { return new URL(url).hostname; } catch (_) { return ""; } })(), headers: { "User-Agent": UA, Referer: origin } }));
+  const originNoSlash = (() => { try { return new URL(url).origin; } catch (_) { return undefined; } })();
+  const origin = originNoSlash ? originNoSlash + "/" : undefined;
+  const hdrs = Object.assign({ "User-Agent": UA }, origin ? { Referer: origin, Origin: originNoSlash } : {});
+  return media.map((u) => ({ url: u, host: (() => { try { return new URL(url).hostname; } catch (_) { return ""; } })(), headers: hdrs }));
 }
 
 /** Page URL -> direct media links (max `limit` embeds tried). */
@@ -167,7 +169,7 @@ async function resolvePage(pageUrl, limit = 4) {
 
 /** Links carrying an expiry/signature must be refreshed often. */
 function isExpiring(u) {
-  return /[?&](?:e|exp|expires|Expires|token|t|s|sig|signature|hash|md5)=/i.test(String(u));
+  return /[?&](?:e|exp|expires|Expires|token|t|s|sig|signature|hash|md5)=/i.test(String(u)) || /\/download\/\d{9,10}\//i.test(String(u));
 }
 
 module.exports = { lastReason, unpack, unpackAll, mediaUrlsIn, embedsIn, resolveEmbed, resolvePage, isExpiring, QESEN_SERVERS };

@@ -11,4 +11,22 @@ const eps = extractEpisodes(html, "https://krmzi.org");
 const k = eps.map((e) => `${e.season}x${e.episode}`);
 assert.deepStrictEqual(k, ["1x3", "1x30", "1x35", "2x1", "2x12"], k.join());
 assert.ok(!eps.some((e) => e.url.includes("other.com")), "foreign hosts ignored");
+
+// Sidebar filtering, selfUrl episode preservation, and Arabic ordinal seasons
+const qdramaHtml = `
+<a href="https://hd.q-drama.com/watch.php?vid=1">الحلقة 1</a>
+<a href="https://hd.q-drama.com/watch.php?vid=2">الحلقة 2</a>
+<a href="https://hd.q-drama.com/watch.php?vid=11">الحلقة 11</a>
+<a href="https://hd.q-drama.com/watch.php?vid=99">ورود وذنوب الحلقة 129 مدبلجة</a>
+<a href="https://hd.q-drama.com/watch.php?vid=100">مسلسل آخر الموسم 3 الحلقة 1</a>`;
+const qEps = extractEpisodes(qdramaHtml, "https://hd.q-drama.com", {
+  selfUrl: "https://hd.q-drama.com/watch.php?vid=11",
+  seriesTitle: "مسلسل المعلمة أومور الحلقة 11 مترجمة - Ömür Usta"
+});
+assert.deepStrictEqual(qEps.map((e) => `${e.season}x${e.episode}`), ["1x1", "1x2", "1x11"], "keeps current episode & drops unrelated sidebar shows");
+
+const ordHtml = `<a href="/ep/1">الحلقة 1</a><a href="/ep/2">الحلقة 2</a>`;
+const ordEps = extractEpisodes(ordHtml, "https://akwam.ss", { seriesTitle: "Dark Matter الموسم الثاني" });
+assert.deepStrictEqual(ordEps.map((e) => `${e.season}x${e.episode}`), ["2x1", "2x2"], "inherits Arabic ordinal season from series title");
+
 console.log("✅ episode extraction tests passed");

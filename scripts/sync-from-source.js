@@ -1052,6 +1052,7 @@ async function main() {
         imdbRating: m.imdbRating
       };
       const scraped = existing && existing.episodesScraped && Array.isArray(existing.videos) && existing.videos.length > 0;
+      const epParserCurrent = existing && existing.epParserV >= 2;
       if (m.type === "series") {
         const hasListedEpisodes = Array.isArray(m.videos) && m.videos.length > 0;
         const videos = new Map((Array.isArray(m.videos) ? m.videos : []).map(video => [video.id, video]));
@@ -1059,9 +1060,10 @@ async function main() {
         metaObj.videos = videos.size
           ? [...videos.values()].sort((a, b) => (a.season - b.season) || (a.episode - b.episode))
           : [{ id: `${m.id}_s1e1`, title: "Episode 1", season: 1, episode: 1, thumbnail: m.poster }];
-        if (scraped) { metaObj.episodesScraped = true; metaObj.website = existing.website; }
-        if (hasListedEpisodes) metaObj.episodesScraped = true;
-        if (cat.idPrefix && !cat.noResolve && !hasListedEpisodes && (!scraped || idx < PAGE_SIZE)) epJobs.push({ m, cat, metaPath, metaObj, scraped });
+        if (scraped) { metaObj.episodesScraped = true; metaObj.website = existing.website; if (existing.epParserV) metaObj.epParserV = existing.epParserV; }
+        if (hasListedEpisodes) { metaObj.episodesScraped = true; metaObj.epParserV = 2; }
+        const epPriority = (scraped && !epParserCurrent) ? 0 : (!scraped ? 1 : 2);
+        if (cat.idPrefix && !cat.noResolve && !hasListedEpisodes && (!scraped || !epParserCurrent || idx < PAGE_SIZE)) epJobs.push({ m, cat, metaPath, metaObj, scraped: scraped && epParserCurrent, epPriority });
       }
       writeJson(metaPath, { meta: metaObj }, false);
     });
@@ -1117,8 +1119,8 @@ async function main() {
     const seenJob = new Set();
     const eligible = epJobs
       .filter(j => !seenJob.has(j.m.id) && seenJob.add(j.m.id))
-      .filter(j => !(epState[j.m.id] && nowMs - epState[j.m.id] < RETRY_MS))
-      .sort((x, y) => Number(x.scraped) - Number(y.scraped));
+      .filter(j => j.epPriority === 0 || !(epState[j.m.id] && nowMs - epState[j.m.id] < RETRY_MS))
+      .sort((x, y) => (x.epPriority - y.epPriority));
     // interleave providers (round-robin) so every source gets a share of the budget
     const byProv = new Map();
     for (const j of eligible) { const k = j.cat.idPrefix; if (!byProv.has(k)) byProv.set(k, []); byProv.get(k).push(j); }
@@ -1153,7 +1155,8 @@ async function main() {
         }
         if (!page) { unreachable++; epState[m.id] = Date.now(); continue; }
         const origin = new URL(page.url).origin;
-        let episodes = extractEpisodes(page.text, origin, { selfUrl: page.url });
+        const epOpts = { selfUrl: page.url, seriesTitle: m.name };
+        let episodes = extractEpisodes(page.text, origin, epOpts);
         let next = nextEpisodesPage(page.text, origin), guard = 0, allHtml = page.text;
         while (next && guard++ < 6) {
           const more = await fetchHtml(next);
@@ -1161,12 +1164,13 @@ async function main() {
           allHtml += "\n" + more.text;
           next = nextEpisodesPage(more.text, origin);
         }
-        if (guard > 0) episodes = extractEpisodes(allHtml, origin, { selfUrl: page.url });
+        if (guard > 0) episodes = extractEpisodes(allHtml, origin, epOpts);
         if (episodes.length === 0) { noEpisodes++; epState[m.id] = Date.now(); continue; }
         delete epState[m.id];
         const metaObj = Object.assign({}, job.metaObj, {
           website: page.url,
           episodesScraped: true,
+          epParserV: 2,
           videos: episodes.map(e => ({ id: `${m.id}:${e.season}:${e.episode}`, title: e.title, season: e.season, episode: e.episode, thumbnail: m.poster, episodeUrl: e.url }))
         });
         if (writeJson(job.metaPath, { meta: metaObj }, false)) scrapedNow++;
@@ -1263,7 +1267,7 @@ async function main() {
         const st = sState[keyOf(j)];
         if (!st) return 0;
         if (!st.ok && st.v !== RESOLVER_V) return 0;              // resolver improved since the last failure: retry now                                   // never tried: highest priority
-        if (st.ok && Date.now() - st.t > (st.exp ? 5 * 3600000 : 2 * 86400000)) return 1; // refresh (signed links expire)
+        if (st.ok && Date.now() - st.t > (st.exp ? 2 * 3600000 : 2 * 86400000)) return 1; // refresh (signed links expire)
         if (!st.ok && Date.now() - st.t > 12 * 3600000) return 2;  // retry failures later
         return -1;
       };
@@ -1299,7 +1303,10 @@ async function main() {
             } catch (_) {}
           }
           const direct = (Array.isArray(list) ? list : []).filter(x => x && typeof x.url === "string" && /^https?:\/\//.test(x.url)).slice(0, 8).map(x => {
-            const hdr = x.headers && typeof x.headers === "object" ? x.headers : null;
+            const hdr = x.headers && typeof x.headers === "object" ? Object.assign({}, x.headers) : null;
+            if (hdr && hdr.Referer && !hdr.Origin) {
+              try { hdr.Origin = new URL(hdr.Referer).origin; } catch (_) {}
+            }
             const out = { name: x.name || `${j.provName}`, title: x.title || j.label, url: x.url };
             if (x.subtitles && x.subtitles.length) out.subtitles = x.subtitles;
             out.behaviorHints = Object.assign({ notWebReady: true, bingeGroup: `arabic-nuvio-${j.prefix}` }, hdr ? { proxyHeaders: { request: hdr } } : {});

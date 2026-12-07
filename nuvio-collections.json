@@ -523,12 +523,12 @@
         "id": "folder-src_akwam_series",
         "title": "Akwam — Series",
         "name": "Akwam — Series",
-        "coverImageUrl": "https://live.metahub.space/poster/small/tt39444596/img",
+        "coverImageUrl": "https://img-akwam.dl365s.com/thumb/178x260/uploads/DETOZ.jpg",
         "focusGifEnabled": true,
         "coverEmoji": "📺",
         "tileShape": "POSTER",
         "hideTitle": false,
-        "heroBackdropUrl": "https://live.metahub.space/background/medium/tt39444596/img",
+        "heroBackdropUrl": "https://img-akwam.dl365s.com/thumb/178x260/uploads/DETOZ.jpg",
         "titleLogoUrl": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQ2vuGLv4zY3XpoN2jza2unCQ95xFfypfe-h3k3xteMbGxl7taw-ziXyNg&s=10",
         "sources": [
           {
@@ -604,12 +604,12 @@
         "id": "folder-src_shahidwbas_series",
         "title": "ShahidWBas — Series",
         "name": "ShahidWBas — Series",
-        "coverImageUrl": "https://w30.shahidwbas.tv/uploads/thumbs/c6959ab91-1.jpg",
+        "coverImageUrl": "https://w30.shahidwbas.tv/uploads/thumbs/d4decaf08-1.jpg",
         "focusGifEnabled": true,
         "coverEmoji": "📺",
         "tileShape": "POSTER",
         "hideTitle": false,
-        "heroBackdropUrl": "https://w30.shahidwbas.tv/uploads/thumbs/c6959ab91-1.jpg",
+        "heroBackdropUrl": "https://w30.shahidwbas.tv/uploads/thumbs/d4decaf08-1.jpg",
         "titleLogoUrl": "https://cdn.wccftech.com/wp-content/uploads/2018/01/Youtube-music.png",
         "sources": [
           {
@@ -741,7 +741,7 @@
     "id": "turkish-drama-collection",
     "title": "Turkish Drama",
     "name": "Turkish Drama",
-    "backdropImageUrl": "https://3iskk.xyz/wp-content/uploads/2026/08/uzak-sehir-sezon-3.jpg",
+    "backdropImageUrl": "https://3iskk.xyz/wp-content/uploads/2026/06/alti-ustu-istanbul-1.jpg",
     "pinToTop": false,
     "focusGlowEnabled": true,
     "viewMode": "TABBED_GRID",
@@ -751,12 +751,12 @@
         "id": "folder-src_3isk_series",
         "title": "3isk — Series",
         "name": "3isk — Series",
-        "coverImageUrl": "https://3iskk.xyz/wp-content/uploads/2026/08/uzak-sehir-sezon-3.jpg",
+        "coverImageUrl": "https://3iskk.xyz/wp-content/uploads/2026/06/alti-ustu-istanbul-1.jpg",
         "focusGifEnabled": true,
         "coverEmoji": "📺",
         "tileShape": "POSTER",
         "hideTitle": false,
-        "heroBackdropUrl": "https://3iskk.xyz/wp-content/uploads/2026/08/uzak-sehir-sezon-3.jpg",
+        "heroBackdropUrl": "https://3iskk.xyz/wp-content/uploads/2026/06/alti-ustu-istanbul-1.jpg",
         "titleLogoUrl": "https://3esk.onl/wp-content/uploads/2021/01/3isk-logo.png",
         "sources": [
           {
@@ -778,12 +778,12 @@
         "id": "folder-src_alooytv_series",
         "title": "AlooyTv — Series",
         "name": "AlooyTv — Series",
-        "coverImageUrl": "https://cb.alooy-tv.xyz/uploads/video_thumb/2063.jpg",
+        "coverImageUrl": "https://cb.alooy-tv.xyz/uploads/video_thumb/2001.jpg",
         "focusGifEnabled": true,
         "coverEmoji": "📺",
         "tileShape": "POSTER",
         "hideTitle": false,
-        "heroBackdropUrl": "https://cb.alooy-tv.xyz/uploads/video_thumb/2063.jpg",
+        "heroBackdropUrl": "https://cb.alooy-tv.xyz/uploads/video_thumb/2001.jpg",
         "titleLogoUrl": "https://fitnur.com/uploads/avatars/c5ae8dadf88bcea9549657ec451a1563.jpg",
         "sources": [
           {

@@ -1326,6 +1326,14 @@ async function getStreams(tmdbId, mediaType, season, episode) {
       if (!item || !item.url || seen[item.url]) continue;
       seen[item.url] = true;
       var isHls = item.url.indexOf(".m3u8") !== -1;
+      var refUrl = item.referer || finalPageUrl;
+      var refOrigin = "";
+      try { refOrigin = new URL(refUrl).origin; } catch (e) {}
+      var streamHdrs = {
+        "User-Agent": USER_AGENT,
+        "Referer": refUrl
+      };
+      if (refOrigin) streamHdrs["Origin"] = refOrigin;
       streams.push({
         name: PROVIDER_NAME + " - " + (item.quality || "HD"),
         title: PROVIDER_NAME + " \\u2022 " + (item.label || "Stream") + " (" + (isHls ? "HLS" : "MP4") + ")",
@@ -1334,10 +1342,7 @@ async function getStreams(tmdbId, mediaType, season, episode) {
         language: "ar",
         provider: PROVIDER_ID,
         type: isHls ? "hls" : "mp4",
-        headers: safeHeaders({
-          "User-Agent": USER_AGENT,
-          "Referer": item.referer || finalPageUrl
-        }),
+        headers: safeHeaders(streamHdrs),
         subtitles: []
       });
     }

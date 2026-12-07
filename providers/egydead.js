@@ -159,7 +159,7 @@ async function safeJsonFetch(url, options) {
 }
 
 var ADDON_META_RAW = "https://raw.githubusercontent.com/SafaaSalam/Arabic-Nuvio/main/addon/meta";
-var EP_WORD_RE = "(?:الحلقة|الحلقه|حلقة|حلقه|episode|episodes|ep)";
+var EP_WORD_RE = "(?:الحلقة|الحلقه|حلقة|حلقه|episodes?|eps|ep)";
 
 function safeDecodeUri(s) {
   try { return decodeURIComponent(s); } catch (e) { return s; }
@@ -203,8 +203,23 @@ function findEpisodeUrl(html, baseUrl, season, episode) {
   var wantSeason = parseInt(season, 10) || 1;
   if (isNaN(wantEp)) return null;
   var epRe = new RegExp(EP_WORD_RE + "[\\s\\-_.:/]*0*(\\d{1,4})(?!\\d)", "i");
-  var seasonRe = /(?:الموسم|موسم|season)[\s\-_.:\/]*0*(\d{1,2})(?!\d)/i;
-  var sxeRe = /(?:^|[^a-z])s0*(\d{1,2})[\s._-]*e0*(\d{1,4})(?!\d)/i;
+  var seasonRe = /(?:الموسم|موسم|الجزء|جزء|season)[\s\-_.:\/]*0*(\d{1,2})(?!\d)/i;
+  var seasonOrdRe = /(?:الموسم|موسم|الجزء|جزء)[\s\-_.:\/]+(الأول|الاول|اول|الثاني|الثانى|ثاني|ثانى|الثالث|ثالث|الرابع|رابع|الخامس|خامس|السادس|سادس|السابع|سابع|الثامن|ثامن|التاسع|تاسع|العاشر|عاشر)/i;
+  var ordMap = [
+    [/الأول|الاول|اول/, 1], [/الثاني|الثانى|ثاني|ثانى/, 2], [/الثالث|ثالث/, 3],
+    [/الرابع|رابع/, 4], [/الخامس|خامس/, 5], [/السادس|سادس/, 6],
+    [/السابع|سابع/, 7], [/الثامن|ثامن/, 8], [/التاسع|تاسع/, 9], [/العاشر|عاشر/, 10]
+  ];
+  var parseSn = function (str) {
+    var sm = str.match(seasonRe);
+    if (sm) return parseInt(sm[1], 10);
+    var om = str.match(seasonOrdRe);
+    if (om) {
+      for (var oi = 0; oi < ordMap.length; oi++) if (ordMap[oi][0].test(om[1])) return ordMap[oi][1];
+    }
+    return null;
+  };
+  var sxeRe = /(?:^|[^a-z])s0*(\d{1,2})[\s._-]*(?:eps?|e)0*(\d{1,4})(?!\d)/i;
   var host = "";
   try { host = new URL(baseUrl).hostname.replace(/^www\./, ""); } catch (e) {}
   var best = null;
@@ -225,8 +240,7 @@ function findEpisodeUrl(html, baseUrl, season, episode) {
     }
     if (ep !== wantEp) continue;
     if (sn === null) {
-      var sm = path.match(seasonRe) || text.match(seasonRe);
-      sn = sm ? parseInt(sm[1], 10) : 1;
+      sn = parseSn(path) || parseSn(text) || 1;
     }
     if (sn === wantSeason) return url;
     if (!best) best = url;
@@ -734,6 +748,14 @@ async function getStreams(tmdbId, mediaType, season, episode) {
       if (!item || !item.url || seen[item.url]) continue;
       seen[item.url] = true;
       var isHls = item.url.indexOf(".m3u8") !== -1;
+      var refUrl = item.referer || finalPageUrl;
+      var refOrigin = "";
+      try { refOrigin = new URL(refUrl).origin; } catch (e) {}
+      var streamHdrs = {
+        "User-Agent": USER_AGENT,
+        "Referer": refUrl
+      };
+      if (refOrigin) streamHdrs["Origin"] = refOrigin;
       streams.push({
         name: PROVIDER_NAME + " - " + (item.quality || "HD"),
         title: PROVIDER_NAME + " \u2022 " + (item.label || "Stream") + " (" + (isHls ? "HLS" : "MP4") + ")",
@@ -742,10 +764,7 @@ async function getStreams(tmdbId, mediaType, season, episode) {
         language: "ar",
         provider: PROVIDER_ID,
         type: isHls ? "hls" : "mp4",
-        headers: safeHeaders({
-          "User-Agent": USER_AGENT,
-          "Referer": item.referer || finalPageUrl
-        }),
+        headers: safeHeaders(streamHdrs),
         subtitles: []
       });
     }

@@ -69,6 +69,18 @@ https://raw.githubusercontent.com/SafaaSalam/Arabic-Nuvio/main/providers/akwam.j
 
 ---
 
+### 6. Optional: Live Dynamic Addon on Cloudflare Workers (Free — Instant Search + Fresh Streams)
+Deploy [worker/index.js](worker/index.js) on Cloudflare's free tier (`100,000` requests/day) to enable **live Arabic/English Search** inside the Addon and **100% fresh on-demand HLS/MP4 stream links**:
+
+```bash
+npx wrangler login
+npx wrangler deploy
+```
+
+Then add `https://<your-worker>.workers.dev/manifest.json` in **Nuvio → Addons → Add Addon**.
+
+---
+
 ## 🩹 Resilience & Recent Fixes
 
 - **Arabic `Referer` headers no longer break playback.** Every URL sent as an HTTP header (and every header handed to the player) is percent-encoded, which fixes the Nuvio error `Unexpected char 0x627` that stopped many episodes — most visibly on **Akwam** (Issue #4), and the same pattern in 3isk, AlooyTv, CEE, Cinemana, FlixMomo and the generated providers.

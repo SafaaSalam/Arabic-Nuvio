@@ -1,0 +1,91 @@
+/** Offline unit test for worker/index.js (manifest search injection, live search, and live stream resolution). */
+const assert = require("assert");
+const path = require("path");
+const { pathToFileURL } = require("url");
+
+const DATA_BASE = "https://raw.githubusercontent.com/SafaaSalam/Arabic-Nuvio/data";
+
+const mocks = {
+  [`${DATA_BASE}/addon/manifest.json`]: JSON.stringify({
+    id: "org.nuvio.arabic.cinemana",
+    name: "Arabic Nuvio",
+    version: "2.1.0",
+    catalogs: [
+      { type: "movie", id: "arabic_latest_movies", name: "Latest Movies", extra: [{ name: "skip", isRequired: false }] },
+    ],
+  }),
+  [`${DATA_BASE}/addon/catalog/movie/arabic_latest_movies.json`]: JSON.stringify({
+    metas: [
+      { id: "tt0137523", type: "movie", name: "Fight Club", description: "Classic movie" },
+      { id: "akwam_movie__1", type: "movie", name: "فيلم الأكشن العربي", description: "أكوام" },
+    ],
+  }),
+  [`${DATA_BASE}/addon/meta/series/qdrama_test.json`]: JSON.stringify({
+    meta: {
+      id: "qdrama_test",
+      type: "series",
+      name: "مسلسل المعلمة أومور",
+      videos: [{ id: "qdrama_test:1:1", season: 1, episode: 1, episodeUrl: "https://hd.q-drama.com/watch.php?vid=1" }],
+    },
+  }),
+  "https://hd.q-drama.com/watch.php?vid=1": `
+    <video src="https://imdb-video.media-imdb.com/trailer.mp4"></video>
+    <iframe src="https://embed.example.com/e/abc"></iframe>
+  `,
+  "https://embed.example.com/e/abc": `
+    <source src="https://cdn.example.com/hls/720p/master.m3u8" />
+    <source src="https://cdn.example.com/hls/1080p/master.m3u8" />
+  `,
+};
+
+global.fetch = async (url) => {
+  const key = String(url);
+  if (Object.prototype.hasOwnProperty.call(mocks, key)) {
+    const body = mocks[key];
+    return {
+      ok: true,
+      status: 200,
+      url: key,
+      text: async () => body,
+      json: async () => JSON.parse(body),
+    };
+  }
+  return { ok: false, status: 404, url: key, text: async () => "", json: async () => ({}) };
+};
+
+(async () => {
+  const mod = await import(pathToFileURL(path.resolve(__dirname, "../worker/index.js")).href);
+  const worker = mod.default;
+
+  // 1. /manifest.json injects search catalogs
+  const mRes = await worker.fetch(new Request("https://worker.example/manifest.json"), { DATA_RAW_BASE: DATA_BASE });
+  assert.strictEqual(mRes.status, 200);
+  const manifest = await mRes.json();
+  assert.ok(manifest.catalogs.some((c) => c.id === "arabic_search_movies"), "missing movie search catalog");
+  assert.ok(manifest.catalogs.some((c) => c.id === "arabic_search_series"), "missing series search catalog");
+
+  // 2. Live Arabic search
+  const sRes = await worker.fetch(
+    new Request("https://worker.example/catalog/movie/arabic_search_movies/search=" + encodeURIComponent("الاكشن") + ".json"),
+    { DATA_RAW_BASE: DATA_BASE }
+  );
+  const sData = await sRes.json();
+  assert.strictEqual(sData.metas.length, 1);
+  assert.strictEqual(sData.metas[0].id, "akwam_movie__1");
+
+  // 3. Live stream resolution (filters trailer, sorts 1080p before 720p, adds Referer + Origin)
+  const stRes = await worker.fetch(
+    new Request("https://worker.example/stream/series/qdrama_test:1:1.json"),
+    { DATA_RAW_BASE: DATA_BASE }
+  );
+  const stData = await stRes.json();
+  assert.strictEqual(stData.streams.length, 2, JSON.stringify(stData));
+  assert.ok(stData.streams[0].url.includes("1080p"), "highest quality first");
+  assert.ok(!stData.streams.some((s) => s.url.includes("media-imdb.com")), "filters out trailers");
+  assert.strictEqual(stData.streams[0].behaviorHints.proxyHeaders.request.Origin, "https://embed.example.com");
+
+  console.log("✅ cloudflare worker tests passed");
+})().catch((err) => {
+  console.error("❌ worker test failed:", err);
+  process.exit(1);
+});

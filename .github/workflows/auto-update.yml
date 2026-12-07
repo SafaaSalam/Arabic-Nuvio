@@ -65,6 +65,7 @@ jobs:
           node scripts/test-direct-streams.js
           node scripts/test-embeds.js
           node scripts/test-canonical-slugs.js
+          node scripts/test-worker.js
 
       - name: Sync reachable sources and preserve locally synced catalogs
         env:

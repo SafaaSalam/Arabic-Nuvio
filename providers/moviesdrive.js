@@ -7,7 +7,7 @@
  * - NuvioMobile (QuickJS 1.0.15)
  */
 
-var DEFAULT_MAIN_URL = "https://new1.moviesdrive.cyou";
+var DEFAULT_MAIN_URL = "https://new5.moviesdrive.cyou";
 var FALLBACK_URLS = ["https://new5.moviesdrive.cyou"];
 var DOMAIN_CACHE = null;
 var DOMAIN_PROBED = false;

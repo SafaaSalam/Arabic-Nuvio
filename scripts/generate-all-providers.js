@@ -19,7 +19,7 @@ const FALLBACK_DOMAINS = {
   cinemana: [],
   cee: [],
   "3isk": ["https://3esk.onl"],
-  alooytv: ["https://ga.alooytv16.xyz"],
+  alooytv: ["https://cb.alooy-tv.xyz", "https://ga.alooytv16.xyz"],
   akwam: ["https://akwam.live", "https://akwam.ss"],
   faselhd: ["https://www.fasel-hd.co", "https://www.fasel-hd.com"],
   mycima: ["https://mycima.living"],
@@ -28,7 +28,7 @@ const FALLBACK_DOMAINS = {
   wecima: ["https://wecima.ac", "https://wecima.show"],
   egydead: ["https://egydead.live", "https://egydead.ca"],
   egy: ["https://egibest.be"],
-  tuktukcima: ["https://tuktukcima.com"],
+  tuktukcima: ["https://www.tuktukcinemas.com", "https://tuktukcinemas.com", "https://tuktukhd.com"],
   cimaclub: [],
   cimalight: ["https://cimalight.co"],
   cimatn: [],
@@ -36,7 +36,7 @@ const FALLBACK_DOMAINS = {
   krmzy: ["https://krmzy.cam"],
   eseek: [],
   aia2tv: [],
-  "5tv": ["https://5tv.asia", "https://5tv.rest"],
+  "5tv": ["https://5tv.rest", "https://5tv.asia"],
   aflaam: [],
   oscartv: [],
   viu: [],
@@ -45,7 +45,7 @@ const FALLBACK_DOMAINS = {
   tuniflexblog: [],
   elif: ["https://n.elif.news"],
   anim3rb: [],
-  anime4up: ["https://4f.pnsd77v.shop"],
+  anime4up: ["https://4k.qqv2tio.shop", "https://4f.pnsd77v.shop"],
   animerco: ["https://jet.animerco.org"],
   animewitcher: [],
   witanime: [],
@@ -67,7 +67,7 @@ const FALLBACK_DOMAINS = {
   fasselhd: [],
   faselhd2: ["https://www.fasel-hd.co", "https://fasel-hd.net"],
   egydeadca: ["https://tv10.egydead.live"],
-  qdrama: [],
+  qdrama: ["https://hd.q-drama.com", "https://w3.q-drama.com"],
   myseed: [],
   ahwaktv: [],
   starzplay: [],
@@ -808,6 +808,17 @@ function getMainUrl() {
   return domain.replace(/\\/+$/, "");
 }
 
+// QuickJS-compatible fetch timeout wrapper (AbortSignal.timeout is not in QuickJS 1.0.5).
+function fetchWithTimeout(url, options, timeoutMs) {
+  var ms = timeoutMs || 8000;
+  return Promise.race([
+    fetch(url, options),
+    new Promise(function (_, reject) {
+      setTimeout(function () { reject(new Error("Timeout")); }, ms);
+    })
+  ]);
+}
+
 // Resolves the working domain once per session: any HTTP answer (even a 403 challenge page)
 // proves the domain is alive, so a reachable domain wins over a dead one, and 2xx/3xx domains
 // are preferred over blocked ones. The last known good domain is cached for the session.
@@ -822,7 +833,7 @@ async function resolveMainUrl() {
   var accepted = null;
   for (var i = 0; i < candidates.length; i++) {
     try {
-      var res = await fetch(candidates[i], { method: "HEAD", headers: safeHeaders({ "User-Agent": USER_AGENT }) });
+      var res = await fetchWithTimeout(candidates[i], { method: "HEAD", headers: safeHeaders({ "User-Agent": USER_AGENT }) }, 3500);
       if (!res || res.status >= 500) continue;
       if (res.status >= 200 && res.status < 400) {
         DOMAIN_CACHE = candidates[i].replace(/\\/+$/, "");
@@ -850,11 +861,11 @@ async function safeTextFetch(url, options) {
       "User-Agent": USER_AGENT,
       "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
     }, opts.headers || {}));
-    var res = await fetch(url, {
+    var res = await fetchWithTimeout(url, {
       method: opts.method || "GET",
       headers: headers,
       body: opts.body
-    });
+    }, opts.timeoutMs || 8000);
     if (!res || !res.ok || res.status === 0) return null;
     var text = await res.text();
     return { text: text, url: res.url || url };
@@ -870,11 +881,11 @@ async function safeJsonFetch(url, options) {
       "User-Agent": USER_AGENT,
       "Accept": "application/json, text/plain, */*"
     }, opts.headers || {}));
-    var res = await fetch(url, {
+    var res = await fetchWithTimeout(url, {
       method: opts.method || "GET",
       headers: headers,
       body: opts.body
-    });
+    }, opts.timeoutMs || 8000);
     if (!res || !res.ok || res.status === 0) return null;
     return await res.json();
   } catch (e) {
@@ -1053,6 +1064,40 @@ async function resolveTargetInfo(rawId, mediaType) {
   return { titles: titles };
 }
 
+function isJunkMediaUrl(u) {
+  var s = String(u || "").toLowerCase();
+  if (!s || s.indexOf("http") !== 0) return true;
+  if (s.indexOf("media-imdb.com") !== -1 || s.indexOf("imdb.com") !== -1) return true;
+  if (s.indexOf("youtube.com") !== -1 || s.indexOf("youtu.be") !== -1) return true;
+  if (s.indexOf("doubleclick") !== -1 || s.indexOf("googlesyndication") !== -1) return true;
+  if (/\\/(?:trailer|teaser|promo|sample|ads?)\\b/i.test(s)) return true;
+  if (/\\.(?:jpg|jpeg|png|webp|svg|gif|vtt|srt|css|js)(?:\\?|$)/i.test(s)) return true;
+  return false;
+}
+
+function detectQuality(url, ctx) {
+  var s = String(ctx || "") + " " + String(url || "");
+  if (/2160p|\\b4k\\b|uhd/i.test(s)) return "2160p";
+  if (/1080p|fhd/i.test(s)) return "1080p";
+  if (/720p|\\bhd\\b/i.test(s)) return "720p";
+  if (/480p|\\bsd\\b/i.test(s)) return "480p";
+  if (/360p/i.test(s)) return "360p";
+  if (/240p/i.test(s)) return "240p";
+  return "720p";
+}
+
+function qualityRank(q) {
+  var s = String(q || "").toLowerCase();
+  if (s.indexOf("2160") !== -1 || s.indexOf("4k") !== -1) return 2160;
+  if (s.indexOf("1080") !== -1) return 1080;
+  if (s.indexOf("720") !== -1) return 720;
+  if (s.indexOf("hd") !== -1) return 700;
+  if (s.indexOf("480") !== -1) return 480;
+  if (s.indexOf("360") !== -1) return 360;
+  if (s.indexOf("240") !== -1) return 240;
+  return 0;
+}
+
 async function extractMediaFromHtml(htmlRaw, pageUrl, baseUrl) {
   var results = [];
   if (!htmlRaw) return results;
@@ -1063,11 +1108,11 @@ async function extractMediaFromHtml(htmlRaw, pageUrl, baseUrl) {
   var sm;
   while ((sm = srcRegex.exec(html)) !== null) {
     var src = fixUrl(sm[1], baseUrl);
-    if (src && (src.indexOf(".mp4") !== -1 || src.indexOf(".m3u8") !== -1)) {
-      var qM = sm[0].match(/size=["']?(\\d+)["']?/i) || src.match(/(\\d{3,4})p/i);
+    if (src && !isJunkMediaUrl(src) && (src.indexOf(".mp4") !== -1 || src.indexOf(".m3u8") !== -1)) {
+      var qM = sm[0].match(/size=["']?(\\d+)["']?/i);
       results.push({
         url: src,
-        quality: qM ? (qM[1] + "p") : "720p",
+        quality: qM ? (qM[1] + "p") : detectQuality(src, sm[0]),
         referer: pageUrl,
         label: "Direct"
       });
@@ -1081,9 +1126,10 @@ async function extractMediaFromHtml(htmlRaw, pageUrl, baseUrl) {
     if (unpacked) {
       var packedMedia = unpacked.match(/https?:\\/\\/[^\\s"'<>\\\\]+\\.(?:m3u8|mp4)[^\\s"'<>\\\\]*/gi) || [];
       for (var pIdx = 0; pIdx < packedMedia.length; pIdx++) {
+        if (isJunkMediaUrl(packedMedia[pIdx])) continue;
         results.push({
           url: packedMedia[pIdx],
-          quality: "1080p",
+          quality: detectQuality(packedMedia[pIdx], unpacked),
           referer: pageUrl,
           label: "Packed Server"
         });
@@ -1095,17 +1141,17 @@ async function extractMediaFromHtml(htmlRaw, pageUrl, baseUrl) {
   var directMatches = html.match(/https?:\\/\\/[^\\s"'<>\\\\]+\\.(?:m3u8|mp4)[^\\s"'<>\\\\]*/gi) || [];
   for (var dIdx = 0; dIdx < directMatches.length; dIdx++) {
     var u = directMatches[dIdx];
-    if (u.indexOf(".jpg") === -1 && u.indexOf(".png") === -1) {
+    if (!isJunkMediaUrl(u)) {
       results.push({
         url: u,
-        quality: u.indexOf("1080") !== -1 ? "1080p" : (u.indexOf("720") !== -1 ? "720p" : "HD"),
+        quality: detectQuality(u, ""),
         referer: pageUrl,
         label: "Stream"
       });
     }
   }
 
-  // 4. Iframes / data-embed / data-watch / data-server (up to 3 embeds)
+  // 4. Iframes / data-embed / data-watch / data-server (up to 6 embeds in parallel)
   var embedUrls = [];
   var embedRegex = /(?:<iframe[^>]*src|data-embed|data-watch|data-server|data-src)=["']([^"']+)["']/gi;
   var em;
@@ -1116,7 +1162,9 @@ async function extractMediaFromHtml(htmlRaw, pageUrl, baseUrl) {
       eUrl.indexOf("http") === 0 &&
       eUrl.indexOf("facebook.com") === -1 &&
       eUrl.indexOf("google.com") === -1 &&
-      eUrl.indexOf("youtube.com/embed") === -1 &&
+      eUrl.indexOf("youtube.com") === -1 &&
+      eUrl.indexOf("youtu.be") === -1 &&
+      eUrl.indexOf("imdb.com") === -1 &&
       !/\\.(?:jpg|jpeg|png|webp|svg|gif)(?:\\?|$)/i.test(eUrl) &&
       embedUrls.indexOf(eUrl) === -1
     ) {
@@ -1124,17 +1172,18 @@ async function extractMediaFromHtml(htmlRaw, pageUrl, baseUrl) {
     }
   }
 
-  for (var i = 0; i < Math.min(embedUrls.length, 3); i++) {
-    var emb = embedUrls[i];
-    var eRes = await safeTextFetch(emb, { headers: { Referer: pageUrl } });
-    if (!eRes || !eRes.text) continue;
+  var embedTargets = embedUrls.slice(0, 6);
+  var embedResults = await Promise.all(embedTargets.map(async function (emb, idx) {
+    var out = [];
+    var eRes = await safeTextFetch(emb, { headers: { Referer: pageUrl }, timeoutMs: 5000 });
+    if (!eRes || !eRes.text) return out;
     var eHtml = eRes.text.replace(/\\\\\\//g, "/");
 
     var pbMatch = eHtml.match(/https?:\\/\\/[^"'\\s]+\\/api\\/videos\\/[^"'\\s]+\\/playback[^"'\\s]*/i);
     if (pbMatch) {
-      var pbJson = await safeJsonFetch(pbMatch[0], { headers: { Referer: emb } });
-      if (pbJson && pbJson.url) {
-        results.push({ url: pbJson.url, quality: "1080p", referer: emb, label: "HLS Server" });
+      var pbJson = await safeJsonFetch(pbMatch[0], { headers: { Referer: emb }, timeoutMs: 5000 });
+      if (pbJson && pbJson.url && !isJunkMediaUrl(pbJson.url)) {
+        out.push({ url: pbJson.url, quality: detectQuality(pbJson.url, ""), referer: emb, label: "HLS Server" });
       }
     }
 
@@ -1143,14 +1192,25 @@ async function extractMediaFromHtml(htmlRaw, pageUrl, baseUrl) {
       if (unp) {
         var um = unp.match(/https?:\\/\\/[^\\s"'<>\\\\]+\\.(?:m3u8|mp4)[^\\s"'<>\\\\]*/gi) || [];
         for (var k = 0; k < um.length; k++) {
-          results.push({ url: um[k], quality: "1080p", referer: emb, label: "Embed Server " + (i + 1) });
+          if (!isJunkMediaUrl(um[k])) {
+            out.push({ url: um[k], quality: detectQuality(um[k], unp), referer: emb, label: "Embed Server " + (idx + 1) });
+          }
         }
       }
     }
 
     var dm = eHtml.match(/https?:\\/\\/[^\\s"'<>\\\\]+\\.(?:m3u8|mp4)[^\\s"'<>\\\\]*/gi) || [];
     for (var j = 0; j < dm.length; j++) {
-      results.push({ url: dm[j], quality: "720p", referer: emb, label: "Embed " + (i + 1) });
+      if (!isJunkMediaUrl(dm[j])) {
+        out.push({ url: dm[j], quality: detectQuality(dm[j], ""), referer: emb, label: "Embed " + (idx + 1) });
+      }
+    }
+    return out;
+  }));
+
+  for (var er = 0; er < embedResults.length; er++) {
+    for (var ei = 0; ei < embedResults[er].length; ei++) {
+      results.push(embedResults[er][ei]);
     }
   }
 
@@ -1281,6 +1341,10 @@ async function getStreams(tmdbId, mediaType, season, episode) {
         subtitles: []
       });
     }
+
+    streams.sort(function (a, b) {
+      return qualityRank(b.quality) - qualityRank(a.quality);
+    });
 
     return streams;
   } catch (err) {

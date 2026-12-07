@@ -8,7 +8,7 @@
  */
 
 var GATEWAY_URL = "https://fitnur.com/alooytv";
-var FALLBACK_DOMAIN = "https://ga.alooytv16.xyz";
+var FALLBACK_DOMAIN = "https://cb.alooy-tv.xyz";
 var DEFAULT_MAIN_URL = FALLBACK_DOMAIN;
 var FALLBACK_URLS = [];
 var DOMAIN_CACHE = null;
@@ -141,7 +141,7 @@ async function resolveActiveDomain() {
   }
   var gate = await safeTextFetch(GATEWAY_URL);
   if (gate && gate.text) {
-    var m = gate.text.match(/href=["'](https?:\/\/[^"']*alooytv[^"']*\.xyz)[^"']*["']/i);
+    var m = gate.text.match(/href=["'](https?:\/\/[^"']*alooy-?tv[^"']*\.xyz)[^"']*["']/i);
     if (m && m[1]) {
       return m[1].replace(/\/+$/, "");
     }

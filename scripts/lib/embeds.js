@@ -167,9 +167,59 @@ async function resolvePage(pageUrl, limit = 4) {
   return out;
 }
 
-/** Links carrying an expiry/signature must be refreshed often. */
-function isExpiring(u) {
-  return /[?&](?:e|exp|expires|Expires|token|t|s|sig|signature|hash|md5)=/i.test(String(u)) || /\/download\/\d{9,10}\//i.test(String(u));
+/** Validates that a candidate stream URL is well-formed and points to a real host (rejects junk like https://vid10.0). */
+function isValidStreamUrl(u) {
+  if (typeof u !== "string" || !/^https?:\/\//i.test(u)) return false;
+  try {
+    const parsed = new URL(u);
+    const host = parsed.hostname.toLowerCase();
+    return /\.[a-z]{2,}$/.test(host) || /^\d{1,3}(?:\.\d{1,3}){3}$/.test(host);
+  } catch (_) {
+    return false;
+  }
 }
 
-module.exports = { lastReason, unpack, unpackAll, mediaUrlsIn, embedsIn, resolveEmbed, resolvePage, isExpiring, QESEN_SERVERS };
+/** Extracts the expiry timestamp (ms) embedded in common signed stream URLs, or null if unknown. */
+function extractExpiryMs(u) {
+  const s = String(u || "");
+  // XFileSharing HLS: ?s=<start_unix>&e=<ttl_seconds>
+  const xfs = s.match(/[?&]s=(\d{9,10})(?:&|$)/i);
+  const ttl = s.match(/[?&]e=(\d{2,7})(?:&|$)/i);
+  if (xfs && ttl) return (parseInt(xfs[1], 10) + parseInt(ttl[1], 10)) * 1000;
+  // Akwam / Aflaam signed download paths: /download/<unix_expiry>/<hash>/...
+  const dl = s.match(/\/download\/(\d{9,10})\//i);
+  if (dl) return parseInt(dl[1], 10) * 1000;
+  // Query expiry params: ?expires=<unix>, ?exp=<unix>, ?Expires=<unix>, ?expiry=<unix_or_ms>
+  const q = s.match(/[?&](?:expires|exp|expiry)=(\d{9,13})(?:&|$)/i);
+  if (q) {
+    const n = parseInt(q[1], 10);
+    return n > 1e12 ? n : n * 1000;
+  }
+  return null;
+}
+
+/** True when a signed URL is already expired or within bufferMs (default 30 min) of expiring. */
+function isExpired(u, nowMs = Date.now(), bufferMs = 30 * 60 * 1000) {
+  const exp = extractExpiryMs(u);
+  return exp !== null && exp <= nowMs + bufferMs;
+}
+
+/**
+ * True for CDNs that bind stream tokens to the scraper's IP or short session.
+ * These links fail with mpv error -13 when served statically from addon/stream/ to a different user IP,
+ * so they must be resolved live on the user's device by the Nuvio JS Plugin.
+ */
+function isIpBound(u) {
+  const s = String(u || "");
+  if (/(?:vkuser\.net|vk-cdn\.net|okcdn\.ru|vixsrc\.to|\/pass_md5\/)/i.test(s)) return true;
+  if (/ukrcdn\.xyz\/.*[?&]token=/i.test(s)) return true;
+  if (/[?&]i=(?!0\.0(?:\b|&))\d{1,3}\.\d{1,3}/i.test(s)) return true;
+  return false;
+}
+
+/** Links carrying an expiry/signature must be refreshed often. */
+function isExpiring(u) {
+  return extractExpiryMs(u) !== null || /[?&](?:e|exp|expires|Expires|token|t|s|sig|signature|hash|md5)=/i.test(String(u)) || /\/download\/\d{9,10}\//i.test(String(u));
+}
+
+module.exports = { lastReason, unpack, unpackAll, mediaUrlsIn, embedsIn, resolveEmbed, resolvePage, isValidStreamUrl, extractExpiryMs, isExpired, isIpBound, isExpiring, QESEN_SERVERS };

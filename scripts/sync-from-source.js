@@ -194,8 +194,9 @@ function isLocalOnlySourceId(id) {
   return /^(?:cine|cee|cimanow|egydeadca)_/i.test(String(id || ""));
 }
 
-// Index of every custom id that has at least one playable (http) link in its stream file(s).
-// Movies: "<id>"; series: "<id>" when any of its "<id>:S:E" episode files has a link.
+// Index of every custom id that has at least one playable (http) link in its stream file(s)
+// OR was verified playable via the live Nuvio JS Plugin (for IP-bound / short-lived token hosts).
+// Movies: "<id>"; series: "<id>" when any of its "<id>:S:E" episode files is playable.
 function buildPlayableIndex() {
   const out = { movie: new Set(), series: new Set() };
   for (const type of ["movie", "series"]) {
@@ -210,6 +211,16 @@ function buildPlayableIndex() {
       out[type].add(type === "series" ? id.replace(/(?::\d+:\d+|_s\d+e\d+)$/i, "") : id);
     }
   }
+  try {
+    const sState = JSON.parse(fs.readFileSync(path.join(ROOT_DIR, "data", "stream-state.json"), "utf8"));
+    for (const [rel, st] of Object.entries(sState || {})) {
+      if (!st || !st.ok) continue;
+      const m = rel.match(/^stream[\\/](movie|series)[\\/](.+)\.json$/);
+      if (!m) continue;
+      const type = m[1], id = m[2];
+      out[type].add(type === "series" ? id.replace(/(?::\d+:\d+|_s\d+e\d+)$/i, "") : id);
+    }
+  } catch (_) {}
   return out;
 }
 
@@ -1188,12 +1199,15 @@ async function main() {
         if (b === "@alooy") { if (!baseCache.has(b)) baseCache.set(b, await alooyDomain()); return baseCache.get(b); }
         return b;
       }
-      // keep direct (playable) streams resolved earlier, refresh the "open page" fallback entry
+      // keep valid, non-expired, non-IP-bound direct streams resolved earlier (expired / IP-locked links
+      // are dropped so Nuvio's live JS Plugin fetches a fresh link on the user's own device/IP instead of mpv error -13).
+      const embedsFilter = require("./lib/embeds.js");
+      const keepStatic = (x) => x && embedsFilter.isValidStreamUrl(x.url) && !embedsFilter.isExpired(x.url) && !embedsFilter.isIpBound(x.url);
       const mk = (name, url, label, file) => {
         let direct = [];
-        try { direct = (JSON.parse(fs.readFileSync(file, "utf8")).streams || []).filter(x => x && x.url); } catch (_) {}
+        try { direct = (JSON.parse(fs.readFileSync(file, "utf8")).streams || []).filter(keepStatic); } catch (_) {}
         if (!direct.length) { // migrate links resolved under the legacy "<id>_sNeM" file name
-          try { direct = (JSON.parse(fs.readFileSync(file.replace(/:(\d+):(\d+)\.json$/, "_s$1e$2.json"), "utf8")).streams || []).filter(x => x && x.url); } catch (_) {}
+          try { direct = (JSON.parse(fs.readFileSync(file.replace(/:(\d+):(\d+)\.json$/, "_s$1e$2.json"), "utf8")).streams || []).filter(keepStatic); } catch (_) {}
         }
         return { streams: direct }; // in-app playable links only (no external browser)
       };
@@ -1253,7 +1267,7 @@ async function main() {
       const DEADLINE = Date.now() + parseInt(process.env.STREAM_RESOLVE_MS || "480000", 10);
       const PROVIDER_FILE = { alooy: "alooytv", animephoenix: "anime-phoenix" };
       const embeds = require("./lib/embeds.js");
-      const RESOLVER_V = 4; // bump when stream resolution improves, so earlier failures are retried at once
+      const RESOLVER_V = 5; // bump when stream resolution improves, so earlier failures are retried at once
       const provCache = new Map();
       function loadProvider(prefix) {
         if (provCache.has(prefix)) return provCache.get(prefix);
@@ -1267,7 +1281,8 @@ async function main() {
         const st = sState[keyOf(j)];
         if (!st) return 0;
         if (!st.ok && st.v !== RESOLVER_V) return 0;              // resolver improved since the last failure: retry now                                   // never tried: highest priority
-        if (st.ok && Date.now() - st.t > (st.exp ? 2 * 3600000 : 2 * 86400000)) return 1; // refresh (signed links expire)
+        if (st.ok && st.liveOnly) return (Date.now() - st.t > 24 * 3600000) ? 2 : -1; // IP-bound: resolved live by Nuvio JS Plugin
+        if (st.ok && Date.now() - st.t > (st.exp ? 1 * 3600000 : 2 * 86400000)) return 1; // refresh (signed links expire fast)
         if (!st.ok && Date.now() - st.t > 12 * 3600000) return 2;  // retry failures later
         return -1;
       };
@@ -1302,7 +1317,8 @@ async function main() {
               list = (found || []).map((x, i) => ({ name: `${j.provName}${x.host ? " • " + x.host.replace(/^www\./, "").split(".")[0] : ""}`, title: `${j.label} • ${/\.m3u8/i.test(x.url) ? "HLS" : "MP4"} ${i + 1}`, url: x.url, headers: x.headers }));
             } catch (_) {}
           }
-          const direct = (Array.isArray(list) ? list : []).filter(x => x && typeof x.url === "string" && /^https?:\/\//.test(x.url)).slice(0, 8).map(x => {
+          const validList = (Array.isArray(list) ? list : []).filter(x => x && embeds.isValidStreamUrl(x.url));
+          const direct = validList.filter(x => !embeds.isExpired(x.url) && !embeds.isIpBound(x.url)).slice(0, 8).map(x => {
             const hdr = x.headers && typeof x.headers === "object" ? Object.assign({}, x.headers) : null;
             if (hdr && hdr.Referer && !hdr.Origin) {
               try { hdr.Origin = new URL(hdr.Referer).origin; } catch (_) {}
@@ -1312,16 +1328,26 @@ async function main() {
             out.behaviorHints = Object.assign({ notWebReady: true, bingeGroup: `arabic-nuvio-${j.prefix}` }, hdr ? { proxyHeaders: { request: hdr } } : {});
             return out;
           });
-          let ext = [];
-          try { ext = (JSON.parse(fs.readFileSync(j.file, "utf8")).streams || []).filter(x => x && x.externalUrl); } catch (_) {}
+          const liveOnly = direct.length === 0 && validList.length > 0;
           if (direct.length) { writeJson(j.file, { streams: direct }, false); resolvedOk++; }
-          else {
+          else if (liveOnly) {
+            // Item is playable via live Nuvio JS Plugin, but its CDN tokens are IP-bound or already expired;
+            // keep addon/stream empty so Nuvio always uses the fresh live plugin stream instead of mpv error -13.
+            writeJson(j.file, { streams: [] }, false);
+            resolvedOk++;
+          } else {
             resolvedNone++;
             const why = (j.pageUrl && embeds.lastReason.get(j.pageUrl)) || (j.pageUrl ? "plugin-empty" : "no-page-url");
             failWhy[j.prefix] = failWhy[j.prefix] || {};
             failWhy[j.prefix][why] = (failWhy[j.prefix][why] || 0) + 1;
           }
-          sState[keyOf(j)] = { t: Date.now(), ok: direct.length > 0, exp: direct.some(x => embeds.isExpiring(x.url)), v: RESOLVER_V };
+          sState[keyOf(j)] = {
+            t: Date.now(),
+            ok: direct.length > 0 || liveOnly,
+            ...(liveOnly ? { liveOnly: true } : {}),
+            exp: liveOnly || direct.some(x => embeds.isExpiring(x.url)),
+            v: RESOLVER_V
+          };
         }
       }
       await Promise.all(Array.from({ length: 14 }, resWorker));

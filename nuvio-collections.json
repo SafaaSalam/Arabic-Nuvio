@@ -550,12 +550,12 @@
         "id": "folder-src_5tv_series",
         "title": "5TV — Series",
         "name": "5TV — Series",
-        "coverImageUrl": "https://images.metahub.space/poster/small/tt5332206/img",
+        "coverImageUrl": "https://live.metahub.space/poster/small/tt39690171/img",
         "focusGifEnabled": true,
         "coverEmoji": "📺",
         "tileShape": "POSTER",
         "hideTitle": false,
-        "heroBackdropUrl": "https://images.metahub.space/background/medium/tt5332206/img",
+        "heroBackdropUrl": "https://live.metahub.space/background/medium/tt39690171/img",
         "titleLogoUrl": "https://raw.githubusercontent.com/SafaaSalam/Arabic-Nuvio/main/assets/icons/5tv.png",
         "sources": [
           {
@@ -778,12 +778,12 @@
         "id": "folder-src_alooytv_series",
         "title": "AlooyTv — Series",
         "name": "AlooyTv — Series",
-        "coverImageUrl": "https://cb.alooy-tv.xyz/uploads/video_thumb/2001.jpg",
+        "coverImageUrl": "https://cc.alooy-tv.xyz/uploads/video_thumb/2001.jpg",
         "focusGifEnabled": true,
         "coverEmoji": "📺",
         "tileShape": "POSTER",
         "hideTitle": false,
-        "heroBackdropUrl": "https://cb.alooy-tv.xyz/uploads/video_thumb/2001.jpg",
+        "heroBackdropUrl": "https://cc.alooy-tv.xyz/uploads/video_thumb/2001.jpg",
         "titleLogoUrl": "https://fitnur.com/uploads/avatars/c5ae8dadf88bcea9549657ec451a1563.jpg",
         "sources": [
           {
@@ -888,7 +888,7 @@
     "id": "asian-drama-collection",
     "title": "Korean & Asian Drama",
     "name": "Korean & Asian Drama",
-    "backdropImageUrl": "https://ww1.asia2tv.pw/wp-content/uploads/2026/11/7r35Nr_3f-238x320.jpg",
+    "backdropImageUrl": "https://ww1.asia2tv.pw/wp-content/uploads/2026/11/ArBAPE_4f-238x320.jpg",
     "pinToTop": false,
     "focusGlowEnabled": true,
     "viewMode": "TABBED_GRID",
@@ -898,12 +898,12 @@
         "id": "folder-src_aia2tv_series",
         "title": "Asia2TV — Series",
         "name": "Asia2TV — Series",
-        "coverImageUrl": "https://ww1.asia2tv.pw/wp-content/uploads/2026/11/7r35Nr_3f-238x320.jpg",
+        "coverImageUrl": "https://ww1.asia2tv.pw/wp-content/uploads/2026/11/ArBAPE_4f-238x320.jpg",
         "focusGifEnabled": true,
         "coverEmoji": "📺",
         "tileShape": "POSTER",
         "hideTitle": false,
-        "heroBackdropUrl": "https://ww1.asia2tv.pw/wp-content/uploads/2026/11/7r35Nr_3f-238x320.jpg",
+        "heroBackdropUrl": "https://ww1.asia2tv.pw/wp-content/uploads/2026/11/ArBAPE_4f-238x320.jpg",
         "titleLogoUrl": "https://media.licdn.com/dms/image/v2/C4D0BAQEhyYSi351HRw/company-logo_200_200/company-logo_200_200/0/1630489719119?e=2147483647&v=beta&t=Br69OJ2AwT5vdJHgl-DTvliEqOmp6VQLYwUWcFqG4u4",
         "sources": [
           {
@@ -1192,12 +1192,12 @@
         "id": "folder-src_bollyflix_series",
         "title": "Bollyflix — Series",
         "name": "Bollyflix — Series",
-        "coverImageUrl": "https://live.metahub.space/poster/small/tt44757191/img",
+        "coverImageUrl": "https://images.metahub.space/poster/small/tt33334216/img",
         "focusGifEnabled": true,
         "coverEmoji": "📺",
         "tileShape": "POSTER",
         "hideTitle": false,
-        "heroBackdropUrl": "https://live.metahub.space/background/medium/tt44757191/img",
+        "heroBackdropUrl": "https://images.metahub.space/background/medium/tt33334216/img",
         "titleLogoUrl": "https://www.google.com/s2/favicons?domain=bollyflix.church&sz=128",
         "sources": [
           {

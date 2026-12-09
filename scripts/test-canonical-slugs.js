@@ -2,6 +2,7 @@ const assert = require("assert");
 const {
   normalizeCanonicalSlug,
   extractEpisodeMetadata,
+  sortAndDedupeVideos,
   canonicalSourceId,
   isEpisodeLevelMetaId,
 } = require("./sync-from-source.js");
@@ -38,5 +39,20 @@ assert.strictEqual(isEpisodeLevelMetaId("provider_canonical-show"), false);
 assert.strictEqual(isEpisodeLevelMetaId("akwam_star-wars-episode-v"), false);
 assert.strictEqual(canonicalSourceId("faselhd2"), "fasselhd");
 assert.strictEqual(canonicalSourceId("tukcima"), "tukcima");
+
+assert.deepStrictEqual(extractEpisodeMetadata("مسلسل كذا الموسم 2 الحلقة 14"), {
+  isEpisode: true,
+  season: 2,
+  episode: 14,
+});
+assert.deepStrictEqual(
+  sortAndDedupeVideos([
+    { id: "x:2:1", season: "2", episode: "1" },
+    { id: "x:1:10", season: 1, episode: 10 },
+    { id: "x:1:2", season: 1, episode: 2 },
+    { id: "x_s1e2", season: 1, episode: 2, episodeUrl: "https://example.com/e2" },
+  ]).map((v) => `${v.season}x${v.episode}:${v.episodeUrl || ""}`),
+  ["1x2:https://example.com/e2", "1x10:", "2x1:"]
+);
 
 console.log("✅ canonical slug and source alias tests passed");

@@ -25,7 +25,11 @@ const mocks = {
       id: "qdrama_test",
       type: "series",
       name: "مسلسل المعلمة أومور",
-      videos: [{ id: "qdrama_test:1:1", season: 1, episode: 1, episodeUrl: "https://hd.q-drama.com/watch.php?vid=1" }],
+      videos: [
+        { id: "qdrama_test:2:1", season: "2", episode: "1", episodeUrl: "https://hd.q-drama.com/watch.php?vid=2" },
+        { id: "qdrama_test:1:10", season: 1, episode: 10, episodeUrl: "https://hd.q-drama.com/watch.php?vid=10" },
+        { id: "qdrama_test:1:1", season: 1, episode: 1, episodeUrl: "https://hd.q-drama.com/watch.php?vid=1" },
+      ],
     },
   }),
   "https://hd.q-drama.com/watch.php?vid=1": `
@@ -83,6 +87,18 @@ global.fetch = async (url) => {
   assert.ok(stData.streams[0].url.includes("1080p"), "highest quality first");
   assert.ok(!stData.streams.some((s) => s.url.includes("media-imdb.com")), "filters out trailers");
   assert.strictEqual(stData.streams[0].behaviorHints.proxyHeaders.request.Origin, "https://embed.example.com");
+
+  // 4. Meta videos are normalized and sorted by season then episode
+  const metaRes = await worker.fetch(
+    new Request("https://worker.example/meta/series/qdrama_test.json"),
+    { DATA_RAW_BASE: DATA_BASE }
+  );
+  const metaData = await metaRes.json();
+  assert.deepStrictEqual(
+    metaData.meta.videos.map((v) => `${v.season}x${v.episode}`),
+    ["1x1", "1x10", "2x1"],
+    "meta videos sorted by season and episode"
+  );
 
   console.log("✅ cloudflare worker tests passed");
 })().catch((err) => {

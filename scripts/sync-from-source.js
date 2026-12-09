@@ -18,6 +18,7 @@ const fs = require("fs");
 const path = require("path");
 const store = require("./lib/store.js");
 const imdb = require("./lib/imdb.js");
+const { parseSeasonNumber } = require("./lib/episodes.js");
 
 const ROOT_DIR = path.resolve(__dirname, "..");
 const ADDON_DIR = path.join(ROOT_DIR, "addon");
@@ -248,15 +249,42 @@ function readPagedCatalog(type, id) {
   return metas;
 }
 
+function sortAndDedupeVideos(videos) {
+  if (!Array.isArray(videos) || videos.length === 0) return [];
+  const byKey = new Map();
+  for (const v of videos) {
+    if (!v) continue;
+    const rawS = Number(v.season);
+    const rawE = Number(v.episode);
+    const season = Number.isFinite(rawS) && rawS >= 0 ? rawS : 1;
+    const episode = Number.isFinite(rawE) && rawE >= 0 ? rawE : 1;
+    const key = `${season}:${episode}`;
+    const prev = byKey.get(key);
+    const normalized = Object.assign({}, v, { season, episode });
+    if (!prev || (!prev.episodeUrl && normalized.episodeUrl) || (!prev.streams && normalized.streams)) {
+      byKey.set(key, normalized);
+    }
+  }
+  return [...byKey.values()].sort((a, b) => (a.season - b.season) || (a.episode - b.episode));
+}
+
 function extractEpisodeMetadata(rawTitleOrSlug) {
-  const value = String(rawTitleOrSlug || "");
+  const value = String(rawTitleOrSlug || "")
+    .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+    .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06f0));
   const seMatch = value.match(/(?:season|s)[-_ ]?(\d+)[-_ ]?(?:episode|ep|e)[-_ ]?(\d+)/i);
   if (seMatch) {
     return { isEpisode: true, season: parseInt(seMatch[1], 10), episode: parseInt(seMatch[2], 10) };
   }
   const epOnlyMatch = value.match(/(?:^|[-_\s])(?:episode|ep|e)[-_ ]?(\d+)(?:[-_\s]|$)/i);
   if (epOnlyMatch) {
-    return { isEpisode: true, season: 1, episode: parseInt(epOnlyMatch[1], 10) };
+    const season = parseSeasonNumber(value) || 1;
+    return { isEpisode: true, season, episode: parseInt(epOnlyMatch[1], 10) };
+  }
+  const arEpMatch = value.match(/(?:الحلقة|الحلقه|حلقة|حلقه)[\s\-_.:/]*0*(\d{1,4})(?!\d|p(?![a-z]))/i);
+  if (arEpMatch) {
+    const season = parseSeasonNumber(value) || 1;
+    return { isEpisode: true, season, episode: parseInt(arEpMatch[1], 10) };
   }
   return { isEpisode: false, season: null, episode: null };
 }
@@ -302,7 +330,7 @@ function upsertSeriesEpisode(seriesStore, sourcePrefix, item, episodeUrl) {
         episodeUrl,
         released: item.released
       });
-      parent.videos.sort((a, b) => (a.season - b.season) || (a.episode - b.episode));
+      parent.videos = sortAndDedupeVideos(parent.videos);
     }
   }
   return parentId;
@@ -589,7 +617,7 @@ async function buildCustomItemMetaAndStreams(nb, defaultType, cinemanaLogo, isCi
         writeJson(path.join(ADDON_DIR, "stream", "series", `${videoId}.json`), { streams: epStreams });
       }
     }
-    metaObj.videos = videos;
+    metaObj.videos = sortAndDedupeVideos(videos);
   } else {
     const movieStreams = await buildStreamsForVideoNb(nb, "");
     writeJson(path.join(ADDON_DIR, "stream", "movie", `${id}.json`), { streams: movieStreams });
@@ -1063,16 +1091,19 @@ async function main() {
         imdbRating: m.imdbRating
       };
       const scraped = existing && existing.episodesScraped && Array.isArray(existing.videos) && existing.videos.length > 0;
-      const epParserCurrent = existing && existing.epParserV >= 2;
+      const epParserCurrent = existing && existing.epParserV >= 3;
       if (m.type === "series") {
         const hasListedEpisodes = Array.isArray(m.videos) && m.videos.length > 0;
-        const videos = new Map((Array.isArray(m.videos) ? m.videos : []).map(video => [video.id, video]));
-        if (scraped) for (const video of existing.videos) videos.set(video.id, video);
-        metaObj.videos = videos.size
-          ? [...videos.values()].sort((a, b) => (a.season - b.season) || (a.episode - b.episode))
+        const combined = [
+          ...(Array.isArray(m.videos) ? m.videos : []),
+          ...(scraped ? existing.videos : []),
+        ];
+        const sortedVideos = sortAndDedupeVideos(combined);
+        metaObj.videos = sortedVideos.length
+          ? sortedVideos
           : [{ id: `${m.id}_s1e1`, title: "Episode 1", season: 1, episode: 1, thumbnail: m.poster }];
         if (scraped) { metaObj.episodesScraped = true; metaObj.website = existing.website; if (existing.epParserV) metaObj.epParserV = existing.epParserV; }
-        if (hasListedEpisodes) { metaObj.episodesScraped = true; metaObj.epParserV = 2; }
+        if (hasListedEpisodes) { metaObj.episodesScraped = true; metaObj.epParserV = 3; }
         const epPriority = (scraped && !epParserCurrent) ? 0 : (!scraped ? 1 : 2);
         if (cat.idPrefix && !cat.noResolve && !hasListedEpisodes && (!scraped || !epParserCurrent || idx < PAGE_SIZE)) epJobs.push({ m, cat, metaPath, metaObj, scraped: scraped && epParserCurrent, epPriority });
       }
@@ -1181,8 +1212,8 @@ async function main() {
         const metaObj = Object.assign({}, job.metaObj, {
           website: page.url,
           episodesScraped: true,
-          epParserV: 2,
-          videos: episodes.map(e => ({ id: `${m.id}:${e.season}:${e.episode}`, title: e.title, season: e.season, episode: e.episode, thumbnail: m.poster, episodeUrl: e.url }))
+          epParserV: 3,
+          videos: sortAndDedupeVideos(episodes.map(e => ({ id: `${m.id}:${e.season}:${e.episode}`, title: e.title, season: e.season, episode: e.episode, thumbnail: m.poster, episodeUrl: e.url })))
         });
         if (writeJson(job.metaPath, { meta: metaObj }, false)) scrapedNow++;
       }
@@ -1880,6 +1911,7 @@ if (require.main === module) {
 module.exports = {
   normalizeCanonicalSlug,
   extractEpisodeMetadata,
+  sortAndDedupeVideos,
   canonicalSourceId,
   isEpisodeLevelMetaId,
 };

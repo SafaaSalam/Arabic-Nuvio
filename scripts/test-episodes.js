@@ -29,4 +29,30 @@ const ordHtml = `<a href="/ep/1">الحلقة 1</a><a href="/ep/2">الحلقة 
 const ordEps = extractEpisodes(ordHtml, "https://akwam.ss", { seriesTitle: "Dark Matter الموسم الثاني" });
 assert.deepStrictEqual(ordEps.map((e) => `${e.season}x${e.episode}`), ["2x1", "2x2"], "inherits Arabic ordinal season from series title");
 
+// Arabic word-boundary stripping: "مسلسل" must not match unrelated sidebar shows, and <aside>/<footer> are ignored
+const sidebarHtml = `
+<main>
+  <a href="/watch/النمر-الحلقة-10/">مسلسل النمر الحلقة 10 مترجمة</a>
+  <a href="/watch/النمر-الحلقة-2/">مسلسل النمر الحلقة 2 مترجمة</a>
+  <a href="/watch/النمر-الحلقة-الأولى/">مسلسل النمر الحلقة الأولى</a>
+  <a href="/watch/النمر-ep-1080p/">النمر الحلقة 1080p</a>
+</main>
+<aside>
+  <a href="/watch/الحب-الحلقة-99/">مسلسل الحب الموسم 4 الحلقة 99</a>
+  <a href="/ep/500">الحلقة 500</a>
+</aside>
+<footer>
+  <a href="/watch/اخر-الحلقة-88/">مسلسل اخر الموسم 3 الحلقة 88</a>
+</footer>`;
+const tigerEps = extractEpisodes(sidebarHtml, "https://example.com", { seriesTitle: "مسلسل النمر مترجم" });
+assert.deepStrictEqual(tigerEps.map((e) => `${e.season}x${e.episode}`), ["1x1", "1x2", "1x10"], "filters sidebar/footer, rejects 1080p, parses ordinal episode");
+
+// Arabic-Indic digits & multi-season sorting
+const arDigitsHtml = `
+<a href="/s2/e3">الموسم ٢ الحلقة ٣</a>
+<a href="/s1/e10">الموسم ١ الحلقة ١٠</a>
+<a href="/s1/e2">الموسم ١ الحلقة ٢</a>`;
+const arDigitsEps = extractEpisodes(arDigitsHtml, "https://example.com");
+assert.deepStrictEqual(arDigitsEps.map((e) => `${e.season}x${e.episode}`), ["1x2", "1x10", "2x3"], "parses Arabic-Indic digits and sorts numerically");
+
 console.log("✅ episode extraction tests passed");

@@ -49,7 +49,8 @@
     "ahwaktv_",
     "starzplay_",
     "flixmomo_",
-    "ramoflix_"
+    "ramoflix_",
+    "cineby_"
   ],
   "resources": [
     "catalog",
@@ -98,7 +99,8 @@
         "ahwaktv_",
         "starzplay_",
         "flixmomo_",
-        "ramoflix_"
+        "ramoflix_",
+        "cineby_"
       ]
     },
     {
@@ -146,7 +148,8 @@
         "ahwaktv_",
         "starzplay_",
         "flixmomo_",
-        "ramoflix_"
+        "ramoflix_",
+        "cineby_"
       ]
     }
   ],
@@ -688,6 +691,32 @@
       "type": "series",
       "id": "src_ramoflix_series",
       "name": "RamoFlix — Latest Series",
+      "pageSize": 50,
+      "extra": [
+        {
+          "name": "skip",
+          "isRequired": false
+        }
+      ],
+      "showInHome": true
+    },
+    {
+      "type": "movie",
+      "id": "src_cineby_movies",
+      "name": "Cineby — Latest Movies",
+      "pageSize": 50,
+      "extra": [
+        {
+          "name": "skip",
+          "isRequired": false
+        }
+      ],
+      "showInHome": true
+    },
+    {
+      "type": "series",
+      "id": "src_cineby_series",
+      "name": "Cineby — Latest Series",
       "pageSize": 50,
       "extra": [
         {

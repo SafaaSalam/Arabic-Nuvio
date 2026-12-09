@@ -225,7 +225,7 @@ function buildPlayableIndex() {
   return out;
 }
 
-const HIDE_UNPLAYABLE = process.env.HIDE_UNPLAYABLE !== "0"; // set HIDE_UNPLAYABLE=0 to list every scraped title again
+const HIDE_UNPLAYABLE = process.env.HIDE_UNPLAYABLE === "1"; // set HIDE_UNPLAYABLE=1 to hide items without static pre-resolved streams again
 
 function isPlayableItem(m, playable) {
   if (!m || !m.id) return false;

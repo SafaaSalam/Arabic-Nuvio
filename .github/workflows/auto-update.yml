@@ -71,6 +71,7 @@ jobs:
         env:
           SYNC_RUNNER: ${{ vars.SYNC_RUNNER || 'ubuntu-latest' }}
           SYNC_CEE: ${{ vars.SYNC_RUNNER == 'self-hosted' && '1' || '0' }}
+          HIDE_UNPLAYABLE: "0"
           MAX_EPISODE_FETCHES: "250"
         run: |
           if [ "${{ vars.SYNC_RUNNER }}" = "self-hosted" ]; then

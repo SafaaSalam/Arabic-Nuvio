@@ -376,12 +376,12 @@
         "id": "folder-src_egybet_movies",
         "title": "EGYBET — Movies",
         "name": "EGYBET — Movies",
-        "coverImageUrl": "https://live.metahub.space/poster/small/tt37875638/img",
+        "coverImageUrl": "https://live.metahub.space/poster/small/tt43400648/img",
         "focusGifEnabled": true,
         "coverEmoji": "🎬",
         "tileShape": "POSTER",
         "hideTitle": false,
-        "heroBackdropUrl": "https://live.metahub.space/background/medium/tt37875638/img",
+        "heroBackdropUrl": "https://live.metahub.space/background/medium/tt43400648/img",
         "titleLogoUrl": "https://www.google.com/s2/favicons?domain=egibest.info&sz=128",
         "sources": [
           {
@@ -577,12 +577,12 @@
         "id": "folder-src_akwam_series",
         "title": "Akwam — Series",
         "name": "Akwam — Series",
-        "coverImageUrl": "https://images.metahub.space/poster/small/tt37439410/img",
+        "coverImageUrl": "https://img-akwam.dl365s.com/thumb/178x260/uploads/l3Fhh.jpg",
         "focusGifEnabled": true,
         "coverEmoji": "📺",
         "tileShape": "POSTER",
         "hideTitle": false,
-        "heroBackdropUrl": "https://images.metahub.space/background/medium/tt37439410/img",
+        "heroBackdropUrl": "https://img-akwam.dl365s.com/thumb/178x260/uploads/l3Fhh.jpg",
         "titleLogoUrl": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQ2vuGLv4zY3XpoN2jza2unCQ95xFfypfe-h3k3xteMbGxl7taw-ziXyNg&s=10",
         "sources": [
           {
@@ -712,12 +712,12 @@
         "id": "folder-src_egybet_series",
         "title": "EGYBET — Series",
         "name": "EGYBET — Series",
-        "coverImageUrl": "https://egybesttv.net/wp-content/uploads/2026/12/مسلسل-Maxton-Hall-الموسم-الثاني-الحلقة-1-الاولي-مترجمة-22501.jpg",
+        "coverImageUrl": "https://egybesttv.net/wp-content/uploads/2026/12/مسلسل-Wheres-Wanda-الموسم-الثاني-الحلقة-8-الثامنة-والاخيرة-مترجمة-22636.jpg",
         "focusGifEnabled": true,
         "coverEmoji": "📺",
         "tileShape": "POSTER",
         "hideTitle": false,
-        "heroBackdropUrl": "https://egybesttv.net/wp-content/uploads/2026/12/مسلسل-Maxton-Hall-الموسم-الثاني-الحلقة-1-الاولي-مترجمة-22501.jpg",
+        "heroBackdropUrl": "https://egybesttv.net/wp-content/uploads/2026/12/مسلسل-Wheres-Wanda-الموسم-الثاني-الحلقة-8-الثامنة-والاخيرة-مترجمة-22636.jpg",
         "titleLogoUrl": "https://www.google.com/s2/favicons?domain=egibest.info&sz=128",
         "sources": [
           {
@@ -913,12 +913,12 @@
         "id": "folder-src_3isk_series",
         "title": "3isk — Series",
         "name": "3isk — Series",
-        "coverImageUrl": "https://3iskk.xyz/wp-content/uploads/2026/12/Menekse.jpg",
+        "coverImageUrl": "https://3iskk.xyz/wp-content/uploads/2026/09/uzak-3.jpg",
         "focusGifEnabled": true,
         "coverEmoji": "📺",
         "tileShape": "POSTER",
         "hideTitle": false,
-        "heroBackdropUrl": "https://3iskk.xyz/wp-content/uploads/2026/12/Menekse.jpg",
+        "heroBackdropUrl": "https://3iskk.xyz/wp-content/uploads/2026/09/uzak-3.jpg",
         "titleLogoUrl": "https://3esk.onl/wp-content/uploads/2021/01/3isk-logo.png",
         "sources": [
           {
@@ -940,12 +940,12 @@
         "id": "folder-src_alooytv_series",
         "title": "AlooyTv — Series",
         "name": "AlooyTv — Series",
-        "coverImageUrl": "https://cf.alooy-tv.xyz/uploads/video_thumb/2068.jpg",
+        "coverImageUrl": "https://cf.alooy-tv.xyz/uploads/video_thumb/2027.jpg",
         "focusGifEnabled": true,
         "coverEmoji": "📺",
         "tileShape": "POSTER",
         "hideTitle": false,
-        "heroBackdropUrl": "https://cf.alooy-tv.xyz/uploads/video_thumb/2068.jpg",
+        "heroBackdropUrl": "https://cf.alooy-tv.xyz/uploads/video_thumb/2027.jpg",
         "titleLogoUrl": "https://fitnur.com/uploads/avatars/c5ae8dadf88bcea9549657ec451a1563.jpg",
         "sources": [
           {
@@ -1021,12 +1021,12 @@
         "id": "folder-src_eseek_series",
         "title": "Eseek — Series",
         "name": "Eseek — Series",
-        "coverImageUrl": "https://qeseh.net/wp-content/uploads/2026/08/Coffe-long.jpg",
+        "coverImageUrl": "https://qeseh.net/wp-content/uploads/2026/08/Nar-long.jpg",
         "focusGifEnabled": true,
         "coverEmoji": "📺",
         "tileShape": "POSTER",
         "hideTitle": false,
-        "heroBackdropUrl": "https://qeseh.net/wp-content/uploads/2026/08/Coffe-long.jpg",
+        "heroBackdropUrl": "https://qeseh.net/wp-content/uploads/2026/08/Nar-long.jpg",
         "titleLogoUrl": "https://gesseh.net/wp-content/uploads/2024/10/keesatlogo.png",
         "sources": [
           {
@@ -1437,7 +1437,7 @@
     "id": "sports-replays-collection",
     "title": "Sports & Football Replays",
     "name": "Sports & Football Replays",
-    "backdropImageUrl": "https://fullmatchshows.com/wp-content/uploads/2026/12/Real-Betis-vs-Como.jpg",
+    "backdropImageUrl": "https://fullmatchshows.com/wp-content/uploads/2025/04/Arsenal-vs-Real-Madrid.jpg",
     "pinToTop": false,
     "focusGlowEnabled": true,
     "viewMode": "TABBED_GRID",
@@ -1447,12 +1447,12 @@
         "id": "folder-src_replaymatch_movies",
         "title": "FullMatchShows — Movies",
         "name": "FullMatchShows — Movies",
-        "coverImageUrl": "https://fullmatchshows.com/wp-content/uploads/2026/12/Real-Betis-vs-Como.jpg",
+        "coverImageUrl": "https://fullmatchshows.com/wp-content/uploads/2025/04/Arsenal-vs-Real-Madrid.jpg",
         "focusGifEnabled": true,
         "coverEmoji": "🎬",
         "tileShape": "POSTER",
         "hideTitle": false,
-        "heroBackdropUrl": "https://fullmatchshows.com/wp-content/uploads/2026/12/Real-Betis-vs-Como.jpg",
+        "heroBackdropUrl": "https://fullmatchshows.com/wp-content/uploads/2025/04/Arsenal-vs-Real-Madrid.jpg",
         "titleLogoUrl": "https://fullmatchshows.com/wp-content/uploads/2024/04/LOGOSASO.png",
         "sources": [
           {

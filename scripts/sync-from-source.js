@@ -165,7 +165,9 @@ function normalizeCanonicalSlug(rawSlug) {
   slug = slug
     .replace(/[-_][a-z](?=[-_](?:season|s)[-_]?\d+)/i, '')
     .replace(/[-_](season|s)[-_]?\d+([_-](episode|ep|e)[-_]?\d+.*)?$/i, '')
-    .replace(/[-_](episode|ep|e)[-_]?\d+.*$/i, '');
+    .replace(/[-_](episode|ep|e)[-_]?\d+.*$/i, '')
+    .replace(/[-_](?:الموسم|الجزء)[-_]?(?:\d+|الأول|الاول|الثاني|الثالث|الرابع|الخامس|السادس|السابع|الثامن|التاسع|العاشر)(?:[-_](?:الحلقة|الحلقه|حلقة)[-_]?\d+.*)?$/i, '')
+    .replace(/[-_](?:الحلقة|الحلقه|حلقة)[-_]?\d+.*$/i, '');
   const hadEpisodeTail = slug !== beforeTail;
   slug = slug
     // 3. Strip 3isk date tags (e.g., -10jul5, -22oct6, -18ja5)
@@ -313,8 +315,17 @@ function upsertSeriesEpisode(seriesStore, sourcePrefix, item, episodeUrl) {
       poster: item.poster,
       background: item.background || item.poster,
       description: item.description || "",
+      website: episodeUrl || item.website || null,
       videos: []
     };
+  } else {
+    if (!seriesStore[parentId].poster && item.poster) {
+      seriesStore[parentId].poster = item.poster;
+      seriesStore[parentId].background = item.background || item.poster;
+    }
+    if (!seriesStore[parentId].website && (episodeUrl || item.website)) {
+      seriesStore[parentId].website = episodeUrl || item.website;
+    }
   }
 
   const parent = seriesStore[parentId];
@@ -1201,12 +1212,30 @@ async function main() {
           const root = (b === "@alooy" ? await alooyDomain() : b).replace(/\/+$/, "");
           const target = cat.idPrefix === "alooy" ? `${root}/watch/${slug.replace(/\.html$/, "")}.html` : `${root}/${slug}`;
           if (!candidates.includes(target)) candidates.push(target);
+          if (cat.idPrefix === "3isk") {
+            const cleanSlug = slug.replace(/^\/+|\/+$/g, "");
+            if (!cleanSlug.includes("/")) {
+              const showTargets = [
+                `${root}/watch/tvshows/serie-${cleanSlug}/`,
+                `${root}/diziler/${cleanSlug}/`
+              ];
+              for (const st of showTargets) if (!candidates.includes(st)) candidates.push(st);
+            }
+          }
         }
         let page = null;
         for (const target of candidates) {
           page = await fetchHtml(target); if (page) break;
         }
         if (!page) { unreachable++; epState[m.id] = Date.now(); continue; }
+        // For 3isk episode pages, follow the parent show link (/watch/tvshows/ or /diziler/) to get all seasons & episodes
+        if (cat.idPrefix === "3isk" && !/\/(?:watch\/tvshows|diziler|series)\//i.test(page.url)) {
+          const parentM = page.text.match(/<a[^>]*href=["'](https?:\/\/[^"']*\/(?:watch\/tvshows|diziler)\/[^"']+)["']/i);
+          if (parentM && parentM[1]) {
+            const parentPage = await fetchHtml(parentM[1]);
+            if (parentPage) page = parentPage;
+          }
+        }
         const origin = new URL(page.url).origin;
         const epOpts = { selfUrl: page.url, seriesTitle: m.name };
         let episodes = extractEpisodes(page.text, origin, epOpts);

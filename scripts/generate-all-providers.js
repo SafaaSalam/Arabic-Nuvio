@@ -18,7 +18,7 @@ const RAW_BASE = process.env.NUVIO_RAW_BASE || `https://raw.githubusercontent.co
 const FALLBACK_DOMAINS = {
   cinemana: [],
   cee: [],
-  "3isk": ["https://3esk.onl"],
+  "3isk": ["https://eshq.cam", "https://al3sk.online"],
   alooytv: ["https://cb.alooy-tv.xyz", "https://ga.alooytv16.xyz"],
   akwam: ["https://akwam.live", "https://akwam.ss"],
   faselhd: ["https://www.fasel-hd.co", "https://www.fasel-hd.com"],

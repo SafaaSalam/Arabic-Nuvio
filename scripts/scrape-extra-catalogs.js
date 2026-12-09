@@ -181,7 +181,11 @@ function slugOf(href) {
   return String(href).replace(/^https?:\/\/[^/]+\/?/, "").replace(/\/+$/, "").replace(/\//g, "__");
 }
 
-function parse3isk(html, base, logo) {
+function isPlaceholderImg(src) {
+  return !src || /^data:image\//i.test(src) || /(?:dt_poster\.png|grey\.gif|no-image|placeholder)/i.test(src);
+}
+
+function parse3isk(html, base, logo, type = "series") {
   const list = [];
   if (!html) return list;
   const liRegex = /<(?:li|article)[^>]*class=["'][^"']*(?:type_item_box|post)[^"']*["'][^>]*>([\s\S]*?)<\/(?:li|article)>/gi;
@@ -189,16 +193,91 @@ function parse3isk(html, base, logo) {
   while ((m = liRegex.exec(html)) !== null) {
     const block = m[1];
     const aM = block.match(/<a[^>]*href=["']([^"']+)["'][^>]*title=["']([^"']+)["']/i) || block.match(/<a[^>]*href=["']([^"']+)["']/i);
-    const imgM = block.match(/data-image=["']([^"']+)["']/i) || block.match(/url\(['"]?([^'")]+)['"]?\)/i) || block.match(/src=["']([^"']+)["']/i);
+    const imgM = block.match(/data-image=["']([^"']+)["']/i) || block.match(/data-src=["']([^"']+)["']/i) || block.match(/url\(['"]?([^'")]+)['"]?\)/i) || block.match(/src=["']([^"']+)["']/i);
     const titleDiv = block.match(/<div[^>]*class=["'][^"']*(?:item_title|title)[^"']*["'][^>]*>([\s\S]*?)<\/div>/i);
-    if (!aM || !imgM) continue;
+    if (!aM || !imgM || isPlaceholderImg(imgM[1])) continue;
     const title = cleanHtmlText(titleDiv ? titleDiv[1] : aM[2]);
     const poster = fixUrl(imgM[1], base);
     if (!title || !poster) continue;
-    const meta = makeMetaItem({ id: `3isk_${slugOf(aM[1])}`, type: "series", name: title, poster, description: `${title} — 3isk (قصة عشق)`, logo, website: fixUrl(aM[1], base) });
+    const meta = makeMetaItem({ id: `3isk_${slugOf(aM[1])}`, type, name: title, poster, description: `${title} — 3isk (قصة عشق)`, logo, website: fixUrl(aM[1], base) });
     if (meta) list.push(meta);
   }
   return list;
+}
+
+function parseEshq(html, base, logo, type = "series") {
+  const list = [];
+  if (!html) return list;
+  const seen = new Set();
+
+  // 1. /diziler/ and /arsiv/ cards: <a class="eshq-series-card" href="...">
+  const cardRe = /<a[^>]*class=["'][^"']*eshq-series-card[^"']*["'][^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi;
+  let m;
+  while ((m = cardRe.exec(html)) !== null) {
+    const href = m[1];
+    const block = m[2];
+    const imgM = block.match(/data-src=["']([^"']+)["']/i) || block.match(/src=["']([^"']+)["']/i);
+    const titleM = block.match(/<div[^>]*class=["'][^"']*eshq-series-title[^"']*["'][^>]*>([\s\S]*?)<\/div>/i) || block.match(/alt=["']([^"']+)["']/i);
+    if (!imgM || isPlaceholderImg(imgM[1]) || !titleM) continue;
+    const title = cleanHtmlText(titleM[1]);
+    const poster = fixUrl(imgM[1], base);
+    const website = fixUrl(href, base);
+    if (!title || !poster || seen.has(website)) continue;
+    seen.add(website);
+    const meta = makeMetaItem({ id: `3isk_${slugOf(website)}`, type, name: title, poster, description: `${title} — 3isk (قصة عشق)`, logo, website });
+    if (meta) list.push(meta);
+  }
+
+  // 2. /latest-episodes/ and /movies/ cards: <article class="... loop-entry ...">
+  const artRe = /<article[^>]*class=["'][^"']*loop-entry[^"']*["'][^>]*>([\s\S]*?)<\/article>/gi;
+  while ((m = artRe.exec(html)) !== null) {
+    const block = m[1];
+    const aM = block.match(/<a[^>]*aria-label=["']([^"']+)["'][^>]*href=["']([^"']+)["']/i) ||
+               block.match(/<a[^>]*href=["']([^"']+)["'][^>]*aria-label=["']([^"']+)["']/i) ||
+               block.match(/<a[^>]*href=["']([^"']+)["'][^>]*>/i);
+    if (!aM) continue;
+    const isAriaFirst = /aria-label=["'][^"']+["'][^>]*href=/i.test(aM[0]);
+    const href = isAriaFirst ? aM[2] : aM[1];
+    const titleRaw = isAriaFirst ? aM[1] : (aM[2] || (block.match(/alt=["']([^"']+)["']/i) || [])[1] || (block.match(/<h[23][^>]*>([\s\S]*?)<\/h[23]>/i) || [])[1]);
+    const imgM = block.match(/data-src=["']([^"']+)["']/i) || block.match(/src=["']([^"']+)["']/i);
+    if (!href || !imgM || isPlaceholderImg(imgM[1])) continue;
+    const title = cleanHtmlText(titleRaw);
+    const poster = fixUrl(imgM[1], base);
+    const website = fixUrl(href, base);
+    if (!title || !poster || seen.has(website)) continue;
+    seen.add(website);
+    const meta = makeMetaItem({ id: `3isk_${slugOf(website)}`, type, name: title, poster, description: `${title} — 3isk (قصة عشق)`, logo, website });
+    if (meta) list.push(meta);
+  }
+  return list;
+}
+
+function parseAl3sk(html, base, logo, type = "series") {
+  const list = [];
+  if (!html) return list;
+  const parts = html.split(/<div[^>]*class=["'][^"']*block-post\b/i).slice(1);
+  for (const block of parts) {
+    const aM = block.match(/<a[^>]*href=["']([^"']+)["'][^>]*title=["']([^"']+)["']/i) || block.match(/<a[^>]*href=["']([^"']+)["'][^>]*>/i);
+    const imgM = block.match(/data-img=["']([^"']+)["']/i) ||
+                 block.match(/data-back=["']([^"']+)["']/i) ||
+                 block.match(/background-image\s*:\s*url\(['"]?([^'")]+)['"]?\)/i) ||
+                 block.match(/src=["']([^"']+)["']/i);
+    const titleM = block.match(/<div[^>]*class=["'][^"']*title[^"']*["'][^>]*>([\s\S]*?)<\/div>/i);
+    if (!aM || !imgM || isPlaceholderImg(imgM[1])) continue;
+    const title = cleanHtmlText(titleM ? titleM[1] : aM[2]);
+    const poster = fixUrl(imgM[1], base);
+    const website = fixUrl(aM[1], base);
+    if (!title || !poster) continue;
+    const meta = makeMetaItem({ id: `3isk_${slugOf(website)}`, type, name: title, poster, description: `${title} — 3isk (قصة عشق)`, logo, website });
+    if (meta) list.push(meta);
+  }
+  return list;
+}
+
+function parse3iskMirror(html, base, logo, type = "series") {
+  if (/eshq-series-card|loop-entry/i.test(html)) return parseEshq(html, base, logo, type);
+  if (/block-post/i.test(html)) return parseAl3sk(html, base, logo, type);
+  return parse3isk(html, base, logo, type);
 }
 
 function parseAlooy(html, domain, logo) {
@@ -508,12 +587,27 @@ function buildSources(options = {}) {
     S.push(ceeSource("cee_top_series", "series", "أعلى تقييم - مسلسلات CEE", "CEE Top Rated Series", "⭐", ceeVideo(2, "stars_desc"), 2));
   }
 
-  // ---- Priority 3: 3isk
-  const eishkBases = ["https://3iskk.xyz", "https://3esk.onl"];
-  S.push({ id: "3isk_latest_episodes", idPrefix: "3isk", bases: eishkBases, type: "series", arTitle: "قصة عشق - أحدث الحلقات التركية", enTitle: "3isk Latest Turkish Episodes", emoji: "🇹🇷", providerKey: "3isk", logo: LOGOS["3isk"], paginated: false,
-    fetchPage: (n) => htmlSource(eishkBases.map((b) => `${b}/`), (h, o) => parse3isk(h, o, LOGOS["3isk"])) });
+  // ---- Priority 3: 3isk (3iskk.xyz, eshq.cam, al3sk.online)
+  const eishkBases = ["https://3iskk.xyz", "https://eshq.cam", "https://al3sk.online"];
+  S.push({ id: "3isk_latest_episodes", idPrefix: "3isk", bases: eishkBases, type: "series", arTitle: "قصة عشق - أحدث الحلقات التركية", enTitle: "3isk Latest Turkish Episodes", emoji: "🇹🇷", providerKey: "3isk", logo: LOGOS["3isk"],
+    fetchPage: (n) => htmlSource([
+      `https://3iskk.xyz/w-hlqat/${n > 1 ? `page/${n}/` : ""}`,
+      ...(n === 1 ? ["https://3iskk.xyz/"] : []),
+      `https://eshq.cam/latest-episodes/${n > 1 ? `page/${n}/` : ""}`,
+      `https://al3sk.online/episodes/${n > 1 ? `page/${n}/` : ""}`,
+    ], (h, o) => parse3iskMirror(h, o, LOGOS["3isk"], "series")) });
   S.push({ id: "3isk_turkish_series", idPrefix: "3isk", bases: eishkBases, type: "series", arTitle: "قصة عشق - المسلسلات التركية", enTitle: "3isk Turkish Series", emoji: "❤️", providerKey: "3isk", logo: LOGOS["3isk"],
-    fetchPage: (n) => htmlSource(eishkBases.map((b) => `${b}/all-turkish-series/${n > 1 ? `page/${n}/` : ""}`), (h, o) => parse3isk(h, o, LOGOS["3isk"])) });
+    fetchPage: (n) => htmlSource([
+      `https://3iskk.xyz/w-srs/${n > 1 ? `page/${n}/` : ""}`,
+      `https://eshq.cam/diziler/${n > 1 ? `page/${n}/` : ""}`,
+      `https://al3sk.online/series/${n > 1 ? `page/${n}/` : ""}`,
+    ], (h, o) => parse3iskMirror(h, o, LOGOS["3isk"], "series")) });
+  S.push({ id: "3isk_turkish_movies", idPrefix: "3isk", bases: eishkBases, type: "movie", arTitle: "قصة عشق - أحدث الأفلام التركية", enTitle: "3isk Latest Turkish Movies", emoji: "🎬", providerKey: "3isk", logo: LOGOS["3isk"],
+    fetchPage: (n) => htmlSource([
+      `https://3iskk.xyz/w-mvs/${n > 1 ? `page/${n}/` : ""}`,
+      `https://eshq.cam/movies/${n > 1 ? `page/${n}/` : ""}`,
+      `https://al3sk.online/movies/${n > 1 ? `page/${n}/` : ""}`,
+    ], (h, o) => parse3iskMirror(h, o, LOGOS["3isk"], "movie")) });
 
   // ---- Priority 4: AlooyTv (domain is discovered from the gate page once per run)
   const alooy = [
@@ -717,4 +811,4 @@ async function scrapeAllExtraCatalogs(options = {}) {
   };
 }
 
-module.exports = { alooyDomain, GENERIC_SOURCES, scrapeAllExtraCatalogs, buildSources, parse3isk, parseAlooy, parseAkwam, parseGeneric, ceeItemToMeta, LOGOS };
+module.exports = { alooyDomain, GENERIC_SOURCES, scrapeAllExtraCatalogs, buildSources, parse3isk, parseEshq, parseAl3sk, parse3iskMirror, parseAlooy, parseAkwam, parseGeneric, ceeItemToMeta, LOGOS };

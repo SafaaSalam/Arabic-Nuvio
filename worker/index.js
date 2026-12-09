@@ -281,6 +281,7 @@ const SEARCH_CATALOG_POOL = {
     "arabic_latest_additions",
     "arabic_latest_movies",
     "src_akwam_movies",
+    "src_3isk_movies",
     "src_myseed_movies",
     "src_egybet_movies",
     "src_aflaam_movies",

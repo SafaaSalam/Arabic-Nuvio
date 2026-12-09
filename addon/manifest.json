@@ -48,7 +48,8 @@
     "myseed_",
     "ahwaktv_",
     "starzplay_",
-    "flixmomo_"
+    "flixmomo_",
+    "ramoflix_"
   ],
   "resources": [
     "catalog",
@@ -96,7 +97,8 @@
         "myseed_",
         "ahwaktv_",
         "starzplay_",
-        "flixmomo_"
+        "flixmomo_",
+        "ramoflix_"
       ]
     },
     {
@@ -143,7 +145,8 @@
         "myseed_",
         "ahwaktv_",
         "starzplay_",
-        "flixmomo_"
+        "flixmomo_",
+        "ramoflix_"
       ]
     }
   ],
@@ -659,6 +662,32 @@
       "type": "series",
       "id": "src_egybet_series",
       "name": "EGYBET — Latest Series",
+      "pageSize": 50,
+      "extra": [
+        {
+          "name": "skip",
+          "isRequired": false
+        }
+      ],
+      "showInHome": true
+    },
+    {
+      "type": "movie",
+      "id": "src_ramoflix_movies",
+      "name": "RamoFlix — Latest Movies",
+      "pageSize": 50,
+      "extra": [
+        {
+          "name": "skip",
+          "isRequired": false
+        }
+      ],
+      "showInHome": true
+    },
+    {
+      "type": "series",
+      "id": "src_ramoflix_series",
+      "name": "RamoFlix — Latest Series",
       "pageSize": 50,
       "extra": [
         {

@@ -400,6 +400,33 @@
         ]
       },
       {
+        "id": "folder-src_ramoflix_movies",
+        "title": "RamoFlix — Movies",
+        "name": "RamoFlix — Movies",
+        "coverImageUrl": "https://images.metahub.space/poster/small/tt39219651/img",
+        "focusGifEnabled": true,
+        "coverEmoji": "🎬",
+        "tileShape": "POSTER",
+        "hideTitle": false,
+        "heroBackdropUrl": "https://images.metahub.space/background/medium/tt39219651/img",
+        "titleLogoUrl": "https://www.google.com/s2/favicons?domain=ramoflix.org&sz=128",
+        "sources": [
+          {
+            "provider": "addon",
+            "addonId": "org.nuvio.arabic.cinemana",
+            "type": "movie",
+            "catalogId": "src_ramoflix_movies"
+          }
+        ],
+        "catalogSources": [
+          {
+            "addonId": "org.nuvio.arabic.cinemana",
+            "type": "movie",
+            "catalogId": "src_ramoflix_movies"
+          }
+        ]
+      },
+      {
         "id": "folder-src_aflamstream_movies",
         "title": "AflamStream — Movies",
         "name": "AflamStream — Movies",
@@ -550,12 +577,12 @@
         "id": "folder-src_5tv_series",
         "title": "5TV — Series",
         "name": "5TV — Series",
-        "coverImageUrl": "https://5tv.rest/wp-content/uploads/2026/12/6EErKOKJ8HFLcSzYWDFUiNwb4m-768x431.jpg",
+        "coverImageUrl": "https://live.metahub.space/poster/small/tt52075430/img",
         "focusGifEnabled": true,
         "coverEmoji": "📺",
         "tileShape": "POSTER",
         "hideTitle": false,
-        "heroBackdropUrl": "https://5tv.rest/wp-content/uploads/2026/12/6EErKOKJ8HFLcSzYWDFUiNwb4m-768x431.jpg",
+        "heroBackdropUrl": "https://live.metahub.space/background/medium/tt52075430/img",
         "titleLogoUrl": "https://raw.githubusercontent.com/SafaaSalam/Arabic-Nuvio/main/assets/icons/5tv.png",
         "sources": [
           {
@@ -678,6 +705,33 @@
             "addonId": "org.nuvio.arabic.cinemana",
             "type": "series",
             "catalogId": "src_egybet_series"
+          }
+        ]
+      },
+      {
+        "id": "folder-src_ramoflix_series",
+        "title": "RamoFlix — Series",
+        "name": "RamoFlix — Series",
+        "coverImageUrl": "https://images.metahub.space/poster/small/tt36475261/img",
+        "focusGifEnabled": true,
+        "coverEmoji": "📺",
+        "tileShape": "POSTER",
+        "hideTitle": false,
+        "heroBackdropUrl": "https://images.metahub.space/background/medium/tt36475261/img",
+        "titleLogoUrl": "https://www.google.com/s2/favicons?domain=ramoflix.org&sz=128",
+        "sources": [
+          {
+            "provider": "addon",
+            "addonId": "org.nuvio.arabic.cinemana",
+            "type": "series",
+            "catalogId": "src_ramoflix_series"
+          }
+        ],
+        "catalogSources": [
+          {
+            "addonId": "org.nuvio.arabic.cinemana",
+            "type": "series",
+            "catalogId": "src_ramoflix_series"
           }
         ]
       },
@@ -832,12 +886,12 @@
         "id": "folder-src_alooytv_series",
         "title": "AlooyTv — Series",
         "name": "AlooyTv — Series",
-        "coverImageUrl": "https://cf.alooy-tv.xyz/uploads/video_thumb/2042.jpg",
+        "coverImageUrl": "https://cf.alooy-tv.xyz/uploads/video_thumb/2034.jpg",
         "focusGifEnabled": true,
         "coverEmoji": "📺",
         "tileShape": "POSTER",
         "hideTitle": false,
-        "heroBackdropUrl": "https://cf.alooy-tv.xyz/uploads/video_thumb/2042.jpg",
+        "heroBackdropUrl": "https://cf.alooy-tv.xyz/uploads/video_thumb/2034.jpg",
         "titleLogoUrl": "https://fitnur.com/uploads/avatars/c5ae8dadf88bcea9549657ec451a1563.jpg",
         "sources": [
           {

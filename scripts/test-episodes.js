@@ -55,4 +55,12 @@ const arDigitsHtml = `
 const arDigitsEps = extractEpisodes(arDigitsHtml, "https://example.com");
 assert.deepStrictEqual(arDigitsEps.map((e) => `${e.season}x${e.episode}`), ["1x2", "1x10", "2x3"], "parses Arabic-Indic digits and sorts numerically");
 
+// Homepage redirect guard: /main or / must never return random homepage watch.php links as series episodes
+const homeRedirectHtml = `<a href="https://w.fasel-hd.net/watch.php?vid=1">الحلقة 47</a><a href="https://w.fasel-hd.net/watch.php?vid=2">الحلقة 48</a>`;
+const homeEps = extractEpisodes(homeRedirectHtml, "https://w.fasel-hd.net", {
+  selfUrl: "https://w.fasel-hd.net/main",
+  seriesTitle: "مسلسل La Casa de Papel الموسم الخامس",
+});
+assert.deepStrictEqual(homeEps, [], "ignores homepage redirects (/main)");
+
 console.log("✅ episode extraction tests passed");

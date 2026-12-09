@@ -400,21 +400,31 @@ export default {
       const [, type, rawId] = metaMatch;
       const data = await fetchJsonSafe(`${dataBase}/addon/meta/${type}/${encodeURIComponent(decodeURIComponent(rawId))}.json`, 6000);
       if (data && data.meta && Array.isArray(data.meta.videos) && data.meta.videos.length > 0) {
-        const byKey = new Map();
-        for (const v of data.meta.videos) {
-          if (!v) continue;
-          const rawS = Number(v.season);
-          const rawE = Number(v.episode);
-          const season = Number.isFinite(rawS) && rawS >= 0 ? rawS : 1;
-          const episode = Number.isFinite(rawE) && rawE >= 0 ? rawE : 1;
-          const key = `${season}:${episode}`;
-          const prev = byKey.get(key);
-          const norm = { ...v, season, episode };
-          if (!prev || (!prev.episodeUrl && norm.episodeUrl) || (!prev.streams && norm.streams)) {
-            byKey.set(key, norm);
-          }
+        let scrapedHome = false;
+        if (data.meta.episodesScraped && data.meta.website) {
+          try {
+            scrapedHome = /^\/(?:main|home|index\.(?:php|html?))?\/?$/i.test(new URL(data.meta.website).pathname);
+          } catch (_) {}
         }
-        data.meta.videos = [...byKey.values()].sort((a, b) => (a.season - b.season) || (a.episode - b.episode));
+        if (scrapedHome) {
+          data.meta.videos = [];
+        } else {
+          const byKey = new Map();
+          for (const v of data.meta.videos) {
+            if (!v) continue;
+            const rawS = Number(v.season);
+            const rawE = Number(v.episode);
+            const season = Number.isFinite(rawS) && rawS >= 0 ? rawS : 1;
+            const episode = Number.isFinite(rawE) && rawE >= 0 ? rawE : 1;
+            const key = `${season}:${episode}`;
+            const prev = byKey.get(key);
+            const norm = { ...v, season, episode };
+            if (!prev || (!prev.episodeUrl && norm.episodeUrl) || (!prev.streams && norm.streams)) {
+              byKey.set(key, norm);
+            }
+          }
+          data.meta.videos = [...byKey.values()].sort((a, b) => (a.season - b.season) || (a.episode - b.episode));
+        }
       }
       return jsonResponse(data || { meta: null }, data ? 200 : 404, 300);
     }

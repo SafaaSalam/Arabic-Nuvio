@@ -1090,8 +1090,12 @@ async function main() {
         releaseInfo: m.releaseInfo,
         imdbRating: m.imdbRating
       };
-      const scraped = existing && existing.episodesScraped && Array.isArray(existing.videos) && existing.videos.length > 0;
-      const epParserCurrent = existing && existing.epParserV >= 3;
+      const scrapedWebsite = existing && existing.website;
+      const scrapedFromHome = scrapedWebsite && (() => {
+        try { return /^\/(?:main|home|index\.(?:php|html?))?\/?$/i.test(new URL(scrapedWebsite).pathname); } catch (_) { return false; }
+      })();
+      const scraped = !scrapedFromHome && existing && existing.episodesScraped && Array.isArray(existing.videos) && existing.videos.length > 0;
+      const epParserCurrent = existing && existing.epParserV >= 4;
       if (m.type === "series") {
         const hasListedEpisodes = Array.isArray(m.videos) && m.videos.length > 0;
         const combined = [
@@ -1103,7 +1107,7 @@ async function main() {
           ? sortedVideos
           : [{ id: `${m.id}_s1e1`, title: "Episode 1", season: 1, episode: 1, thumbnail: m.poster }];
         if (scraped) { metaObj.episodesScraped = true; metaObj.website = existing.website; if (existing.epParserV) metaObj.epParserV = existing.epParserV; }
-        if (hasListedEpisodes) { metaObj.episodesScraped = true; metaObj.epParserV = 3; }
+        if (hasListedEpisodes) { metaObj.episodesScraped = true; metaObj.epParserV = 4; }
         const epPriority = (scraped && !epParserCurrent) ? 0 : (!scraped ? 1 : 2);
         if (cat.idPrefix && !cat.noResolve && !hasListedEpisodes && (!scraped || !epParserCurrent || idx < PAGE_SIZE)) epJobs.push({ m, cat, metaPath, metaObj, scraped: scraped && epParserCurrent, epPriority });
       }
@@ -1178,7 +1182,11 @@ async function main() {
       try {
         const res = await fetch(url, { headers: { "User-Agent": USER_AGENT, Accept: "text/html,*/*" }, redirect: "follow", signal: AbortSignal.timeout(9000) });
         if (!res.ok) return null;
-        return { text: await res.text(), url: res.url || url };
+        const finalUrl = res.url || url;
+        try {
+          if (/^\/(?:main|home|index\.(?:php|html?))?\/?$/i.test(new URL(finalUrl).pathname)) return null;
+        } catch (_) {}
+        return { text: await res.text(), url: finalUrl };
       } catch (_) { return null; }
     }
     async function worker() {
@@ -1187,12 +1195,15 @@ async function main() {
         const { m, cat } = job;
         let slug = m.id.slice(cat.idPrefix.length + 1).split(":")[0].replace(/__/g, "/");
         slug = store.decodeIdSlug(slug);
-        const bases = [];
-        for (const b of (cat.bases || [])) bases.push(b === "@alooy" ? await alooyDomain() : b);
-        let page = null;
-        for (const b of bases) {
-          const root = b.replace(/\/+$/, "");
+        const candidates = [];
+        if (m.website && /^https?:\/\//i.test(m.website)) candidates.push(m.website);
+        for (const b of (cat.bases || [])) {
+          const root = (b === "@alooy" ? await alooyDomain() : b).replace(/\/+$/, "");
           const target = cat.idPrefix === "alooy" ? `${root}/watch/${slug.replace(/\.html$/, "")}.html` : `${root}/${slug}`;
+          if (!candidates.includes(target)) candidates.push(target);
+        }
+        let page = null;
+        for (const target of candidates) {
           page = await fetchHtml(target); if (page) break;
         }
         if (!page) { unreachable++; epState[m.id] = Date.now(); continue; }
@@ -1212,7 +1223,7 @@ async function main() {
         const metaObj = Object.assign({}, job.metaObj, {
           website: page.url,
           episodesScraped: true,
-          epParserV: 3,
+          epParserV: 4,
           videos: sortAndDedupeVideos(episodes.map(e => ({ id: `${m.id}:${e.season}:${e.episode}`, title: e.title, season: e.season, episode: e.episode, thumbnail: m.poster, episodeUrl: e.url })))
         });
         if (writeJson(job.metaPath, { meta: metaObj }, false)) scrapedNow++;

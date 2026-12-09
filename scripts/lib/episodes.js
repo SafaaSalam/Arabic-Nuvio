@@ -184,8 +184,18 @@ function scanEpisodeLinks(html, baseUrl, opts = {}) {
   return [...found.values()].sort((a, b) => (a.season - b.season) || (a.episode - b.episode));
 }
 
+function isHomepageUrl(u) {
+  try {
+    const p = new URL(String(u)).pathname;
+    return /^\/(?:main|home|index\.(?:php|html?))?\/?$/i.test(p);
+  } catch (_) {
+    return false;
+  }
+}
+
 function extractEpisodes(html, baseUrl, opts = {}) {
   if (!html) return [];
+  if (opts.selfUrl && isHomepageUrl(opts.selfUrl)) return [];
   const cleaned = stripNonContentBlocks(html);
   const res = scanEpisodeLinks(cleaned, baseUrl, opts);
   if (res.length > 0) return res;

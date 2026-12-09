@@ -121,12 +121,12 @@
         "id": "folder-arabic_new_episodes_today",
         "title": "New Episodes Today / Recently Updated",
         "name": "New Episodes Today / Recently Updated",
-        "coverImageUrl": "https://3iskk.xyz/wp-content/uploads/2026/09/1N3EctW7cweMUbq3aQZyV0GEEZH.jpg",
+        "coverImageUrl": "https://3iskk.xyz/wp-content/uploads/2026/12/Firar-.jpeg",
         "focusGifEnabled": true,
         "coverEmoji": "⚡",
         "tileShape": "POSTER",
         "hideTitle": false,
-        "heroBackdropUrl": "https://3iskk.xyz/wp-content/uploads/2026/09/1N3EctW7cweMUbq3aQZyV0GEEZH.jpg",
+        "heroBackdropUrl": "https://3iskk.xyz/wp-content/uploads/2026/12/Firar-.jpeg",
         "titleLogoUrl": "https://raw.githubusercontent.com/SafaaSalam/Arabic-Nuvio/main/assets/icons/Arabic-Nuvio.png",
         "sources": [
           {
@@ -457,12 +457,12 @@
         "id": "folder-src_flixmomo_movies",
         "title": "FlixMomo — Movies",
         "name": "FlixMomo — Movies",
-        "coverImageUrl": "https://live.metahub.space/poster/small/tt34382912/img",
+        "coverImageUrl": "https://images.metahub.space/poster/small/tt21357150/img",
         "focusGifEnabled": true,
         "coverEmoji": "🎬",
         "tileShape": "POSTER",
         "hideTitle": false,
-        "heroBackdropUrl": "https://live.metahub.space/background/medium/tt34382912/img",
+        "heroBackdropUrl": "https://images.metahub.space/background/medium/tt21357150/img",
         "titleLogoUrl": "https://www.google.com/s2/favicons?domain=flixmomo.city&sz=128",
         "sources": [
           {
@@ -550,12 +550,12 @@
         "id": "folder-src_5tv_series",
         "title": "5TV — Series",
         "name": "5TV — Series",
-        "coverImageUrl": "https://5tv.rest/wp-content/uploads/2026/12/nk1K2fiW0JNBgFN0DPizNWAcq85-768x432.jpg",
+        "coverImageUrl": "https://5tv.rest/wp-content/uploads/2026/12/6EErKOKJ8HFLcSzYWDFUiNwb4m-768x431.jpg",
         "focusGifEnabled": true,
         "coverEmoji": "📺",
         "tileShape": "POSTER",
         "hideTitle": false,
-        "heroBackdropUrl": "https://5tv.rest/wp-content/uploads/2026/12/nk1K2fiW0JNBgFN0DPizNWAcq85-768x432.jpg",
+        "heroBackdropUrl": "https://5tv.rest/wp-content/uploads/2026/12/6EErKOKJ8HFLcSzYWDFUiNwb4m-768x431.jpg",
         "titleLogoUrl": "https://raw.githubusercontent.com/SafaaSalam/Arabic-Nuvio/main/assets/icons/5tv.png",
         "sources": [
           {
@@ -768,22 +768,49 @@
     "id": "turkish-drama-collection",
     "title": "Turkish Drama",
     "name": "Turkish Drama",
-    "backdropImageUrl": "https://3iskk.xyz/wp-content/uploads/2026/10/kod-adi-kirlangic-4.jpg",
+    "backdropImageUrl": "https://3iskk.xyz/wp-content/uploads/2026/12/movie-Saruhan-2015-Mudblij.jpg",
     "pinToTop": false,
     "focusGlowEnabled": true,
     "viewMode": "TABBED_GRID",
     "showAllTab": true,
     "folders": [
       {
+        "id": "folder-src_3isk_movies",
+        "title": "3isk — Movies",
+        "name": "3isk — Movies",
+        "coverImageUrl": "https://3iskk.xyz/wp-content/uploads/2026/12/movie-Saruhan-2015-Mudblij.jpg",
+        "focusGifEnabled": true,
+        "coverEmoji": "🎬",
+        "tileShape": "POSTER",
+        "hideTitle": false,
+        "heroBackdropUrl": "https://3iskk.xyz/wp-content/uploads/2026/12/movie-Saruhan-2015-Mudblij.jpg",
+        "titleLogoUrl": "https://3esk.onl/wp-content/uploads/2021/01/3isk-logo.png",
+        "sources": [
+          {
+            "provider": "addon",
+            "addonId": "org.nuvio.arabic.cinemana",
+            "type": "movie",
+            "catalogId": "src_3isk_movies"
+          }
+        ],
+        "catalogSources": [
+          {
+            "addonId": "org.nuvio.arabic.cinemana",
+            "type": "movie",
+            "catalogId": "src_3isk_movies"
+          }
+        ]
+      },
+      {
         "id": "folder-src_3isk_series",
         "title": "3isk — Series",
         "name": "3isk — Series",
-        "coverImageUrl": "https://3iskk.xyz/wp-content/uploads/2026/10/kod-adi-kirlangic-4.jpg",
+        "coverImageUrl": "https://3iskk.xyz/wp-content/uploads/2026/07/Daha-17.webp",
         "focusGifEnabled": true,
         "coverEmoji": "📺",
         "tileShape": "POSTER",
         "hideTitle": false,
-        "heroBackdropUrl": "https://3iskk.xyz/wp-content/uploads/2026/10/kod-adi-kirlangic-4.jpg",
+        "heroBackdropUrl": "https://3iskk.xyz/wp-content/uploads/2026/07/Daha-17.webp",
         "titleLogoUrl": "https://3esk.onl/wp-content/uploads/2021/01/3isk-logo.png",
         "sources": [
           {
@@ -805,12 +832,12 @@
         "id": "folder-src_alooytv_series",
         "title": "AlooyTv — Series",
         "name": "AlooyTv — Series",
-        "coverImageUrl": "https://ce.alooy-tv.xyz/uploads/video_thumb/2001.jpg",
+        "coverImageUrl": "https://cf.alooy-tv.xyz/uploads/video_thumb/2042.jpg",
         "focusGifEnabled": true,
         "coverEmoji": "📺",
         "tileShape": "POSTER",
         "hideTitle": false,
-        "heroBackdropUrl": "https://ce.alooy-tv.xyz/uploads/video_thumb/2001.jpg",
+        "heroBackdropUrl": "https://cf.alooy-tv.xyz/uploads/video_thumb/2042.jpg",
         "titleLogoUrl": "https://fitnur.com/uploads/avatars/c5ae8dadf88bcea9549657ec451a1563.jpg",
         "sources": [
           {
@@ -1192,12 +1219,12 @@
         "id": "folder-src_bollyflix_movies",
         "title": "Bollyflix — Movies",
         "name": "Bollyflix — Movies",
-        "coverImageUrl": "https://bflixcdn.xyz/wp-content/uploads/2026/12/hope-2026-multi-audio-hindi-english-korean-movie.jpg",
+        "coverImageUrl": "https://bflixcdn.xyz/wp-content/uploads/2026/12/my-crazy-feminist-girlfriend-2026-multi-audio-hindi-english-japanese-movie.jpg",
         "focusGifEnabled": true,
         "coverEmoji": "🎬",
         "tileShape": "POSTER",
         "hideTitle": false,
-        "heroBackdropUrl": "https://bflixcdn.xyz/wp-content/uploads/2026/12/hope-2026-multi-audio-hindi-english-korean-movie.jpg",
+        "heroBackdropUrl": "https://bflixcdn.xyz/wp-content/uploads/2026/12/my-crazy-feminist-girlfriend-2026-multi-audio-hindi-english-japanese-movie.jpg",
         "titleLogoUrl": "https://www.google.com/s2/favicons?domain=bollyflix.church&sz=128",
         "sources": [
           {

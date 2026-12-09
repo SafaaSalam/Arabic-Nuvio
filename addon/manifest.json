@@ -253,6 +253,19 @@
       "showInHome": false
     },
     {
+      "type": "movie",
+      "id": "src_3isk_movies",
+      "name": "3isk — Latest Movies",
+      "pageSize": 50,
+      "extra": [
+        {
+          "name": "skip",
+          "isRequired": false
+        }
+      ],
+      "showInHome": true
+    },
+    {
       "type": "series",
       "id": "src_3isk_series",
       "name": "3isk — Latest Series",

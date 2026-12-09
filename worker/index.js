@@ -68,6 +68,12 @@ function isJunkMediaUrl(u) {
   if (/media-imdb\.com|imdb\.com|youtube\.com|youtu\.be|doubleclick|googlesyndication/i.test(s)) return true;
   if (/\/(?:ads?|vast|preroll|trailer|teaser|promo|sample)\b/i.test(s)) return true;
   if (/\.(?:jpg|jpeg|png|webp|svg|gif|vtt|srt|css|js)(?:\?|$)/i.test(s)) return true;
+  try {
+    const p = new URL(u).pathname.toLowerCase();
+    if (p === "/" || /\.(?:html?|php|aspx?)$/.test(p)) return true;
+  } catch (_) {
+    return true;
+  }
   return false;
 }
 
@@ -331,6 +337,30 @@ async function handleSearch(type, query, dataBase) {
   return jsonResponse({ metas: scored.slice(0, 50).map((x) => x.meta) }, 200, 120);
 }
 
+async function isStreamPlayable(stream) {
+  if (!stream || !stream.url) return Boolean(stream && stream.externalUrl);
+  if (isJunkMediaUrl(stream.url)) return false;
+  const reqHeaders = (stream.behaviorHints && stream.behaviorHints.proxyHeaders && stream.behaviorHints.proxyHeaders.request) || { "User-Agent": UA };
+  try {
+    let res = await fetchWithTimeout(stream.url, { method: "HEAD", headers: reqHeaders, redirect: "follow" }, 2500);
+    if (res.status === 405 || res.status === 501) {
+      res = await fetchWithTimeout(stream.url, { method: "GET", headers: { ...reqHeaders, Range: "bytes=0-511" }, redirect: "follow" }, 2500);
+    }
+    if (!res.ok) return false;
+    const ct = (res.headers.get("content-type") || "").toLowerCase();
+    if (ct.includes("text/html") || ct.includes("application/xhtml") || ct.includes("application/json")) return false;
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
+async function filterPlayableStreams(streams) {
+  if (!Array.isArray(streams) || streams.length === 0) return [];
+  const checks = await Promise.all(streams.slice(0, 8).map(async (s) => ((await isStreamPlayable(s)) ? s : null)));
+  return checks.filter(Boolean);
+}
+
 async function handleStream(type, rawId, dataBase) {
   const id = decodeURIComponent(rawId);
   const parts = id.split(":");
@@ -352,15 +382,16 @@ async function handleStream(type, rawId, dataBase) {
 
   const providerLabel = baseId.includes("_") ? baseId.split("_")[0].toUpperCase() : "Arabic Nuvio";
   if (targetUrl) {
-    const liveStreams = await resolveLiveStreamsFromPage(targetUrl, providerLabel);
+    const liveStreams = await filterPlayableStreams(await resolveLiveStreamsFromPage(targetUrl, providerLabel));
     if (liveStreams.length > 0) {
       return jsonResponse({ streams: liveStreams }, 200, 0);
     }
   }
 
-  // 2. Fallback to static addon/stream from `data` branch
+  // 2. Fallback to static addon/stream from `data` branch (filtering out expired / HTML error links)
   const staticJson = await fetchJsonSafe(`${dataBase}/addon/stream/${type}/${encodeURIComponent(id)}.json`, 5000);
-  return jsonResponse({ streams: (staticJson && staticJson.streams) || [] }, 200, 60);
+  const validStatic = await filterPlayableStreams((staticJson && staticJson.streams) || []);
+  return jsonResponse({ streams: validStatic }, 200, 60);
 }
 
 export default {

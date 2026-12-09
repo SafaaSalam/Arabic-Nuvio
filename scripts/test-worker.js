@@ -39,22 +39,44 @@ const mocks = {
   "https://embed.example.com/e/abc": `
     <source src="https://cdn.example.com/hls/720p/master.m3u8" />
     <source src="https://cdn.example.com/hls/1080p/master.m3u8" />
+    <source src="https://cdn.example.com/html-error/video.mp4" />
   `,
 };
 
 global.fetch = async (url) => {
   const key = String(url);
+  if (key === "https://cdn.example.com/html-error/video.mp4") {
+    return {
+      ok: true,
+      status: 200,
+      url: key,
+      headers: { get: (h) => (h.toLowerCase() === "content-type" ? "text/html; charset=utf-8" : null) },
+      text: async () => "<html>error</html>",
+      json: async () => ({}),
+    };
+  }
+  if (key.startsWith("https://cdn.example.com/")) {
+    return {
+      ok: true,
+      status: 200,
+      url: key,
+      headers: { get: (h) => (h.toLowerCase() === "content-type" ? "application/vnd.apple.mpegurl" : null) },
+      text: async () => "#EXTM3U",
+      json: async () => ({}),
+    };
+  }
   if (Object.prototype.hasOwnProperty.call(mocks, key)) {
     const body = mocks[key];
     return {
       ok: true,
       status: 200,
       url: key,
+      headers: { get: () => null },
       text: async () => body,
       json: async () => JSON.parse(body),
     };
   }
-  return { ok: false, status: 404, url: key, text: async () => "", json: async () => ({}) };
+  return { ok: false, status: 404, url: key, headers: { get: () => null }, text: async () => "", json: async () => ({}) };
 };
 
 (async () => {

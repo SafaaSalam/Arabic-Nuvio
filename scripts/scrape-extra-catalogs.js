@@ -22,7 +22,7 @@ const LOGOS = {
   moviesmod: fav("moviesmod.meme"), vegamovies: fav("1vegamovies.shop"), bollyflix: fav("bollyflix.church"), moviesdrive: fav("moviesdrive.cyou"),
   cimanow: fav("cimanow.cc"), aflamstream: fav("aflamstream.com"), qfilm: fav("a.qfilm.tv"), egybet: fav("egibest.info"),
   tukcima: fav("tukcima.com"), fasselhd: fav("fasselhd.com"), faselhd2: fav("fasel-hd.com"), egydeadca: fav("egydead.ca"),
-  qdrama: fav("w3.q-drama.com"), myseed: fav("m.myseed.tv"), ahwaktv: fav("yam.ahwaktv.net"), starzplay: fav("starzplay.com"), flixmomo: fav("flixmomo.city"),
+  qdrama: fav("w3.q-drama.com"), myseed: fav("m.myseed.tv"), ahwaktv: fav("yam.ahwaktv.net"), starzplay: fav("starzplay.com"), flixmomo: fav("flixmomo.city"), ramoflix: fav("ramoflix.org"),
   cee: "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSNEnHalnMz2EfG48BZUI6iC86seq09uafFngG8gz1OWQ&s=10",
   "3isk": "https://3esk.onl/wp-content/uploads/2021/01/3isk-logo.png",
   alooytv: "https://fitnur.com/uploads/avatars/c5ae8dadf88bcea9549657ec451a1563.jpg",
@@ -274,6 +274,38 @@ function parseAl3sk(html, base, logo, type = "series") {
   return list;
 }
 
+function parseRamoflix(html, base, cfg) {
+  const list = [];
+  if (!html) return list;
+  const parts = String(html).split(/<div\b[^>]*class=["'][^"']*\bitem\b[^"']*["'][^>]*>/i).slice(1);
+  const seen = new Set();
+  for (const block of parts) {
+    const aM = block.match(/<a[^>]*href=["']([^"']+)["'][^>]*>/i);
+    if (!aM || !aM[1]) continue;
+    const website = fixUrl(aM[1], base);
+    if (!website || seen.has(website)) continue;
+    seen.add(website);
+    const imgM = block.match(/data-src=["']([^"']+)["']/i) || block.match(/src=["']([^"']+)["']/i);
+    if (!imgM || isPlaceholderImg(imgM[1])) continue;
+    const poster = fixUrl(imgM[1], base);
+    const titleM = block.match(/<div[^>]*class=["'][^"']*meta[^"']*["'][^>]*>[\s\S]*?<a[^>]*>([\s\S]*?)<\/a>/i) ||
+                   block.match(/alt=["']([^"']+)["']/i);
+    const title = cleanHtmlText(titleM ? titleM[1] : "");
+    if (!title || !poster) continue;
+    const meta = makeMetaItem({
+      id: `${cfg.prefix}_${slugOf(website)}`,
+      type: cfg.type,
+      name: title,
+      poster,
+      description: `${title} — ${cfg.arTitle}`,
+      logo: cfg.logo,
+      website
+    });
+    if (meta) list.push(meta);
+  }
+  return list;
+}
+
 function parse3iskMirror(html, base, logo, type = "series") {
   if (/eshq-series-card|loop-entry/i.test(html)) return parseEshq(html, base, logo, type);
   if (/block-post/i.test(html)) return parseAl3sk(html, base, logo, type);
@@ -499,6 +531,10 @@ const GENERIC_SOURCES = [
   { id: "egybet_series", providerKey: "egybet", prefix: "egybet", group: "drama", type: "series", base: "https://egibest.info", bases: ["https://egibest.info", "https://egibest.be", "https://egybest.be"], pageUrl: (n) => (n > 1 ? `/series/page/${n}/` : "/series/"),
     arTitle: "ايجي بت - أحدث المسلسلات", enTitle: "EGYBET Latest Series", emoji: "📺", logo: LOGOS.egybet,
     itemRegex: /<a\b[^>]*class=["'][^"']*postBlockCol[^"']*["'][^>]*>[\s\S]*?<\/a>/gi, linkRegex: /^<a[^>]*href=["']([^"']+)["']/i },
+  { id: "ramoflix_movies", providerKey: "ramoflix", prefix: "ramoflix", group: "drama", type: "movie", base: "https://ramoflix.org", pageUrl: (n) => (n > 1 ? `/category/movies/page/${n}/` : "/category/movies/"),
+    arTitle: "رامو فليكس - أحدث الأفلام", enTitle: "RamoFlix Latest Movies", emoji: "🎬", logo: LOGOS.ramoflix, customParse: parseRamoflix },
+  { id: "ramoflix_series", providerKey: "ramoflix", prefix: "ramoflix", group: "drama", type: "series", base: "https://ramoflix.org", pageUrl: (n) => (n > 1 ? `/category/tv-series/page/${n}/` : "/category/tv-series/"),
+    arTitle: "رامو فليكس - أحدث المسلسلات", enTitle: "RamoFlix Latest Series", emoji: "📺", logo: LOGOS.ramoflix, customParse: parseRamoflix },
   // ---- Counterparts so every source offers both Latest Movies and Latest Series
   { id: "aflaam_series", providerKey: "aflaam", prefix: "aflaam", group: "drama", type: "series", base: "https://aflaam.com", pageUrl: (n) => `/series${n > 1 ? `?page=${n}` : ""}`,
     arTitle: "أفلام - أحدث المسلسلات", enTitle: "Aflaam Latest Series", emoji: "📺", logo: LOGOS.aflaam,
@@ -645,7 +681,7 @@ function buildSources(options = {}) {
     S.push({
       id: cfg.id, idPrefix: cfg.prefix, bases, type: cfg.type, arTitle: cfg.arTitle, enTitle: cfg.enTitle, emoji: cfg.emoji, providerKey: cfg.providerKey, group: cfg.group, logo: cfg.logo,
       paginated: cfg.paginated, noResolve: cfg.noResolve,
-      fetchPage: (n) => htmlSource(bases.map((b) => b + cfg.pageUrl(n)), (h, o) => parseGeneric(h, o, cfg)),
+      fetchPage: (n) => htmlSource(bases.map((b) => b + cfg.pageUrl(n)), (h, o) => (cfg.customParse ? cfg.customParse(h, o, cfg) : parseGeneric(h, o, cfg))),
     });
   }
   // ---- FlixMomo JSON API (https://e.danbooru.top/v1)
@@ -811,4 +847,4 @@ async function scrapeAllExtraCatalogs(options = {}) {
   };
 }
 
-module.exports = { alooyDomain, GENERIC_SOURCES, scrapeAllExtraCatalogs, buildSources, parse3isk, parseEshq, parseAl3sk, parse3iskMirror, parseAlooy, parseAkwam, parseGeneric, ceeItemToMeta, LOGOS };
+module.exports = { alooyDomain, GENERIC_SOURCES, scrapeAllExtraCatalogs, buildSources, parse3isk, parseEshq, parseAl3sk, parse3iskMirror, parseRamoflix, parseAlooy, parseAkwam, parseGeneric, ceeItemToMeta, LOGOS };

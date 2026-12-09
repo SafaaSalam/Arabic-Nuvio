@@ -1081,5 +1081,24 @@
     "iconUrl": "https://www.google.com/s2/favicons?domain=flixmomo.city&sz=128",
     "mainUrl": "https://flixmomo.city",
     "url": "https://raw.githubusercontent.com/SafaaSalam/Arabic-Nuvio/main/providers/flixmomo.js"
+  },
+  {
+    "id": "ramoflix",
+    "name": "RamoFlix",
+    "internalName": "RamoFlix",
+    "description": "RamoFlix — Unlimited Movies & TV Shows Online",
+    "version": 1,
+    "authors": [
+      "SafaaSalam"
+    ],
+    "language": "ar",
+    "status": 1,
+    "tvTypes": [
+      "Movie",
+      "TvSeries"
+    ],
+    "iconUrl": "https://www.google.com/s2/favicons?domain=ramoflix.org&sz=128",
+    "mainUrl": "https://ramoflix.org",
+    "url": "https://raw.githubusercontent.com/SafaaSalam/Arabic-Nuvio/main/providers/ramoflix.js"
   }
 ]

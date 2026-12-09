@@ -60,7 +60,7 @@ const PROVIDER_NAMES = {
   moviesmod: "Moviesmod", vegamovies: "VegaMovies", bollyflix: "Bollyflix", moviesdrive: "MoviesDrive",
   cimanow: "CimaNow", aflamstream: "AflamStream", qfilm: "QFilm", egybet: "EGYBET",
   tukcima: "TukCima", fasselhd: "FasselHD", faselhd2: "FaselHD2", egydeadca: "EgyDead CA",
-  qdrama: "QDrama", myseed: "MySeed", ahwaktv: "AhwakTV", starzplay: "Starzplay", flixmomo: "FlixMomo"
+  qdrama: "QDrama", myseed: "MySeed", ahwaktv: "AhwakTV", starzplay: "Starzplay", flixmomo: "FlixMomo", ramoflix: "RamoFlix"
 };
 const PROVIDER_SUBTITLES = {
   cinemana: "Movies & Series (🇮🇶)", cee: "Movies & Series (🇮🇶)", "3isk": "Turkish Drama", alooytv: "Gulf, Arabic & Turkish Series", akwam: "Movies & Series",
@@ -70,7 +70,7 @@ const PROVIDER_SUBTITLES = {
   moviesmod: "Hindi & English Movies", vegamovies: "Hindi & English Movies", bollyflix: "Hindi & English Movies", moviesdrive: "Hindi & English Movies",
   cimanow: "Arabic Movies & Series", aflamstream: "Translated Movies", qfilm: "Movies & Series", egybet: "Movies & Series",
   tukcima: "Movies & Series", fasselhd: "Movies & Series", faselhd2: "Movies & Series", egydeadca: "Movies & Series",
-  qdrama: "Drama Series", myseed: "Movies & Series", ahwaktv: "TV Series", starzplay: "Movies & Series", flixmomo: "Movies & Series"
+  qdrama: "Drama Series", myseed: "Movies & Series", ahwaktv: "TV Series", starzplay: "Movies & Series", flixmomo: "Movies & Series", ramoflix: "Movies & Series"
 };
 
 function sleep(ms) {
@@ -1258,6 +1258,31 @@ async function main() {
             if (combinedEps.length > 0) episodes = sortAndDedupeVideos(combinedEps);
           }
         }
+        // For RamoFlix TV pages, episodes are loaded client-side from TMDB (data-load-embed="<tmdbId>")
+        if (cat.idPrefix === "ramoflix" && episodes.length === 0) {
+          const tmdbM = page.text.match(/data-load-embed=["'](\d+)["']/i);
+          if (tmdbM && tmdbM[1]) {
+            const tmdbKey = process.env.TMDB_API_KEY || "8265bd1679663a7ea12ac168da84d2e8";
+            const tvDetails = await fetchJson(`https://api.themoviedb.org/3/tv/${tmdbM[1]}?api_key=${tmdbKey}`, 6000);
+            if (tvDetails && Array.isArray(tvDetails.seasons)) {
+              const tmdbEps = [];
+              for (const sn of tvDetails.seasons) {
+                if (!sn || sn.season_number <= 0) continue;
+                const sData = await fetchJson(`https://api.themoviedb.org/3/tv/${tmdbM[1]}/season/${sn.season_number}?api_key=${tmdbKey}`, 6000);
+                if (!sData || !Array.isArray(sData.episodes)) continue;
+                for (const ep of sData.episodes) {
+                  tmdbEps.push({
+                    season: sn.season_number,
+                    episode: ep.episode_number,
+                    title: ep.name || `الحلقة ${ep.episode_number} | Episode ${ep.episode_number}`,
+                    url: `${page.url}#s${sn.season_number}e${ep.episode_number}`
+                  });
+                }
+              }
+              if (tmdbEps.length > 0) episodes = tmdbEps;
+            }
+          }
+        }
         let next = nextEpisodesPage(page.text, origin), guard = 0, allHtml = page.text;
         while (next && guard++ < 6) {
           const more = await fetchHtml(next);
@@ -1749,7 +1774,7 @@ async function main() {
     "replaymatch_", "moviesmod_", "vegamovies_", "bollyflix_", "moviesdrive_",
     "cimanow_", "aflamstream_", "qfilm_", "egybet_", "tukcima_",
     "fasselhd_", "faselhd2_", "egydeadca_", "qdrama_", "myseed_",
-    "ahwaktv_", "starzplay_", "flixmomo_"
+    "ahwaktv_", "starzplay_", "flixmomo_", "ramoflix_"
   ];
   const addonManifest = {
     id: ADDON_ID,
@@ -1834,14 +1859,14 @@ async function main() {
       id: "arabic-movies-collection",
       title: "Arabic & Translated Movies",
       pinToTop: true,
-      providers: new Set(["akwam", "aflaam", "shahidwbas", "myseed", "egybet", "tuniflix", "aflamstream", "fasselhd", "faselhd2", "tuktukcima", "tukcima", "cimanow", "egydeadca", "qfilm", "flixmomo", "cinemana", "cee"]),
+      providers: new Set(["akwam", "aflaam", "shahidwbas", "myseed", "egybet", "tuniflix", "aflamstream", "fasselhd", "faselhd2", "tuktukcima", "tukcima", "cimanow", "egydeadca", "qfilm", "flixmomo", "ramoflix", "cinemana", "cee"]),
       types: new Set(["movie"])
     },
     {
       id: "arabic-series-collection",
       title: "Arabic & Translated Series",
       pinToTop: false,
-      providers: new Set(["akwam", "aflaam", "shahidwbas", "myseed", "egybet", "aflamstream", "fasselhd", "faselhd2", "5tv", "ahwaktv", "cimanow", "egydeadca", "qfilm", "flixmomo", "cinemana", "cee"]),
+      providers: new Set(["akwam", "aflaam", "shahidwbas", "myseed", "egybet", "aflamstream", "fasselhd", "faselhd2", "5tv", "ahwaktv", "cimanow", "egydeadca", "qfilm", "flixmomo", "ramoflix", "cinemana", "cee"]),
       types: new Set(["series"])
     },
     {

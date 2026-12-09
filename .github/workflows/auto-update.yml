@@ -68,6 +68,7 @@ jobs:
           node scripts/test-worker.js
           node scripts/test-3isk.js
           node scripts/test-myseed.js
+          node scripts/test-ramoflix.js
 
       - name: Sync reachable sources and preserve locally synced catalogs
         env:

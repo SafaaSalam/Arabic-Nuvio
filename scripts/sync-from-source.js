@@ -1239,6 +1239,25 @@ async function main() {
         const origin = new URL(page.url).origin;
         const epOpts = { selfUrl: page.url, seriesTitle: m.name };
         let episodes = extractEpisodes(page.text, origin, epOpts);
+        // For MySeed (/selary/<series>/), episodes live on season sub-pages (/selary/<series>-الموسم-.../)
+        if (cat.idPrefix === "myseed" && episodes.length === 0) {
+          const cleanSelf = page.url.split("#")[0].replace(/\/+$/, "");
+          const seasonLinks = [...new Set(
+            [...page.text.matchAll(/href=["']([^"'#]+)["']/gi)]
+              .map(mm => { try { return new URL(mm[1], origin).href.split("#")[0]; } catch (_) { return ""; } })
+              .filter(u => u && u.startsWith(cleanSelf + "-") && /\/selary\//i.test(u))
+          )];
+          if (seasonLinks.length > 0) {
+            const combinedEps = [];
+            for (const sl of seasonLinks.slice(0, 12)) {
+              const sPage = await fetchHtml(sl);
+              if (!sPage) continue;
+              const sEps = extractEpisodes(sPage.text, origin, { selfUrl: sPage.url, seriesTitle: `${m.name} ${decodeURIComponent(sl)}` });
+              for (const se of sEps) combinedEps.push(se);
+            }
+            if (combinedEps.length > 0) episodes = sortAndDedupeVideos(combinedEps);
+          }
+        }
         let next = nextEpisodesPage(page.text, origin), guard = 0, allHtml = page.text;
         while (next && guard++ < 6) {
           const more = await fetchHtml(next);

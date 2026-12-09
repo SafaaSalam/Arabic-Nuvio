@@ -490,7 +490,7 @@ const GENERIC_SOURCES = [
   { id: "myseed_movies", providerKey: "myseed", prefix: "myseed", group: "drama", type: "movie", base: "https://m.myseed.tv", pageUrl: (n) => (n > 1 ? `/movies/page/${n}/` : "/movies/"),
     arTitle: "ماي سيد - أحدث الأفلام", enTitle: "MySeed Latest Movies", emoji: "🎬", logo: LOGOS.myseed,
     itemRegex: /<a\b[^>]*class=["'][^"']*movie__block[^"']*["'][^>]*>[\s\S]*?<\/a>/gi, linkRegex: /^<a[^>]*href=["']([^"']+)["']/i },
-  { id: "myseed_series", providerKey: "myseed", prefix: "myseed", group: "drama", type: "series", base: "https://m.myseed.tv", pageUrl: () => "/series/", paginated: false,
+  { id: "myseed_series", providerKey: "myseed", prefix: "myseed", group: "drama", type: "series", base: "https://m.myseed.tv", pageUrl: (n) => (n > 1 ? `/series/page/${n}/` : "/series/"),
     arTitle: "ماي سيد - أحدث المسلسلات", enTitle: "MySeed Latest Series", emoji: "📺", logo: LOGOS.myseed,
     itemRegex: /<div[^>]*class=["']innov-series-card["'][^>]*>[\s\S]*?<\/a>/gi },
   { id: "egybet_movies", providerKey: "egybet", prefix: "egybet", group: "drama", type: "movie", base: "https://egibest.info", bases: ["https://egibest.info", "https://egibest.be", "https://egybest.be"], pageUrl: (n) => (n > 1 ? `/movies/page/${n}/` : "/movies/"),

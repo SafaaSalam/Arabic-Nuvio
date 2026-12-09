@@ -596,38 +596,7 @@ async function extractMediaFromHtml(htmlRaw, pageUrl, baseUrl) {
 
   var embedTargets = embedUrls.slice(0, 6);
   var embedResults = await Promise.all(embedTargets.map(async function (emb, idx) {
-    var out = [];
-    var eRes = await safeTextFetch(emb, { headers: { Referer: pageUrl }, timeoutMs: 5000 });
-    if (!eRes || !eRes.text) return out;
-    var eHtml = eRes.text.replace(/\\\//g, "/");
-
-    var pbMatch = eHtml.match(/https?:\/\/[^"'\s]+\/api\/videos\/[^"'\s]+\/playback[^"'\s]*/i);
-    if (pbMatch) {
-      var pbJson = await safeJsonFetch(pbMatch[0], { headers: { Referer: emb }, timeoutMs: 5000 });
-      if (pbJson && pbJson.url && !isJunkMediaUrl(pbJson.url)) {
-        out.push({ url: pbJson.url, quality: detectQuality(pbJson.url, ""), referer: emb, label: "HLS Server" });
-      }
-    }
-
-    if (eHtml.indexOf("function(p,a,c,k,e,d)") !== -1) {
-      var unp = unpackDeanEdwards(eHtml);
-      if (unp) {
-        var um = unp.match(/https?:\/\/[^\s"'<>\\]+\.(?:m3u8|mp4)[^\s"'<>\\]*/gi) || [];
-        for (var k = 0; k < um.length; k++) {
-          if (!isJunkMediaUrl(um[k])) {
-            out.push({ url: um[k], quality: detectQuality(um[k], unp), referer: emb, label: "Embed Server " + (idx + 1) });
-          }
-        }
-      }
-    }
-
-    var dm = eHtml.match(/https?:\/\/[^\s"'<>\\]+\.(?:m3u8|mp4)[^\s"'<>\\]*/gi) || [];
-    for (var j = 0; j < dm.length; j++) {
-      if (!isJunkMediaUrl(dm[j])) {
-        out.push({ url: dm[j], quality: detectQuality(dm[j], ""), referer: emb, label: "Embed " + (idx + 1) });
-      }
-    }
-    return out;
+    return await extractSingleEmbed(emb, pageUrl, null, "Embed " + (idx + 1));
   }));
 
   for (var er = 0; er < embedResults.length; er++) {
@@ -637,6 +606,160 @@ async function extractMediaFromHtml(htmlRaw, pageUrl, baseUrl) {
   }
 
   return results;
+}
+
+async function resolveMySeedSingleEmbed(embUrl, refererUrl, baseUrl, qualityLabel, serverName) {
+  var absEmb = fixUrl(embUrl, baseUrl);
+  if (!absEmb) return [];
+  if (absEmb.indexOf("/vids.php") !== -1) {
+    var vRes = await safeTextFetch(absEmb, { headers: { Referer: refererUrl }, timeoutMs: 6000 });
+    if (!vRes || !vRes.text) return [];
+    var gwM = vRes.text.match(/https?:\/\/[^"'\s]+\/player-gateway\.php[^"'\s]*/i);
+    if (!gwM) return [];
+    var gwUrl = gwM[0].replace(/&amp;/g, "&");
+    var gwRes = await safeTextFetch(gwUrl, { headers: { Referer: absEmb }, timeoutMs: 6000 });
+    if (!gwRes || !gwRes.text) return [];
+    var gwMedia = gwRes.text.replace(/\\\//g, "/").match(/https?:\/\/[^\s"'<>\\]+\.(?:m3u8|mp4)[^\s"'<>\\]*/gi) || [];
+    var gwOut = [];
+    for (var gi = 0; gi < gwMedia.length; gi++) {
+      if (!isJunkMediaUrl(gwMedia[gi])) {
+        gwOut.push({ url: gwMedia[gi], quality: qualityLabel, referer: gwUrl, label: serverName || "MySeed Direct" });
+      }
+    }
+    return gwOut;
+  }
+  return await extractSingleEmbed(absEmb, refererUrl, qualityLabel, serverName || "Embed");
+}
+
+async function extractMySeedWatchMedia(watchHtml, watchUrl, baseUrl) {
+  var results = [];
+  if (!watchHtml) return results;
+
+  var csrfM = watchHtml.match(/csrf__token["']\s*:\s*["']([^"']+)["']/i);
+  var postM = watchHtml.match(/data-post=["'](\d+)["']/i) || watchHtml.match(/psot_id\s*:\s*(\d+)/i);
+  if (!csrfM || !postM) return results;
+
+  var csrf = csrfM[1];
+  var postId = postM[1];
+
+  var qualities = [];
+  var qRe = /data-quality=["'](\d{3,4})["']/gi;
+  var qm;
+  while ((qm = qRe.exec(watchHtml)) !== null) {
+    if (qualities.indexOf(qm[1]) === -1) qualities.push(qm[1]);
+  }
+  if (qualities.length === 0) qualities = ["1080", "720", "480"];
+
+  // Query all quality tabs in parallel
+  var perQuality = await Promise.all(qualities.map(async function (q) {
+    var qOut = [];
+    var qLabel = q + "p";
+    var qsRes = await safeJsonFetch(baseUrl + "/get__quality__servers/", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8",
+        "X-Requested-With": "XMLHttpRequest",
+        "Referer": watchUrl
+      },
+      body: "post_id=" + encodeURIComponent(postId) + "&quality=" + encodeURIComponent(q) + "&csrf_token=" + encodeURIComponent(csrf),
+      timeoutMs: 6000
+    });
+
+    var serverIndices = [];
+    var serverNames = {};
+    if (qsRes && qsRes.type === "success" && qsRes.html) {
+      var liRe = /<li[^>]*data-server=["'](\d+)["'][^>]*>/gi;
+      var lm;
+      while ((lm = liRe.exec(qsRes.html)) !== null) {
+        var idx = lm[1];
+        if (serverIndices.indexOf(idx) === -1) {
+          serverIndices.push(idx);
+          var nm = lm[0].match(/data-server-name=["']([^"']+)["']/i);
+          serverNames[idx] = nm ? nm[1] : ("Server " + idx);
+        }
+      }
+    }
+    if (serverIndices.length === 0) serverIndices = ["0", "1", "2", "3"];
+
+    var srvResults = await Promise.all(serverIndices.slice(0, 5).map(async function (srvIdx) {
+      var wsRes = await safeJsonFetch(baseUrl + "/get__watch__server/", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8",
+          "X-Requested-With": "XMLHttpRequest",
+          "Referer": watchUrl
+        },
+        body: "post_id=" + encodeURIComponent(postId) + "&quality=" + encodeURIComponent(q) + "&server=" + encodeURIComponent(srvIdx) + "&csrf_token=" + encodeURIComponent(csrf),
+        timeoutMs: 6000
+      });
+      if (!wsRes || wsRes.type !== "success" || !wsRes.server) return [];
+      var sUrl = String(wsRes.server).replace(/\\\//g, "/");
+      return await resolveMySeedSingleEmbed(sUrl, watchUrl, baseUrl, qLabel, serverNames[srvIdx] || ("Server " + srvIdx));
+    }));
+
+    for (var sr = 0; sr < srvResults.length; sr++) {
+      for (var si = 0; si < srvResults[sr].length; si++) {
+        qOut.push(srvResults[sr][si]);
+      }
+    }
+    return qOut;
+  }));
+
+  for (var pq = 0; pq < perQuality.length; pq++) {
+    for (var pi = 0; pi < perQuality[pq].length; pi++) {
+      results.push(perQuality[pq][pi]);
+    }
+  }
+  return results;
+}
+
+async function extractSingleEmbed(emb, pageUrl, qualityOverride, labelPrefix) {
+  var out = [];
+  var eRes = await safeTextFetch(emb, { headers: { Referer: pageUrl }, timeoutMs: 5000 });
+  if (!eRes || !eRes.text) return out;
+  var eHtml = eRes.text.replace(/\\\//g, "/");
+
+  var pbMatch = eHtml.match(/https?:\/\/[^"'\s]+\/api\/videos\/[^"'\s]+\/playback[^"'\s]*/i);
+  if (pbMatch) {
+    var pbJson = await safeJsonFetch(pbMatch[0], { headers: { Referer: emb }, timeoutMs: 5000 });
+    if (pbJson && pbJson.url && !isJunkMediaUrl(pbJson.url)) {
+      out.push({ url: pbJson.url, quality: qualityOverride || detectQuality(pbJson.url, ""), referer: emb, label: labelPrefix || "HLS Server" });
+    }
+  }
+
+  if (eHtml.indexOf("function(p,a,c,k,e,d)") !== -1) {
+    var unp = unpackDeanEdwards(eHtml);
+    if (unp) {
+      var um = unp.match(/https?:\/\/[^\s"'<>\\]+\.(?:m3u8|mp4)[^\s"'<>\\]*/gi) || [];
+      for (var k = 0; k < um.length; k++) {
+        if (!isJunkMediaUrl(um[k])) {
+          out.push({ url: um[k], quality: qualityOverride || detectQuality(um[k], unp), referer: emb, label: labelPrefix || "Embed Server" });
+        }
+      }
+    }
+  }
+
+  var b64Re2 = /atob\s*\(\s*["']([A-Za-z0-9+/=]{20,})["']\s*\)/gi;
+  var bm2;
+  while ((bm2 = b64Re2.exec(eHtml)) !== null) {
+    try {
+      var dec2 = (typeof atob === "function") ? atob(bm2[1]) : "";
+      var b64M2 = dec2.match(/https?:\/\/[^\s"'<>\\]+\.(?:m3u8|mp4)[^\s"'<>\\]*/gi) || [];
+      for (var bi2 = 0; bi2 < b64M2.length; bi2++) {
+        if (!isJunkMediaUrl(b64M2[bi2])) {
+          out.push({ url: b64M2[bi2], quality: qualityOverride || detectQuality(b64M2[bi2], dec2), referer: emb, label: labelPrefix || "Embed" });
+        }
+      }
+    } catch (e) {}
+  }
+
+  var dm = eHtml.match(/https?:\/\/[^\s"'<>\\]+\.(?:m3u8|mp4)[^\s"'<>\\]*/gi) || [];
+  for (var j = 0; j < dm.length; j++) {
+    if (!isJunkMediaUrl(dm[j])) {
+      out.push({ url: dm[j], quality: qualityOverride || detectQuality(dm[j], ""), referer: emb, label: labelPrefix || "Embed" });
+    }
+  }
+  return out;
 }
 
 async function getStreams(tmdbId, mediaType, season, episode) {
@@ -717,6 +840,33 @@ async function getStreams(tmdbId, mediaType, season, episode) {
     // TV episode: use the exact URL scraped at sync time, else find the episode link on the series page
     if (String(mediaType || "").toLowerCase() !== "movie" && episode != null && !episodeResolved) {
       var epUrl = findEpisodeUrl(html, finalPageUrl, season, episode);
+      if (!epUrl && finalPageUrl.indexOf("/selary/") !== -1) {
+        var cleanSelf = finalPageUrl.split("#")[0].replace(/\/+$/, "");
+        var sLinks = [];
+        var sRe = /href=["']([^"'#]+)["']/gi;
+        var sm;
+        while ((sm = sRe.exec(html)) !== null) {
+          var absS = fixUrl(sm[1], mainUrl).split("#")[0];
+          if (absS.indexOf(cleanSelf + "-") === 0 && absS.indexOf("/selary/") !== -1 && sLinks.indexOf(absS) === -1) {
+            sLinks.push(absS);
+          }
+        }
+        var wantS = parseInt(season, 10) || 1;
+        sLinks.sort(function (a, b) {
+          var da = safeDecodeUri(a);
+          var db = safeDecodeUri(b);
+          var ma = da.indexOf("-" + wantS) !== -1 || (wantS === 1 && da.indexOf("الاول") !== -1) ? 0 : 1;
+          var mb = db.indexOf("-" + wantS) !== -1 || (wantS === 1 && db.indexOf("الاول") !== -1) ? 0 : 1;
+          return ma - mb;
+        });
+        for (var si = 0; si < Math.min(sLinks.length, 4); si++) {
+          var sRes = await safeTextFetch(sLinks[si], { headers: { Referer: finalPageUrl } });
+          if (sRes && sRes.text) {
+            epUrl = findEpisodeUrl(sRes.text, sRes.url || sLinks[si], season, episode);
+            if (epUrl) break;
+          }
+        }
+      }
       if (epUrl) {
         var epRes = await safeTextFetch(epUrl, { headers: { Referer: finalPageUrl } });
         if (epRes && epRes.text) {
@@ -729,17 +879,31 @@ async function getStreams(tmdbId, mediaType, season, episode) {
       }
     }
 
-    // Check if there is an intermediate watch link (e.g. a.watch_player, a.xtgo, /watching/, /watch/)
-    var watchBtnMatch = html.match(/<a[^>]*href=["']([^"']+)["'][^>]*class=["'][^"']*(?:watch_player|xtgo|link-show)[^"']*["']|<a[^>]*class=["'][^"']*(?:watch_player|xtgo|link-show)[^"']*["'][^>]*href=["']([^"']+)["']/i);
-    if (watchBtnMatch && (watchBtnMatch[1] || watchBtnMatch[2])) {
-      var wUrl = fixUrl(watchBtnMatch[1] || watchBtnMatch[2], mainUrl);
-      var wRes = await safeTextFetch(wUrl, { headers: { Referer: finalPageUrl } });
-      if (wRes && wRes.text) {
-        html = wRes.text + "\n" + html;
+    // MySeed watch page (/watch/) has all quality tabs (1080p, 720p, 480p) and all servers via AJAX
+    var extracted = [];
+    var watchHtml = null;
+    var watchPageUrl = finalPageUrl;
+    if (/\/watch\/?$/i.test(finalPageUrl)) {
+      watchHtml = html;
+    } else {
+      var watchLinkM = html.match(/<a[^>]*href=["']([^"']*\/watch\/?)["'][^>]*>/i);
+      if (watchLinkM && watchLinkM[1]) {
+        var wUrl = fixUrl(watchLinkM[1], mainUrl);
+        var wRes = await safeTextFetch(wUrl, { headers: { Referer: finalPageUrl } });
+        if (wRes && wRes.text) {
+          watchHtml = wRes.text;
+          watchPageUrl = wRes.url || wUrl;
+        }
       }
     }
 
-    var extracted = await extractMediaFromHtml(html, finalPageUrl, mainUrl);
+    if (watchHtml) {
+      extracted = await extractMySeedWatchMedia(watchHtml, watchPageUrl, mainUrl);
+    }
+    if (extracted.length === 0) {
+      if (watchHtml) html = watchHtml + "\n" + html;
+      extracted = await extractMediaFromHtml(html, finalPageUrl, mainUrl);
+    }
     var streams = [];
     var seen = {};
 

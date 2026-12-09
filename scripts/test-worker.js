@@ -10,6 +10,7 @@ const mocks = {
     id: "org.nuvio.arabic.cinemana",
     name: "Arabic Nuvio",
     version: "2.1.0",
+    resources: ["catalog", "meta", "stream"],
     catalogs: [
       { type: "movie", id: "arabic_latest_movies", name: "Latest Movies", extra: [{ name: "skip", isRequired: false }] },
     ],
@@ -89,6 +90,7 @@ global.fetch = async (url) => {
   const manifest = await mRes.json();
   assert.ok(manifest.catalogs.some((c) => c.id === "arabic_search_movies"), "missing movie search catalog");
   assert.ok(manifest.catalogs.some((c) => c.id === "arabic_search_series"), "missing series search catalog");
+  assert.ok(!manifest.resources.some((r) => r === "stream" || (r && r.name === "stream")), "stream resource must be disabled so plugins provide all streams");
 
   // 2. Live Arabic search
   const sRes = await worker.fetch(

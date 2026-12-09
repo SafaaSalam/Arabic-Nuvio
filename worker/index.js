@@ -264,9 +264,14 @@ async function handleManifest(dataBase) {
     return cat;
   });
 
+  const resources = Array.isArray(base.resources)
+    ? base.resources.filter((r) => (typeof r === "string" ? r !== "stream" : !(r && r.name === "stream")))
+    : ["catalog", "meta"];
+
   return jsonResponse({
     ...base,
     name: `${base.name || "Arabic Nuvio"} (Live)`,
+    resources,
     catalogs,
   }, 200, 300);
 }

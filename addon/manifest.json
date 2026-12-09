@@ -670,6 +670,19 @@
     },
     {
       "type": "series",
+      "id": "src_aflamstream_series",
+      "name": "AflamStream — Latest Series",
+      "pageSize": 50,
+      "extra": [
+        {
+          "name": "skip",
+          "isRequired": false
+        }
+      ],
+      "showInHome": true
+    },
+    {
+      "type": "series",
       "id": "src_qdrama_series",
       "name": "QDrama — Latest Series",
       "pageSize": 50,

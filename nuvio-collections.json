@@ -550,12 +550,12 @@
         "id": "folder-src_5tv_series",
         "title": "5TV — Series",
         "name": "5TV — Series",
-        "coverImageUrl": "https://images.metahub.space/poster/small/tt11691774/img",
+        "coverImageUrl": "https://images.metahub.space/poster/small/tt0455275/img",
         "focusGifEnabled": true,
         "coverEmoji": "📺",
         "tileShape": "POSTER",
         "hideTitle": false,
-        "heroBackdropUrl": "https://images.metahub.space/background/medium/tt11691774/img",
+        "heroBackdropUrl": "https://images.metahub.space/background/medium/tt0455275/img",
         "titleLogoUrl": "https://raw.githubusercontent.com/SafaaSalam/Arabic-Nuvio/main/assets/icons/5tv.png",
         "sources": [
           {
@@ -604,12 +604,12 @@
         "id": "folder-src_shahidwbas_series",
         "title": "ShahidWBas — Series",
         "name": "ShahidWBas — Series",
-        "coverImageUrl": "https://w30.shahidwbas.tv/uploads/thumbs/d4decaf08-1.jpg",
+        "coverImageUrl": "https://images.metahub.space/poster/small/tt4406178/img",
         "focusGifEnabled": true,
         "coverEmoji": "📺",
         "tileShape": "POSTER",
         "hideTitle": false,
-        "heroBackdropUrl": "https://w30.shahidwbas.tv/uploads/thumbs/d4decaf08-1.jpg",
+        "heroBackdropUrl": "https://images.metahub.space/background/medium/tt4406178/img",
         "titleLogoUrl": "https://cdn.wccftech.com/wp-content/uploads/2018/01/Youtube-music.png",
         "sources": [
           {
@@ -658,12 +658,12 @@
         "id": "folder-src_egybet_series",
         "title": "EGYBET — Series",
         "name": "EGYBET — Series",
-        "coverImageUrl": "https://live.metahub.space/poster/small/tt47596904/img",
+        "coverImageUrl": "https://live.metahub.space/poster/small/tt50509025/img",
         "focusGifEnabled": true,
         "coverEmoji": "📺",
         "tileShape": "POSTER",
         "hideTitle": false,
-        "heroBackdropUrl": "https://live.metahub.space/background/medium/tt47596904/img",
+        "heroBackdropUrl": "https://live.metahub.space/background/medium/tt50509025/img",
         "titleLogoUrl": "https://www.google.com/s2/favicons?domain=egibest.info&sz=128",
         "sources": [
           {
@@ -678,6 +678,33 @@
             "addonId": "org.nuvio.arabic.cinemana",
             "type": "series",
             "catalogId": "src_egybet_series"
+          }
+        ]
+      },
+      {
+        "id": "folder-src_aflamstream_series",
+        "title": "AflamStream — Series",
+        "name": "AflamStream — Series",
+        "coverImageUrl": "https://images.metahub.space/poster/small/tt11198330/img",
+        "focusGifEnabled": true,
+        "coverEmoji": "📺",
+        "tileShape": "POSTER",
+        "hideTitle": false,
+        "heroBackdropUrl": "https://images.metahub.space/background/medium/tt11198330/img",
+        "titleLogoUrl": "https://www.google.com/s2/favicons?domain=aflamstream.com&sz=128",
+        "sources": [
+          {
+            "provider": "addon",
+            "addonId": "org.nuvio.arabic.cinemana",
+            "type": "series",
+            "catalogId": "src_aflamstream_series"
+          }
+        ],
+        "catalogSources": [
+          {
+            "addonId": "org.nuvio.arabic.cinemana",
+            "type": "series",
+            "catalogId": "src_aflamstream_series"
           }
         ]
       },
@@ -778,12 +805,12 @@
         "id": "folder-src_alooytv_series",
         "title": "AlooyTv — Series",
         "name": "AlooyTv — Series",
-        "coverImageUrl": "https://cd.alooy-tv.xyz/uploads/video_thumb/2001.jpg",
+        "coverImageUrl": "https://ce.alooy-tv.xyz/uploads/video_thumb/2001.jpg",
         "focusGifEnabled": true,
         "coverEmoji": "📺",
         "tileShape": "POSTER",
         "hideTitle": false,
-        "heroBackdropUrl": "https://cd.alooy-tv.xyz/uploads/video_thumb/2001.jpg",
+        "heroBackdropUrl": "https://ce.alooy-tv.xyz/uploads/video_thumb/2001.jpg",
         "titleLogoUrl": "https://fitnur.com/uploads/avatars/c5ae8dadf88bcea9549657ec451a1563.jpg",
         "sources": [
           {
@@ -888,7 +915,7 @@
     "id": "asian-drama-collection",
     "title": "Korean & Asian Drama",
     "name": "Korean & Asian Drama",
-    "backdropImageUrl": "https://ww1.asia2tv.pw/wp-content/uploads/2026/11/ArBAPE_4f-238x320.jpg",
+    "backdropImageUrl": "https://ww1.asia2tv.pw/wp-content/uploads/2026/11/7r35Nr_3f-238x320.jpg",
     "pinToTop": false,
     "focusGlowEnabled": true,
     "viewMode": "TABBED_GRID",
@@ -898,12 +925,12 @@
         "id": "folder-src_aia2tv_series",
         "title": "Asia2TV — Series",
         "name": "Asia2TV — Series",
-        "coverImageUrl": "https://ww1.asia2tv.pw/wp-content/uploads/2026/11/ArBAPE_4f-238x320.jpg",
+        "coverImageUrl": "https://ww1.asia2tv.pw/wp-content/uploads/2026/11/7r35Nr_3f-238x320.jpg",
         "focusGifEnabled": true,
         "coverEmoji": "📺",
         "tileShape": "POSTER",
         "hideTitle": false,
-        "heroBackdropUrl": "https://ww1.asia2tv.pw/wp-content/uploads/2026/11/ArBAPE_4f-238x320.jpg",
+        "heroBackdropUrl": "https://ww1.asia2tv.pw/wp-content/uploads/2026/11/7r35Nr_3f-238x320.jpg",
         "titleLogoUrl": "https://media.licdn.com/dms/image/v2/C4D0BAQEhyYSi351HRw/company-logo_200_200/company-logo_200_200/0/1630489719119?e=2147483647&v=beta&t=Br69OJ2AwT5vdJHgl-DTvliEqOmp6VQLYwUWcFqG4u4",
         "sources": [
           {
@@ -925,12 +952,12 @@
         "id": "folder-src_qdrama_series",
         "title": "QDrama — Series",
         "name": "QDrama — Series",
-        "coverImageUrl": "https://hd.q-drama.com/uploads/thumbs/1fb69069-1.jpg",
+        "coverImageUrl": "https://images.metahub.space/poster/small/tt7441658/img",
         "focusGifEnabled": true,
         "coverEmoji": "📺",
         "tileShape": "POSTER",
         "hideTitle": false,
-        "heroBackdropUrl": "https://hd.q-drama.com/uploads/thumbs/1fb69069-1.jpg",
+        "heroBackdropUrl": "https://images.metahub.space/background/medium/tt7441658/img",
         "titleLogoUrl": "https://www.google.com/s2/favicons?domain=w3.q-drama.com&sz=128",
         "sources": [
           {
@@ -991,12 +1018,12 @@
         "id": "folder-src_anime4up_series",
         "title": "Anime4Up — Series",
         "name": "Anime4Up — Series",
-        "coverImageUrl": "https://images.metahub.space/poster/small/tt7441658/img",
+        "coverImageUrl": "https://images.metahub.space/poster/small/tt13196080/img",
         "focusGifEnabled": true,
         "coverEmoji": "📺",
         "tileShape": "POSTER",
         "hideTitle": false,
-        "heroBackdropUrl": "https://images.metahub.space/background/medium/tt7441658/img",
+        "heroBackdropUrl": "https://images.metahub.space/background/medium/tt13196080/img",
         "titleLogoUrl": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcTkVDfHjqUpRyrWJjW8wUHH87BhSO6B9uxI-B80sAy_AQ&s=10",
         "sources": [
           {
@@ -1045,12 +1072,12 @@
         "id": "folder-src_witanime_series",
         "title": "WitAnime — Series",
         "name": "WitAnime — Series",
-        "coverImageUrl": "https://images.metahub.space/poster/small/tt13196080/img",
+        "coverImageUrl": "https://images.metahub.space/poster/small/tt15792808/img",
         "focusGifEnabled": true,
         "coverEmoji": "📺",
         "tileShape": "POSTER",
         "hideTitle": false,
-        "heroBackdropUrl": "https://images.metahub.space/background/medium/tt13196080/img",
+        "heroBackdropUrl": "https://images.metahub.space/background/medium/tt15792808/img",
         "titleLogoUrl": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQ7AH2oC7LwumXRpHM8_WLpIFvDIfmS67jkjlhsCKpPaZdqcneigzUQX4g&s=10",
         "sources": [
           {

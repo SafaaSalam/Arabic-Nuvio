@@ -604,12 +604,12 @@
         "id": "folder-src_5tv_series",
         "title": "5TV — Series",
         "name": "5TV — Series",
-        "coverImageUrl": "https://live.metahub.space/poster/small/tt52075430/img",
+        "coverImageUrl": "https://images.metahub.space/poster/small/tt15232564/img",
         "focusGifEnabled": true,
         "coverEmoji": "📺",
         "tileShape": "POSTER",
         "hideTitle": false,
-        "heroBackdropUrl": "https://live.metahub.space/background/medium/tt52075430/img",
+        "heroBackdropUrl": "https://images.metahub.space/background/medium/tt15232564/img",
         "titleLogoUrl": "https://raw.githubusercontent.com/SafaaSalam/Arabic-Nuvio/main/assets/icons/5tv.png",
         "sources": [
           {
@@ -876,7 +876,7 @@
     "id": "turkish-drama-collection",
     "title": "Turkish Drama",
     "name": "Turkish Drama",
-    "backdropImageUrl": "https://3iskk.xyz/wp-content/uploads/2026/12/movie-Saruhan-2015-Mudblij.jpg",
+    "backdropImageUrl": "https://3iskk.xyz/wp-content/uploads/2026/12/6MazYGwGlJ7zNQKTzh8Y30mpnwa.jpg",
     "pinToTop": false,
     "focusGlowEnabled": true,
     "viewMode": "TABBED_GRID",
@@ -886,12 +886,12 @@
         "id": "folder-src_3isk_movies",
         "title": "3isk — Movies",
         "name": "3isk — Movies",
-        "coverImageUrl": "https://3iskk.xyz/wp-content/uploads/2026/12/movie-Saruhan-2015-Mudblij.jpg",
+        "coverImageUrl": "https://3iskk.xyz/wp-content/uploads/2026/12/6MazYGwGlJ7zNQKTzh8Y30mpnwa.jpg",
         "focusGifEnabled": true,
         "coverEmoji": "🎬",
         "tileShape": "POSTER",
         "hideTitle": false,
-        "heroBackdropUrl": "https://3iskk.xyz/wp-content/uploads/2026/12/movie-Saruhan-2015-Mudblij.jpg",
+        "heroBackdropUrl": "https://3iskk.xyz/wp-content/uploads/2026/12/6MazYGwGlJ7zNQKTzh8Y30mpnwa.jpg",
         "titleLogoUrl": "https://3esk.onl/wp-content/uploads/2021/01/3isk-logo.png",
         "sources": [
           {

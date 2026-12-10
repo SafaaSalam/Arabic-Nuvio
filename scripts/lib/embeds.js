@@ -31,10 +31,10 @@ async function fetchText(url, referer, timeoutMs = 12000) {
 
 /** Dean Edwards' p,a,c,k,e,d unpacker (no eval). */
 function unpack(source) {
-  const m = source.match(/}\s*\(\s*'((?:[^'\\]|\\.)*)'\s*,\s*(\d+)\s*,\s*(\d+)\s*,\s*'((?:[^'\\]|\\.)*)'\.split\('\|'\)/);
+  const m = source.match(/}\s*\(\s*(['"])((?:\\\1|(?!\1)[\s\S])*)\1\s*,\s*(\d+)\s*,\s*(\d+)\s*,\s*(['"])((?:\\\5|(?!\5)[\s\S])*)\5\.split\(['"]\|['"]\)/);
   if (!m) return "";
-  let p = m[1].replace(/\\'/g, "'").replace(/\\\\/g, "\\");
-  const a = parseInt(m[2], 10), c = parseInt(m[3], 10), k = m[4].split("|");
+  let p = m[2].replace(/\\'/g, "'").replace(/\\"/g, '"').replace(/\\\\/g, "\\");
+  const a = parseInt(m[3], 10), c = parseInt(m[4], 10), k = m[6].split("|");
   const enc = (n) => (n < a ? "" : enc(Math.floor(n / a))) + ((n = n % a) > 35 ? String.fromCharCode(n + 29) : n.toString(36));
   const dict = {};
   for (let i = c - 1; i >= 0; i--) dict[enc(i)] = k[i] || enc(i);
@@ -43,7 +43,7 @@ function unpack(source) {
 
 function unpackAll(html) {
   let out = "";
-  const re = /eval\(function\(p,a,c,k,e,[dr]\)[\s\S]*?\.split\('\|'\)[^)]*\)\)/g;
+  const re = /eval\s*\(\s*function\s*\(\s*p\s*,\s*a\s*,\s*c\s*,\s*k\s*,\s*e\s*,\s*[dr]\s*\)[\s\S]*?\.split\(['"]\|['"]\)[^)]*\)\)/g;
   let m;
   while ((m = re.exec(html)) !== null) out += "\n" + unpack(m[0]);
   return out;
@@ -55,7 +55,7 @@ function mediaUrlsIn(text) {
   let m;
   while ((m = re.exec(text)) !== null) {
     const u = m[1].replace(/&amp;/g, "&").replace(/^\/\//, "https://");
-    if (!/\/(?:ads?|vast|preroll|trailer|teaser|promo)\b|media-imdb\.com|youtube\.com|youtu\.be/i.test(u) && !found.includes(u)) found.push(u);
+    if (!/\/(?:ads?|vast|preroll|trailer|teaser|promo)\b|\/uploads\/v\.mp4|media-imdb\.com|youtube\.com|youtu\.be/i.test(u) && !found.includes(u)) found.push(u);
   }
   return found;
 }
@@ -64,13 +64,49 @@ function abs(href, base) {
   try { return new URL(href.replace(/&amp;/g, "&"), base).toString(); } catch (_) { return null; }
 }
 
+function isNonEmbedAsset(u) {
+  return /\.(?:webp|jpg|jpeg|png|gif|svg|ico|css|js|woff2?|ttf)(?:[?#]|$)|\/wp-content\/(?:uploads|themes|plugins)\/|(?:a-ads\.com|cdnjs\.cloudflare\.com|cdn\.jsdelivr\.net|iconscout\.com|googletagmanager|googlesyndication|doubleclick|facebook\.com\/plugins|disqus)/i.test(String(u || ""));
+}
+
+function unwrapBase64ParamUrl(u) {
+  const m = String(u || "").match(/[?&](?:url|id)=(aHR0cHM[A-Za-z0-9+/=%_-]+)/);
+  if (!m) return null;
+  try {
+    const raw = decodeURIComponent(m[1]).replace(/-/g, "+").replace(/_/g, "/");
+    const dec = Buffer.from(raw, "base64").toString("utf8").trim();
+    if (/^https?:\/\//i.test(dec)) return dec;
+  } catch (_) {}
+  return null;
+}
+
 /** Candidate embed URLs found on a watch page. */
 function embedsIn(html, pageUrl) {
   const out = [];
-  const push = (u) => { const a = u && abs(u, pageUrl); if (a && /^https?:/i.test(a) && !out.includes(a)) out.push(a); };
+  const push = (u) => {
+    if (!u) return;
+    const unwrapped = unwrapBase64ParamUrl(u);
+    if (unwrapped) { push(unwrapped); return; }
+    const a = abs(u, pageUrl);
+    if (a && /^https?:/i.test(a) && !isNonEmbedAsset(a) && !out.includes(a)) out.push(a);
+  };
   let m;
   const ifr = /<iframe[^>]+(?:data-src|src)=["']([^"']+)["']/gi;
-  while ((m = ifr.exec(html)) !== null) if (!/youtube|facebook\.com\/plugins|googletagmanager|disqus/i.test(m[1])) push(m[1]);
+  while ((m = ifr.exec(html)) !== null) if (!/youtube|youtu\.be|about:blank/i.test(m[1])) push(m[1]);
+  // loadIframe(this, 'https://...') (EGYBET & co.)
+  const loadIfr = /loadIframe\s*\([^,]+,\s*["'](https?:\/\/[^"']+)["']\)/gi;
+  while ((m = loadIfr.exec(html)) !== null) push(m[1]);
+  // Reversed-base64 data-link (TukTukcima & co.)
+  const revLink = /data-link=["']([^"']+)["']/gi;
+  while ((m = revLink.exec(html)) !== null) {
+    const rev = m[1].split("&")[0].split("").reverse().join("");
+    const bIdx = rev.indexOf("aHR0cHM6");
+    if (bIdx !== -1) {
+      try {
+        const dec = Buffer.from(rev.slice(bIdx), "base64").toString("utf8").trim();
+        if (/^https?:\/\//i.test(dec)) push(dec);
+      } catch (_) {}
+    }
+  }
   const data = /data-(?:src|url|embed|link|server|iframe|watch|video)[\w-]*=["'](https?:\/\/[^"']+)["']/gi;
   while ((m = data.exec(html)) !== null) push(m[1]);
   // base64 embed lists in page JSON, e.g. LodyNet  PostData.ServersWatch = [{"Embed":"aHR0cHM6Ly8..."}]
@@ -153,10 +189,21 @@ const lastReason = new Map(); // pageUrl -> why nothing was found (diagnostics i
 async function resolvePage(pageUrl, limit = 4) {
   const page = await fetchText(pageUrl);
   if (!page) { lastReason.set(pageUrl, "page-unreachable"); return []; }
-  const direct = mediaUrlsIn(page.text + unpackAll(page.text)).map((u) => ({ url: u, host: "", headers: { "User-Agent": UA, Referer: new URL(page.url).origin + "/" } }));
+  let combinedHtml = page.text;
+  let direct = mediaUrlsIn(combinedHtml + unpackAll(combinedHtml)).map((u) => ({ url: u, host: "", headers: { "User-Agent": UA, Referer: new URL(page.url).origin + "/" } }));
   if (direct.length) return direct;
+  // Follow intermediate /watch/... sub-pages (e.g. Aflaam /watch/<id>/<movieId>/<slug>)
+  const watchSub = page.text.match(/<a[^>]*href=["'](https?:\/\/[^"']*\/watch\/(?:[^"'?#]+))["']/i);
+  if (watchSub && watchSub[1] && watchSub[1] !== page.url) {
+    const wPage = await fetchText(watchSub[1], page.url);
+    if (wPage) {
+      combinedHtml = wPage.text + "\n" + combinedHtml;
+      direct = mediaUrlsIn(wPage.text + unpackAll(wPage.text)).map((u) => ({ url: u, host: "", headers: { "User-Agent": UA, Referer: wPage.url } }));
+      if (direct.length) return direct;
+    }
+  }
   const out = [];
-  const cands = embedsIn(page.text, page.url);
+  const cands = embedsIn(combinedHtml, page.url);
   if (!cands.length) lastReason.set(pageUrl, "no-embeds");
   else lastReason.set(pageUrl, "embeds-failed:" + [...new Set(cands.map((c) => { try { return new URL(c).hostname; } catch (_) { return "?"; } }))].slice(0, 4).join(","));
   for (const e of cands.slice(0, Math.max(limit, 8))) {

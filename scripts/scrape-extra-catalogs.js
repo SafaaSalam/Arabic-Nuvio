@@ -306,6 +306,34 @@ function parseRamoflix(html, base, cfg) {
   return list;
 }
 
+function parseAflaam(html, base, cfg) {
+  const list = [];
+  if (!html) return list;
+  const parts = String(html).split(/<div[^>]*class=["'][^"']*entry-box\b/i).slice(1);
+  for (const block of parts) {
+    const aM = block.match(/<a[^>]*href=["'](https?:\/\/[^"']+\/(?:movie|series|shows)\/\d+[^"']*)["']/i);
+    const imgM = block.match(/data-src=["']([^"']+)["']/i) || block.match(/xlink:href=["']([^"']+)["']/i);
+    const h3M = block.match(/<h3[^>]*class=["'][^"']*entry-title[^"']*["'][^>]*>([\s\S]*?)<\/h3>/i);
+    const altM = block.match(/<img[^>]*alt=["']([^"']+)["']/i);
+    if (!aM || !imgM || isPlaceholderImg(imgM[1])) continue;
+    const title = cleanHtmlText(h3M ? h3M[1] : (altM ? altM[1] : ""));
+    const poster = fixUrl(imgM[1], base);
+    const website = fixUrl(aM[1], base);
+    if (!title || !poster) continue;
+    const meta = makeMetaItem({
+      id: `${cfg.prefix}_${slugOf(website)}`,
+      type: cfg.type,
+      name: title,
+      poster,
+      description: `${title} — ${cfg.arTitle}`,
+      logo: cfg.logo,
+      website
+    });
+    if (meta) list.push(meta);
+  }
+  return list;
+}
+
 function parseCineby(html, base, cfg) {
   const list = [];
   if (!html) return list;
@@ -486,16 +514,14 @@ const GENERIC_SOURCES = [
     arTitle: "5TV - أحدث الأفلام والمسلسلات", enTitle: "5TV Featured Series & Movies", emoji: "🌟", logo: LOGOS["5tv"],
     itemRegex: /<article[^>]*class=["'][^"']*ftv-home-poster-card[^"']*["'][^>]*>[\s\S]*?<\/article>/gi,
     titleRegex: /class=["'][^"']*ftv-home-poster-card__title[^"']*["'][^>]*>([\s\S]*?)<\//i },
-  { id: "aflaam_movies", providerKey: "aflaam", prefix: "aflaam", group: "drama", type: "movie", base: "https://aflaam.com", pageUrl: (n) => `/search?section=1${n > 1 ? `&page=${n}` : ""}`,
-    arTitle: "أفلام - أفلام عربية", enTitle: "Aflaam Arabic Movies", emoji: "🎞️", logo: LOGOS.aflaam,
-    itemRegex: /<div[^>]*class=["'][^"']*item[^"']*["'][^>]*>[\s\S]*?<\/h3>\s*<\/div>\s*<\/a>\s*<\/div>/gi,
-    titleRegex: /<h3[^>]*class=["'][^"']*entry-title[^"']*["'][^>]*>([\s\S]*?)<\/h3>/i },
+  { id: "aflaam_movies", providerKey: "aflaam", prefix: "aflaam", group: "drama", type: "movie", base: "https://aflaam.com", pageUrl: (n) => `/movies${n > 1 ? `?page=${n}` : ""}`,
+    arTitle: "أفلام - أحدث الأفلام", enTitle: "Aflaam Latest Movies", emoji: "🎞️", logo: LOGOS.aflaam, customParse: parseAflaam },
   { id: "shahidwbas_latest", providerKey: "shahidwbas", prefix: "shahidwbas", group: "drama", type: "series", base: "https://w30.shahidwbas.tv", pageUrl: (n) => (n > 1 ? `/index.php?page=${n}` : "/index.php"),
     arTitle: "شاهد وبس - أحدث الحلقات", enTitle: "ShahidWBas Latest Series", emoji: "📺", logo: LOGOS.shahidwbas,
     itemRegex: /<li[^>]*class=["'][^"']*col-xs-6[^"']*["'][^>]*>[\s\S]*?<\/li>/gi,
     linkRegex: /<a(?=[^>]*class=["'][^"']*ellipsis)[^>]*href=["']([^"']+)["']/i,
     titleRegex: /<a(?=[^>]*class=["'][^"']*ellipsis)[^>]*>([\s\S]*?)<\/a>/i },
-  { id: "tuniflix_movies", providerKey: "tuniflix", prefix: "tuniflix", group: "drama", type: "movie", base: "https://tuniflix.site", pageUrl: (n) => `/movies/page/${n}`,
+  { id: "tuniflix_movies", disabled: true, providerKey: "tuniflix", prefix: "tuniflix", group: "drama", type: "movie", base: "https://tuniflix.site", pageUrl: (n) => `/movies/page/${n}`,
     arTitle: "توني فليكس - أحدث الأفلام", enTitle: "TuniFlix Latest Movies", emoji: "🇹🇳", logo: LOGOS.tuniflix,
     itemRegex: /<article[^>]*class=["'][^"']*TPost[^"']*["'][^>]*>[\s\S]*?<\/article>/gi,
     titleRegex: /<h2[^>]*class=["'][^"']*Title[^"']*["'][^>]*>([\s\S]*?)<\/h2>/i },
@@ -573,10 +599,7 @@ const GENERIC_SOURCES = [
     arTitle: "سيني باي - أحدث المسلسلات", enTitle: "Cineby Latest Series", emoji: "📺", logo: LOGOS.cineby, customParse: parseCineby },
   // ---- Counterparts so every source offers both Latest Movies and Latest Series
   { id: "aflaam_series", providerKey: "aflaam", prefix: "aflaam", group: "drama", type: "series", base: "https://aflaam.com", pageUrl: (n) => `/series${n > 1 ? `?page=${n}` : ""}`,
-    arTitle: "أفلام - أحدث المسلسلات", enTitle: "Aflaam Latest Series", emoji: "📺", logo: LOGOS.aflaam,
-    itemRegex: /<div[^>]*class=["'][^"']*item[^"']*["'][^>]*>[\s\S]*?<\/h3>\s*<\/div>\s*<\/a>\s*<\/div>/gi,
-    linkRegex: /href=["'](https:\/\/aflaam\.com\/series\/\d+[^"']*)["']/i,
-    titleRegex: /<h3[^>]*class=["'][^"']*entry-title[^"']*["'][^>]*>([\s\S]*?)<\/h3>/i },
+    arTitle: "أفلام - أحدث المسلسلات", enTitle: "Aflaam Latest Series", emoji: "📺", logo: LOGOS.aflaam, customParse: parseAflaam },
   { id: "shahidwbas_movies", providerKey: "shahidwbas", prefix: "shahidwbas", group: "drama", type: "movie", base: "https://w30.shahidwbas.tv", pageUrl: (n) => `/category.php?cat=2025-movies${n > 1 ? `&page=${n}` : ""}`,
     arTitle: "شاهد وبس - أحدث الأفلام", enTitle: "ShahidWBas Latest Movies", emoji: "🎬", logo: LOGOS.shahidwbas,
     itemRegex: /<li[^>]*class=["'][^"']*col-xs-6[^"']*["'][^>]*>[\s\S]*?<\/li>/gi,
@@ -617,11 +640,11 @@ const GENERIC_SOURCES = [
   { id: "cimanow_series", disabled: true, providerKey: "cimanow", prefix: "cimanow", group: "drama", type: "series", base: "https://cimanow.cc", pageUrl: (n) => `/category/%d9%85%d8%b3%d9%84%d8%b3%d9%84%d8%a7%d8%aa/page/${n}/`,
     arTitle: "سيما ناو - أحدث المسلسلات", enTitle: "CimaNow Latest Series", emoji: "📺", logo: LOGOS.cimanow,
     itemRegex: /<article\b[\s\S]*?<\/article>/gi },
-  { id: "faselhd2_movies", providerKey: "faselhd2", prefix: "faselhd2", group: "drama", type: "movie", base: "https://www.fasel-hd.co", bases: ["https://www.fasel-hd.co", "https://fasel-hd.net", "https://www.fasel-hd.com"], pageUrl: (n) => `/movies/page/${n}`,
+  { id: "faselhd2_movies", disabled: true, providerKey: "faselhd2", prefix: "faselhd2", group: "drama", type: "movie", base: "https://www.fasel-hd.co", bases: ["https://www.fasel-hd.co", "https://fasel-hd.net", "https://www.fasel-hd.com"], pageUrl: (n) => `/movies/page/${n}`,
     arTitle: "فاصل إعلاني 2 - أحدث الأفلام", enTitle: "FaselHD2 Latest Movies", emoji: "🎬", logo: LOGOS.faselhd2,
     itemRegex: /<div[^>]*class=["'][^"']*postDiv[^"']*["'][^>]*>[\s\S]*?<\/a>\s*<\/div>/gi,
     titleRegex: /alt=["']([^"']+)["']/i },
-  { id: "faselhd2_series", providerKey: "faselhd2", prefix: "faselhd2", group: "drama", type: "series", base: "https://www.fasel-hd.co", bases: ["https://www.fasel-hd.co", "https://fasel-hd.net", "https://www.fasel-hd.com"], pageUrl: (n) => `/series/page/${n}`,
+  { id: "faselhd2_series", disabled: true, providerKey: "faselhd2", prefix: "faselhd2", group: "drama", type: "series", base: "https://www.fasel-hd.co", bases: ["https://www.fasel-hd.co", "https://fasel-hd.net", "https://www.fasel-hd.com"], pageUrl: (n) => `/series/page/${n}`,
     arTitle: "فاصل إعلاني 2 - أحدث المسلسلات", enTitle: "FaselHD2 Latest Series", emoji: "📺", logo: LOGOS.faselhd2,
     itemRegex: /<div[^>]*class=["'][^"']*postDiv[^"']*["'][^>]*>[\s\S]*?<\/a>\s*<\/div>/gi,
     titleRegex: /alt=["']([^"']+)["']/i },
@@ -883,4 +906,4 @@ async function scrapeAllExtraCatalogs(options = {}) {
   };
 }
 
-module.exports = { alooyDomain, GENERIC_SOURCES, scrapeAllExtraCatalogs, buildSources, parse3isk, parseEshq, parseAl3sk, parse3iskMirror, parseRamoflix, parseCineby, parseAlooy, parseAkwam, parseGeneric, ceeItemToMeta, LOGOS };
+module.exports = { alooyDomain, GENERIC_SOURCES, scrapeAllExtraCatalogs, buildSources, parse3isk, parseEshq, parseAl3sk, parse3iskMirror, parseRamoflix, parseCineby, parseAflaam, parseAlooy, parseAkwam, parseGeneric, ceeItemToMeta, LOGOS };

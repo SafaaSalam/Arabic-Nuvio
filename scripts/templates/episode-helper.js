@@ -139,7 +139,9 @@ function pickBestSearchResult(html, pageUrl, titles) {
   while ((m = re.exec(html)) !== null) {
     var href = m[1];
     if (!sameSite(host, href)) continue;
-    if (/\/(?:category|tag|genre|page|search|login|register|contact|wp-content|wp-admin|feed|author)\b/i.test(href)) continue;
+    var decHref = safeDecodeUri(href);
+    if (/\/(?:tag|genre|page|search|login|register|contact|wp-content|wp-admin|feed|author)\b/i.test(decHref)) continue;
+    if (/\/category\//i.test(decHref) && !/\/category\/(?:مسلسل|انمي)/i.test(decHref)) continue;
     if (href.replace(/\/+$/, "") === String(pageUrl).replace(/\/+$/, "")) continue;
     if (cands.indexOf(href) === -1) cands.push(href);
     var label = norm(stripTagsText(m[2]));

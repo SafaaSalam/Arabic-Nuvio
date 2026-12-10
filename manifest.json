@@ -1203,7 +1203,7 @@
       "id": "myseed",
       "name": "CVN-MySeed",
       "description": "MySeed — Movies and series",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "author": "SafaaSalam",
       "supportedTypes": [
         "movie",
@@ -1304,7 +1304,6 @@
       "enabled": true,
       "logo": "https://www.google.com/s2/favicons?domain=ramoflix.org&sz=128",
       "contentLanguage": [
-        "en",
         "ar"
       ],
       "formats": [
@@ -1328,7 +1327,6 @@
       "enabled": true,
       "logo": "https://www.google.com/s2/favicons?domain=cineby.ws&sz=128",
       "contentLanguage": [
-        "en",
         "ar"
       ],
       "formats": [

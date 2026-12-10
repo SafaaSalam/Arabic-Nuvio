@@ -70,6 +70,7 @@ jobs:
           node scripts/test-myseed.js
           node scripts/test-ramoflix.js
           node scripts/test-cineby.js
+          node scripts/test-all-providers-playback.js
 
       - name: Sync reachable sources and preserve locally synced catalogs
         env:

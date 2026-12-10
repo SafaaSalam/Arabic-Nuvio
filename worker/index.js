@@ -661,8 +661,140 @@ async function isStreamPlayable(stream) {
 
 async function filterPlayableStreams(streams) {
   if (!Array.isArray(streams) || streams.length === 0) return [];
-  const checks = await Promise.all(streams.slice(0, 8).map(async (s) => ((await isStreamPlayable(s)) ? s : null)));
+  const checks = await Promise.all(streams.slice(0, 20).map(async (s) => ((await isStreamPlayable(s)) ? s : null)));
   return checks.filter(Boolean);
+}
+
+const TMDB_API_KEY = "8265bd1679663a7ea12ac168da84d2e8";
+
+function normalizeShabakatyTitle(s) {
+  return String(s || "").toLowerCase().replace(/[^a-z0-9\u0600-\u06ff]+/g, " ").trim();
+}
+
+function scoreShabakatyMatch(item, query, targetYear) {
+  const q = normalizeShabakatyTitle(query);
+  if (!q) return 0;
+  let best = 0;
+  for (const field of [item.en_title, item.ar_title, item.other_title]) {
+    const f = normalizeShabakatyTitle(field);
+    if (!f) continue;
+    if (f === q) best = Math.max(best, 100);
+    else if (f.includes(q) || q.includes(f)) best = Math.max(best, 60);
+  }
+  if (best > 0 && targetYear && item.year) {
+    const diff = Math.abs(parseInt(targetYear, 10) - parseInt(item.year, 10));
+    if (diff === 0) best += 25;
+    else if (diff === 1) best += 10;
+    else if (diff > 2) best -= 20;
+  }
+  return best;
+}
+
+async function resolveShabakatyStreams(baseUrl, labelPrefix, providerId, opts = {}) {
+  try {
+    const apiV2 = `${baseUrl}/api/android`;
+    const isMovie = String(opts.type || "movie").toLowerCase() === "movie";
+    let baseNb = opts.directNb || null;
+
+    if (!baseNb) {
+      const queries = [...new Set([...(opts.titles || []), opts.imdbId].filter(Boolean))].slice(0, 3);
+      const searchType = isMovie ? "movies" : "series";
+      const expectedKind = isMovie ? 1 : 2;
+      const yearRange = `1900,${new Date().getFullYear()}`;
+      let bestScore = 59;
+      for (const q of queries) {
+        const searchUrl = `${apiV2}/AdvancedSearch?level=0&videoTitle=${encodeURIComponent(q)}&staffTitle=${encodeURIComponent(q)}&year=${yearRange}&page=0&type=${searchType}&itemsPerPage=12`;
+        const results = await fetchJsonSafe(searchUrl, 4500);
+        if (!Array.isArray(results)) continue;
+        for (const item of results) {
+          if (!item || !item.nb) continue;
+          const kind = parseInt(item.kind, 10);
+          if (kind && kind !== expectedKind) continue;
+          const itemImdb = (String(item.imdbUrlRef || "").match(/tt\d+/i) || [])[0];
+          if (opts.imdbId && itemImdb && itemImdb.toLowerCase() === opts.imdbId.toLowerCase()) {
+            baseNb = String(item.nb);
+            break;
+          }
+          const sc = scoreShabakatyMatch(item, q, opts.year);
+          if (sc > bestScore) {
+            bestScore = sc;
+            baseNb = String(item.nb);
+          }
+        }
+        if (baseNb && bestScore >= 100) break;
+      }
+    }
+
+    if (!baseNb) return [];
+
+    let videoNb = baseNb;
+    if (!isMovie && opts.episode != null) {
+      const eps = await fetchJsonSafe(`${apiV2}/videoSeason/id/${baseNb}`, 4500);
+      if (!Array.isArray(eps) || eps.length === 0) return [];
+      const wantS = opts.season != null ? Number(opts.season) : 1;
+      const wantE = Number(opts.episode);
+      const match = eps.find((e) => Number(e.episodeNummer ?? e.episodeNumber ?? e.episode) === wantE && Number(e.season ?? 1) === wantS) ||
+                    (wantS === 1 ? eps.find((e) => Number(e.episodeNummer ?? e.episodeNumber ?? e.episode) === wantE) : null);
+      if (!match || !match.nb) return [];
+      videoNb = String(match.nb);
+    }
+
+    const [files, trans] = await Promise.all([
+      fetchJsonSafe(`${apiV2}/transcoddedFiles/id/${videoNb}`, 4500),
+      fetchJsonSafe(`${apiV2}/translationFiles/id/${videoNb}`, 4000),
+    ]);
+    if (!Array.isArray(files) || files.length === 0) return [];
+
+    const subtitles = [];
+    const seenSub = new Set();
+    const rawSubs = (trans && Array.isArray(trans.translations) ? trans.translations : (Array.isArray(trans) ? trans : []));
+    for (let i = 0; i < rawSubs.length; i++) {
+      const s = rawSubs[i];
+      const u = s && s.file ? String(s.file).trim() : "";
+      if (!u || seenSub.has(u)) continue;
+      seenSub.add(u);
+      subtitles.push({
+        id: `${providerId}-sub-${videoNb}-${s.id || i}`,
+        url: u,
+        lang: String(s.type || s.name || "ar").toLowerCase().includes("ar") ? "ar" : (s.type || "en"),
+      });
+    }
+
+    const sorted = files.slice().reverse().sort((a, b) => qualityRank(b && b.resolution) - qualityRank(a && a.resolution));
+    return sorted
+      .filter((v) => v && v.videoUrl)
+      .map((v) => {
+        const q = String(v.resolution || "720p").replace(/^(\d+)$/, "$1p");
+        const container = String(v.container || "mp4").toUpperCase();
+        return {
+          name: `${labelPrefix} - ${q}`,
+          title: `${labelPrefix} • ${q} (${container})${subtitles.length ? " [CC]" : ""}`,
+          url: String(v.videoUrl),
+          subtitles,
+          behaviorHints: {
+            notWebReady: true,
+            bingeGroup: `${providerId}-${q}`,
+            proxyHeaders: { request: { "User-Agent": UA, Referer: `${baseUrl}/` } },
+          },
+        };
+      });
+  } catch (_) {
+    return [];
+  }
+}
+
+async function resolveTmdbSearchInfo(imdbId, type) {
+  const normType = type === "movie" ? "movie" : "tv";
+  const find = await fetchJsonSafe(`https://api.themoviedb.org/3/find/${imdbId}?api_key=${TMDB_API_KEY}&external_source=imdb_id`, 4000);
+  const list = find && (normType === "movie" ? find.movie_results : find.tv_results);
+  const hit = list && list[0];
+  if (!hit) return { imdbId, titles: [], year: null };
+  const rawDate = hit.release_date || hit.first_air_date || "";
+  return {
+    imdbId,
+    titles: [hit.title || hit.name, hit.original_title || hit.original_name].filter(Boolean),
+    year: (rawDate.match(/^(\d{4})/) || [])[1] || null,
+  };
 }
 
 async function handleStream(type, rawId, dataBase) {
@@ -672,7 +804,19 @@ async function handleStream(type, rawId, dataBase) {
   const season = parts.length >= 3 ? parseInt(parts[1], 10) : null;
   const episode = parts.length >= 3 ? parseInt(parts[2], 10) : null;
 
-  // 1. Try live resolution using the episode/movie URL from addon/meta
+  // Direct Cinemana / CEE custom IDs
+  if (baseId.startsWith("cine_")) {
+    const nb = baseId.slice(5).replace(/^cinemana-/, "");
+    const streams = await resolveShabakatyStreams("https://cinemana.shabakaty.cc", "Cinemana 🇮🇶", "cinemana", { directNb: nb, type, season, episode });
+    if (streams.length > 0) return jsonResponse({ streams }, 200, 0);
+  }
+  if (baseId.startsWith("cee_")) {
+    const nb = baseId.slice(4).replace(/^cee-/, "");
+    const streams = await resolveShabakatyStreams("https://cee.buzz", "CEE 🇮🇶", "cee", { directNb: nb, type, season, episode });
+    if (streams.length > 0) return jsonResponse({ streams }, 200, 0);
+  }
+
+  // 1. Lookup addon/meta for targetUrl, imdbId, and title
   let targetUrl = null;
   const metaJson = await fetchJsonSafe(`${dataBase}/addon/meta/${type}/${encodeURIComponent(baseId)}.json`, 5000);
   const meta = metaJson && metaJson.meta;
@@ -684,12 +828,35 @@ async function handleStream(type, rawId, dataBase) {
     if (!targetUrl && meta.website) targetUrl = meta.website;
   }
 
+  const directImdb = /^tt\d+$/i.test(baseId) ? baseId : (meta && meta.imdb_id ? meta.imdb_id : null);
+  let shabakatyOpts = {
+    imdbId: directImdb,
+    titles: meta && meta.name ? [meta.name.replace(/\s*\(\d{4}\)\s*$/, "").trim()] : [],
+    year: meta && meta.releaseInfo ? (String(meta.releaseInfo).match(/\d{4}/) || [])[0] : null,
+    type,
+    season,
+    episode,
+  };
+  if (directImdb && shabakatyOpts.titles.length === 0) {
+    const tmdbInfo = await resolveTmdbSearchInfo(directImdb, type);
+    shabakatyOpts = { ...shabakatyOpts, ...tmdbInfo };
+  }
+
   const providerLabel = baseId.includes("_") ? baseId.split("_")[0].toUpperCase() : "Arabic Nuvio";
-  if (targetUrl) {
-    const liveStreams = await filterPlayableStreams(await resolveLiveStreamsFromPage(targetUrl, providerLabel));
-    if (liveStreams.length > 0) {
-      return jsonResponse({ streams: liveStreams }, 200, 0);
-    }
+  const [sourceRaw, cineStreams, ceeStreams] = await Promise.all([
+    targetUrl ? resolveLiveStreamsFromPage(targetUrl, providerLabel) : Promise.resolve([]),
+    (shabakatyOpts.imdbId || shabakatyOpts.titles.length)
+      ? resolveShabakatyStreams("https://cinemana.shabakaty.cc", "Cinemana 🇮🇶", "cinemana", shabakatyOpts)
+      : Promise.resolve([]),
+    (shabakatyOpts.imdbId || shabakatyOpts.titles.length)
+      ? resolveShabakatyStreams("https://cee.buzz", "CEE 🇮🇶", "cee", shabakatyOpts)
+      : Promise.resolve([]),
+  ]);
+
+  const sourcePlayable = await filterPlayableStreams(sourceRaw);
+  const combined = [...cineStreams, ...ceeStreams, ...sourcePlayable];
+  if (combined.length > 0) {
+    return jsonResponse({ streams: combined }, 200, 0);
   }
 
   // 2. Fallback to static addon/stream from `data` branch (filtering out expired / HTML error links)

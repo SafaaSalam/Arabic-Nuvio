@@ -42,6 +42,17 @@ const mocks = {
     <source src="https://cdn.example.com/hls/1080p/master.m3u8" />
     <source src="https://cdn.example.com/html-error/video.mp4" />
   `,
+  "https://cinemana.shabakaty.cc/api/android/transcoddedFiles/id/999": JSON.stringify([
+    { videoUrl: "https://cdn.cinemana.test/720.mp4", resolution: "720p", container: "mp4" },
+    { videoUrl: "https://cdn.cinemana.test/1080.mp4", resolution: "1080p", container: "mp4" },
+  ]),
+  "https://cinemana.shabakaty.cc/api/android/translationFiles/id/999": JSON.stringify([
+    { id: 1, file: "https://cdn.cinemana.test/ar.srt", type: "ar" },
+  ]),
+  "https://cee.buzz/api/android/transcoddedFiles/id/888": JSON.stringify([
+    { videoUrl: "https://cdn.cee.test/1080.mp4", resolution: "1080p", container: "mp4" },
+  ]),
+  "https://cee.buzz/api/android/translationFiles/id/888": JSON.stringify([]),
 };
 
 global.fetch = async (url) => {
@@ -123,6 +134,18 @@ global.fetch = async (url) => {
     ["1x1", "1x10", "2x1"],
     "meta videos sorted by season and episode"
   );
+
+  // 5. Cinemana and CEE direct stream resolution in addon worker
+  const cineRes = await worker.fetch(new Request("https://worker.example/stream/movie/cine_999.json"), { DATA_RAW_BASE: DATA_BASE });
+  const cineData = await cineRes.json();
+  assert.strictEqual(cineData.streams.length, 2);
+  assert.strictEqual(cineData.streams[0].url, "https://cdn.cinemana.test/1080.mp4");
+  assert.strictEqual(cineData.streams[0].subtitles[0].lang, "ar");
+
+  const ceeRes = await worker.fetch(new Request("https://worker.example/stream/movie/cee_888.json"), { DATA_RAW_BASE: DATA_BASE });
+  const ceeData = await ceeRes.json();
+  assert.strictEqual(ceeData.streams.length, 1);
+  assert.strictEqual(ceeData.streams[0].url, "https://cdn.cee.test/1080.mp4");
 
   console.log("✅ cloudflare worker tests passed");
 })().catch((err) => {

@@ -66,7 +66,7 @@ function isJunkMediaUrl(u) {
   const s = String(u || "").toLowerCase();
   if (!s.startsWith("http")) return true;
   if (/media-imdb\.com|imdb\.com|youtube\.com|youtu\.be|doubleclick|googlesyndication/i.test(s)) return true;
-  if (/\/(?:ads?|vast|preroll|trailer|teaser|promo|sample)\b/i.test(s)) return true;
+  if (/\/(?:ads?|vast|preroll|trailer|teaser|promo|sample)\b|\/uploads\/v\.mp4/i.test(s)) return true;
   if (/\.(?:jpg|jpeg|png|webp|svg|gif|vtt|srt|css|js)(?:\?|$)/i.test(s)) return true;
   try {
     const p = new URL(u).pathname.toLowerCase();
@@ -96,16 +96,39 @@ function qualityRank(q) {
   if (s.includes("480")) return 480;
   if (s.includes("360")) return 360;
   if (s.includes("240")) return 240;
+  if (s.includes("auto")) return 50;
   return 0;
 }
 
+const QESEN_SERVERS = {
+  "arab hd": "https://arabhd.onl/embed-{id}.html",
+  "estream": "https://arabveturk.com/embed-{id}.html",
+  "box": "https://youdboox.com/embed-{id}.html",
+  "now": "https://extreamnow.org/embed-{id}.html",
+  "red hd": "https://iplayerhls.com/e/{id}",
+  "pro hd": "https://w.larhu.website/play.php?id={id}",
+};
+
+function decodeB64(str) {
+  try {
+    const clean = String(str || "").replace(/-/g, "+").replace(/_/g, "/");
+    return atob(clean);
+  } catch (_) {
+    return "";
+  }
+}
+
+function isNonEmbedAsset(u) {
+  return /\.(?:webp|jpg|jpeg|png|gif|svg|ico|css|js|woff2?|ttf)(?:[?#]|$)|\/wp-content\/(?:uploads|themes|plugins)\/|(?:a-ads\.com|cdnjs\.cloudflare\.com|cdn\.jsdelivr\.net|iconscout\.com|googletagmanager|googlesyndication|doubleclick|facebook\.com|google\.com|youtube\.com|youtu\.be|imdb\.com)/i.test(String(u || ""));
+}
+
 function unpackDeanEdwards(source) {
-  const m = String(source || "").match(/}\s*\(\s*'((?:[^'\\]|\\.)*)'\s*,\s*(\d+)\s*,\s*(\d+)\s*,\s*'((?:[^'\\]|\\.)*)'\.split\('\|'\)/);
+  const m = String(source || "").match(/}\s*\(\s*(['"])((?:\\\1|(?!\1)[\s\S])*)\1\s*,\s*(\d+)\s*,\s*(\d+)\s*,\s*(['"])((?:\\\5|(?!\5)[\s\S])*)\5\.split\(['"]\|['"]\)/);
   if (!m) return "";
-  let p = m[1].replace(/\\'/g, "'").replace(/\\\\/g, "\\");
-  const a = parseInt(m[2], 10);
-  const c = parseInt(m[3], 10);
-  const k = m[4].split("|");
+  let p = m[2].replace(/\\'/g, "'").replace(/\\"/g, '"').replace(/\\\\/g, "\\");
+  const a = parseInt(m[3], 10);
+  const c = parseInt(m[4], 10);
+  const k = m[6].split("|");
   const enc = (n) => (n < a ? "" : enc(Math.floor(n / a))) + ((n = n % a) > 35 ? String.fromCharCode(n + 29) : n.toString(36));
   const dict = {};
   for (let i = c - 1; i >= 0; i--) dict[enc(i)] = k[i] || enc(i);
@@ -152,69 +175,340 @@ async function fetchTextSafe(url, referer, timeoutMs = 6000) {
   }
 }
 
-function extractMediaUrls(html, pageUrl) {
+async function fetchJsonPost(url, body, referer, timeoutMs = 6000) {
+  try {
+    const headers = {
+      "User-Agent": UA,
+      "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8",
+      "X-Requested-With": "XMLHttpRequest",
+      Accept: "application/json, text/plain, */*",
+    };
+    if (referer) headers.Referer = encodeHeaderUrl(referer);
+    const res = await fetchWithTimeout(encodeHeaderUrl(url), { method: "POST", headers, body, redirect: "follow" }, timeoutMs);
+    if (!res.ok) return null;
+    return await res.json();
+  } catch (_) {
+    return null;
+  }
+}
+
+async function fetchTextPost(url, body, referer, timeoutMs = 6000) {
+  try {
+    const headers = {
+      "User-Agent": UA,
+      "Content-Type": "application/x-www-form-urlencoded",
+      Accept: "text/html,*/*",
+    };
+    if (referer) headers.Referer = encodeHeaderUrl(referer);
+    const res = await fetchWithTimeout(encodeHeaderUrl(url), { method: "POST", headers, body, redirect: "follow" }, timeoutMs);
+    if (!res.ok) return null;
+    return { text: await res.text(), url: res.url || url };
+  } catch (_) {
+    return null;
+  }
+}
+
+function collectCandidateEmbeds(html, pageUrl) {
+  const embeds = [];
+  const pushEmbed = (raw) => {
+    if (!raw) return;
+    const b64P = String(raw).match(/[?&](?:url|id)=(aHR0cHM[A-Za-z0-9+/=%_-]+)/);
+    if (b64P) {
+      const dec = decodeB64(decodeURIComponent(b64P[1])).trim();
+      if (/^https?:\/\//i.test(dec)) { pushEmbed(dec); return; }
+    }
+    const u = absUrl(raw, pageUrl);
+    if (!u || !u.startsWith("http") || u.includes("about:blank") || isNonEmbedAsset(u) || embeds.includes(u)) return;
+    embeds.push(u);
+  };
+  for (const m of html.matchAll(/(?:<iframe[^>]+(?:data-src|src)|data-(?:embed|watch|server|url|iframe|video))=["']([^"']+)["']/gi)) {
+    pushEmbed(m[1]);
+  }
+  for (const m of html.matchAll(/loadIframe\s*\([^,]+,\s*["'](https?:\/\/[^"']+)["']\)/gi)) {
+    pushEmbed(m[1]);
+  }
+  for (const m of html.matchAll(/data-link=["']([^"']+)["']/gi)) {
+    const rev = m[1].split("&")[0].split("").reverse().join("");
+    const bi = rev.indexOf("aHR0cHM6");
+    if (bi !== -1) {
+      const dec = decodeB64(rev.slice(bi)).trim();
+      if (/^https?:\/\//i.test(dec)) pushEmbed(dec);
+    } else if (m[1].startsWith("http")) {
+      pushEmbed(m[1]);
+    }
+  }
+  for (const m of html.matchAll(/"(?:Embed|embed|EmbedUrl|url)"\s*:\s*"(aHR0cHM[A-Za-z0-9+/=\\]+)"/g)) {
+    const dec = decodeB64(m[1].replace(/\\\//g, "/")).trim();
+    if (/^https?:\/\//i.test(dec)) pushEmbed(dec);
+  }
+  for (const m of html.matchAll(/href=["']([^"']*[?&]post=([A-Za-z0-9+/=%]+)[^"']*)["']/gi)) {
+    try {
+      const qJson = JSON.parse(decodeB64(decodeURIComponent(m[2])));
+      for (const s of (qJson && qJson.servers) || []) {
+        const tpl = QESEN_SERVERS[String(s.name || "").toLowerCase().trim()];
+        if (tpl && s.id) pushEmbed(tpl.replace("{id}", encodeURIComponent(String(s.id))));
+      }
+      pushEmbed(m[1]);
+    } catch (_) {}
+  }
+  let pageHost = "";
+  try { pageHost = new URL(pageUrl).hostname.toLowerCase(); } catch (_) {}
+  for (const m of html.matchAll(/href=["'](https?:\/\/[^"']+\/(?:e|d|v|f|embed|embed-[^"'/]+)\/?[A-Za-z0-9_-]*[^"']*)["']/gi)) {
+    try {
+      const h = new URL(m[1]).hostname.toLowerCase();
+      if (h !== pageHost && !/twitter|whatsapp|telegram|pinterest/i.test(h)) {
+        pushEmbed(m[1].replace(/\/d\/([A-Za-z0-9]+).*$/, "/e/$1"));
+      }
+    } catch (_) {}
+  }
+  return embeds;
+}
+
+function extractMediaUrls(html, pageUrl, qualityOverride) {
   const out = [];
   if (!html) return out;
   const clean = html.replace(/\\\//g, "/");
   const push = (url, ctx, label) => {
     const u = absUrl(url, pageUrl);
     if (!u || isJunkMediaUrl(u) || out.some((x) => x.url === u)) return;
-    out.push({ url: u, quality: detectQuality(u, ctx), referer: pageUrl, label });
+    out.push({ url: u, quality: qualityOverride || detectQuality(u, ctx), referer: pageUrl, label });
   };
 
-  // 1. Direct <source> / <video> tags
   for (const m of clean.matchAll(/<(?:source|video)[^>]*src=["']([^"']+)["'][^>]*>/gi)) {
-    if (/\.(?:m3u8|mp4)/i.test(m[1])) push(m[1], m[0], "Direct");
+    if (/\.(?:m3u8|mp4)/i.test(m[1])) {
+      const sz = m[0].match(/size=["']?(\d+)["']?/i);
+      push(m[1], sz ? sz[1] + "p" : m[0], "Direct");
+    }
   }
-  // 2. Dean Edwards packed JS
-  for (const m of clean.matchAll(/eval\s*\(\s*function\s*\(\s*p\s*,\s*a\s*,\s*c\s*,\s*k\s*,\s*e\s*,\s*[dr]\s*\)[\s\S]*?\.split\('\|'\)[^)]*\)\)/gi)) {
+  for (const m of clean.matchAll(/eval\s*\(\s*function\s*\(\s*p\s*,\s*a\s*,\s*c\s*,\s*k\s*,\s*e\s*,\s*[dr]\s*\)[\s\S]*?\.split\(['"]\|['"]\)[^)]*\)\)/gi)) {
     const unp = unpackDeanEdwards(m[0]);
     for (const u of unp.match(/https?:\/\/[^\s"'<>\\]+\.(?:m3u8|mp4)[^\s"'<>\\]*/gi) || []) {
       push(u, unp, "Packed");
     }
   }
-  // 3. Plain media URLs in scripts
+  for (const m of clean.matchAll(/atob\s*\(\s*["']([A-Za-z0-9+/=]{20,})["']\s*\)/gi)) {
+    const dec = decodeB64(m[1]);
+    for (const u of dec.match(/https?:\/\/[^\s"'<>\\]+\.(?:m3u8|mp4)[^\s"'<>\\]*/gi) || []) {
+      push(u, dec, "Decoded");
+    }
+  }
   for (const u of clean.match(/https?:\/\/[^\s"'<>\\]+\.(?:m3u8|mp4)[^\s"'<>\\]*/gi) || []) {
     push(u, "", "Stream");
   }
   return out;
 }
 
-async function resolveLiveStreamsFromPage(pageUrl, labelPrefix) {
-  const page = await fetchTextSafe(pageUrl, null, 7000);
-  if (!page || !page.text) return [];
-  const found = extractMediaUrls(page.text, page.url);
+async function resolveEmbedPage(embUrl, referer, label, qualityOverride, allowHop = true) {
+  const ePage = await fetchTextSafe(embUrl, referer, 5500);
+  if (!ePage || !ePage.text) return [];
+  const finalUrl = ePage.url;
 
-  // Follow up to 5 embed iframes / data-embed / data-watch attributes in parallel
-  const embeds = [];
-  const pushEmbed = (raw) => {
-    const u = absUrl(raw, page.url);
-    if (!u || !u.startsWith("http") || embeds.includes(u)) return;
-    if (/youtube|youtu\.be|facebook\.com|google\.com|googletagmanager|disqus|imdb\.com/i.test(u)) return;
-    if (/\.(?:jpg|jpeg|png|webp|svg|gif)(?:\?|$)/i.test(u)) return;
-    embeds.push(u);
-  };
-  for (const m of page.text.matchAll(/(?:<iframe[^>]+(?:data-src|src)|data-(?:embed|watch|server|url|iframe))=["']([^"']+)["']/gi)) {
-    pushEmbed(m[1]);
+  // DoodStream /pass_md5/
+  const doodM = ePage.text.match(/\/pass_md5\/[^'"\s]+/);
+  if (doodM) {
+    try {
+      const orig = new URL(finalUrl).origin;
+      const dBase = await fetchTextSafe(orig + doodM[0], finalUrl, 5000);
+      if (dBase && /^https?:\/\//.test(dBase.text.trim())) {
+        const tok = doodM[0].split("/").pop();
+        return [{ url: `${dBase.text.trim()}12345abcde?token=${tok}&expiry=${Date.now()}`, quality: qualityOverride || "720p", referer: orig + "/", label }];
+      }
+    } catch (_) {}
   }
-  const embedResults = await Promise.all(
-    embeds.slice(0, 5).map(async (emb, idx) => {
-      const ePage = await fetchTextSafe(emb, page.url, 5000);
-      if (!ePage || !ePage.text) return [];
-      return extractMediaUrls(ePage.text, ePage.url).map((x) => ({
-        ...x,
-        label: `Server ${idx + 1}`,
-      }));
-    })
-  );
-  for (const list of embedResults) {
-    for (const item of list) {
-      if (!found.some((x) => x.url === item.url)) found.push(item);
+
+  // UkrCDN /api/videos/.../playback
+  const pbM = ePage.text.replace(/\\\//g, "/").match(/https?:\/\/[^"'\s]+\/api\/videos\/[^"'\s]+\/playback[^"'\s]*/i);
+  if (pbM) {
+    const pbJson = await fetchJsonSafe(pbM[0], 5000);
+    if (pbJson && pbJson.url && !isJunkMediaUrl(pbJson.url)) {
+      return [{ url: pbJson.url, quality: qualityOverride || detectQuality(pbJson.url, ""), referer: finalUrl, label }];
     }
   }
 
-  found.sort((a, b) => qualityRank(b.quality) - qualityRank(a.quality));
-  return found.slice(0, 8).map((item) => {
+  let items = extractMediaUrls(ePage.text, finalUrl, qualityOverride).map((x) => ({ ...x, label }));
+  if (items.length === 0 && allowHop) {
+    for (const inner of collectCandidateEmbeds(ePage.text, finalUrl).slice(0, 2)) {
+      if (inner === finalUrl) continue;
+      items = await resolveEmbedPage(inner, finalUrl, label, qualityOverride, false);
+      if (items.length > 0) break;
+    }
+  }
+  return items;
+}
+
+async function expandHlsMaster(item) {
+  if (!item || !item.url || !item.url.toLowerCase().includes(".m3u8")) return [item];
+  const res = await fetchTextSafe(item.url, item.referer, 4000);
+  if (!res || !res.text || !res.text.includes("#EXT-X-STREAM-INF")) return [item];
+  const lines = res.text.split(/\r?\n/);
+  const variants = [];
+  const seenQ = new Set();
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i].trim();
+    if (!line.startsWith("#EXT-X-STREAM-INF:")) continue;
+    let nextUri = "";
+    for (let j = i + 1; j < lines.length; j++) {
+      const c = lines[j].trim();
+      if (c && !c.startsWith("#")) { nextUri = c; i = j; break; }
+    }
+    if (!nextUri) continue;
+    const resM = line.match(/RESOLUTION=\d+x(\d+)/i);
+    const bwM = line.match(/BANDWIDTH=(\d+)/i);
+    let q = "720p";
+    if (resM) {
+      const h = parseInt(resM[1], 10);
+      q = h >= 2000 ? "2160p" : (h >= 1000 ? "1080p" : (h >= 700 ? "720p" : (h >= 460 ? "480p" : "360p")));
+    } else if (bwM) {
+      const b = parseInt(bwM[1], 10);
+      q = b >= 2500000 ? "1080p" : (b >= 1000000 ? "720p" : (b >= 500000 ? "480p" : "360p"));
+    }
+    const absUri = absUrl(nextUri, res.url || item.url);
+    if (!absUri || seenQ.has(q)) continue;
+    seenQ.add(q);
+    variants.push({ url: absUri, quality: q, referer: item.referer, label: `${item.label} (${q})` });
+  }
+  if (variants.length > 1) variants.push({ ...item, quality: "Auto", label: `${item.label} (Auto)` });
+  return variants.length > 0 ? variants : [item];
+}
+
+async function resolveMySeedStreams(watchHtml, watchUrl) {
+  const origin = new URL(watchUrl).origin;
+  const csrfM = watchHtml.match(/csrf__token["']\s*:\s*["']([^"']+)["']/i);
+  const postM = watchHtml.match(/data-post=["'](\d+)["']/i) || watchHtml.match(/psot_id\s*:\s*(\d+)/i);
+  if (!csrfM || !postM) return [];
+  const csrf = csrfM[1], postId = postM[1];
+  const qs = [...new Set([...watchHtml.matchAll(/data-quality=["'](\d{3,4})["']/gi)].map((m) => m[1]))];
+  const qualities = qs.length ? qs : ["1080", "720", "480"];
+  const all = [];
+  await Promise.all(qualities.map(async (q) => {
+    const ws = await fetchJsonPost(`${origin}/get__watch__server/`, `post_id=${postId}&quality=${q}&server=0&csrf_token=${encodeURIComponent(csrf)}`, watchUrl, 5500);
+    if (!ws || ws.type !== "success" || !ws.server) return;
+    const srvUrl = absUrl(String(ws.server).replace(/\\\//g, "/"), watchUrl);
+    if (!srvUrl) return;
+    if (srvUrl.includes("/vids.php")) {
+      const vRes = await fetchTextSafe(srvUrl, watchUrl, 5500);
+      const gwM = vRes && vRes.text.match(/https?:\/\/[^"'\s]+\/player-gateway\.php[^"'\s]*/i);
+      if (gwM) {
+        const gwRes = await fetchTextSafe(gwM[0].replace(/&amp;/g, "&"), srvUrl, 5500);
+        if (gwRes) all.push(...extractMediaUrls(gwRes.text, gwRes.url, `${q}p`).map((x) => ({ ...x, label: "MySeed Direct" })));
+      }
+    } else {
+      all.push(...await resolveEmbedPage(srvUrl, watchUrl, "MySeed", `${q}p`, false));
+    }
+  }));
+  return all;
+}
+
+async function resolve3iskkStreams(html, pageUrl) {
+  const btnIdx = html.indexOf("single-watch-btn");
+  if (btnIdx === -1) return [];
+  const formStart = html.lastIndexOf("<form", btnIdx);
+  const formHtml = html.slice(Math.max(0, formStart), btnIdx + 250);
+  const actM = formHtml.match(/<form[^>]*action=["']([^"']+)["']/i);
+  if (!actM) return [];
+  const pairs = [];
+  for (const m of formHtml.matchAll(/<input[^>]*name=["']([^"']+)["'][^>]*value=["']([^"']*)["']/gi)) {
+    pairs.push(`${encodeURIComponent(m[1])}=${encodeURIComponent(m[2])}`);
+  }
+  pairs.push("submit=submit");
+  const r1 = await fetchTextPost(actM[1], pairs.join("&"), pageUrl, 6000);
+  const myUrlM = r1 && r1.text.match(/var\s+myUrl\s*=\s*["']([^"']+)["']/i);
+  const newsM = r1 && r1.text.match(/myInput\.value\s*=\s*["']([^"']+)["']/i);
+  if (!myUrlM || !newsM) return [];
+  const r2 = await fetchTextPost(myUrlM[1], `news=${encodeURIComponent(newsM[1])}&u=&submit=submit`, r1.url, 6000);
+  const ifrM = r2 && r2.text.match(/<iframe[^>]*src=["']([^"']+)["']/i);
+  if (!ifrM) return [];
+  const pat = ifrM[1].match(/^(https?:\/\/[^/]+\/embed\/)(\d+)\/(.*)$/i);
+  const embUrls = pat ? [1, 2, 3].map((n) => `${pat[1]}${n}/${pat[3]}`) : [ifrM[1]];
+  const res = await Promise.all(embUrls.map((u, idx) => resolveEmbedPage(u, r2.url, `Server ${idx + 1}`, null, true)));
+  return res.flat();
+}
+
+async function resolveEshqStreams(html, pageUrl) {
+  const origin = new URL(pageUrl).origin;
+  const goIds = new Set([...html.matchAll(/go\.php\?id=(\d+)/gi)].map((m) => m[1]));
+  const wM = html.match(/data-watch-url=["']([^"']+)["']/i);
+  if (wM) {
+    const wRes = await fetchTextSafe(absUrl(wM[1].replace(/&#038;/g, "&"), pageUrl), pageUrl, 5500);
+    if (wRes) for (const m of wRes.text.matchAll(/go\.php\?id=(\d+)/gi)) goIds.add(m[1]);
+  }
+  const all = [];
+  for (const id of goIds) {
+    const res = await Promise.all([0, 1, 2, 3].map(async (serv) => {
+      const goRef = `${origin}/go.php?id=${id}&serv=${serv}`;
+      const d = await fetchJsonSafe(`${origin}/proxy.php?id=${id}&serv=${serv}&emb=true`, 5500);
+      if (!d || !d.success) return [];
+      if (d.stream_url && (d.type === "hls" || d.type === "mp4")) {
+        return [{ url: d.stream_url, quality: detectQuality(d.stream_url, ""), referer: d.iframe_url || goRef, label: `Server ${serv + 1}` }];
+      }
+      return d.iframe_url ? await resolveEmbedPage(d.iframe_url, goRef, `Server ${serv + 1}`, null, false) : [];
+    }));
+    all.push(...res.flat());
+  }
+  return all;
+}
+
+async function resolveLiveStreamsFromPage(pageUrl, labelPrefix) {
+  const page = await fetchTextSafe(pageUrl, null, 7000);
+  if (!page || !page.text) return [];
+  let html = page.text;
+  let finalUrl = page.url;
+  let found = [];
+
+  // 1. Site-specific extractors
+  if (html.includes("data-watch-url") || html.includes("go.php?id=")) {
+    found = await resolveEshqStreams(html, finalUrl);
+  } else if (html.includes("single-watch-btn") && !finalUrl.includes("al3sk")) {
+    found = await resolve3iskkStreams(html, finalUrl);
+  }
+
+  // 2. Follow /watch/ sub-page (MySeed, Aflaam, Akwam, Al3sk ?do=watch)
+  if (found.length === 0) {
+    const watchLinkM = html.match(/<a[^>]*href=["'](https?:\/\/[^"']*\/watch\/[^"'?#]+|[^"']*do=watch[^"']*)["']/i) ||
+                       html.match(/<a[^>]*href=["']([^"']+)["'][^>]*class=["'][^"']*(?:watch_player|xtgo|link-show)[^"']*["']/i);
+    if (watchLinkM && watchLinkM[1]) {
+      const wUrl = absUrl(watchLinkM[1], finalUrl);
+      if (wUrl && wUrl !== finalUrl) {
+        const wPage = await fetchTextSafe(wUrl, finalUrl, 6500);
+        if (wPage && wPage.text) {
+          if (wPage.text.includes("get__watch__server") || wPage.text.includes("data-qu=")) {
+            found = await resolveMySeedStreams(wPage.text, wPage.url);
+          }
+          html = `${wPage.text}\n${html}`;
+          finalUrl = wPage.url;
+        }
+      }
+    } else if (/\/watch\/?$/i.test(finalUrl) && (html.includes("get__watch__server") || html.includes("data-qu="))) {
+      found = await resolveMySeedStreams(html, finalUrl);
+    }
+  }
+
+  // 3. Direct & packed/atob media + embeds (Krmzy, Eseek, Egybet, Aflaam, Akwam, QDrama, AlooyTv, ReplayMatch...)
+  if (found.length === 0) {
+    found = extractMediaUrls(html, finalUrl);
+    if (found.length === 0) {
+      const embeds = collectCandidateEmbeds(html, finalUrl);
+      const embedResults = await Promise.all(embeds.slice(0, 6).map((emb, idx) => resolveEmbedPage(emb, finalUrl, `Server ${idx + 1}`, null, true)));
+      for (const list of embedResults) {
+        for (const item of list) if (!found.some((x) => x.url === item.url)) found.push(item);
+      }
+    }
+  }
+
+  // 4. Expand HLS master playlists into all quality options
+  const expanded = [];
+  const seen = new Set();
+  const hlsExpanded = await Promise.all(found.slice(0, 8).map((item) => expandHlsMaster(item)));
+  for (const list of hlsExpanded) {
+    for (const item of list) {
+      if (!item || !item.url || seen.has(item.url)) continue;
+      seen.add(item.url);
+      expanded.push(item);
+    }
+  }
+
+  expanded.sort((a, b) => qualityRank(b.quality) - qualityRank(a.quality));
+  return expanded.slice(0, 14).map((item) => {
     const isHls = item.url.toLowerCase().includes(".m3u8");
     const ref = encodeHeaderUrl(item.referer || pageUrl);
     let origin = "";
@@ -264,9 +558,9 @@ async function handleManifest(dataBase) {
     return cat;
   });
 
-  const resources = Array.isArray(base.resources)
-    ? base.resources.filter((r) => (typeof r === "string" ? r !== "stream" : !(r && r.name === "stream")))
-    : ["catalog", "meta"];
+  const resources = Array.isArray(base.resources) && base.resources.length > 0
+    ? base.resources
+    : ["catalog", "meta", "stream"];
 
   return jsonResponse({
     ...base,

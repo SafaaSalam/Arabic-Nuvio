@@ -90,7 +90,7 @@ global.fetch = async (url) => {
   const manifest = await mRes.json();
   assert.ok(manifest.catalogs.some((c) => c.id === "arabic_search_movies"), "missing movie search catalog");
   assert.ok(manifest.catalogs.some((c) => c.id === "arabic_search_series"), "missing series search catalog");
-  assert.ok(!manifest.resources.some((r) => r === "stream" || (r && r.name === "stream")), "stream resource must be disabled so plugins provide all streams");
+  assert.ok(manifest.resources.some((r) => r === "stream" || (r && r.name === "stream")), "stream resource must be enabled in addon manifest");
 
   // 2. Live Arabic search
   const sRes = await worker.fetch(

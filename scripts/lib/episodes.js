@@ -103,7 +103,8 @@ function isPureEpisodeLabel(text) {
 }
 
 function isPureEpisodePath(pathOnly) {
-  // Query-based opaque watch paths like /watch.php?vid=123 or /ep/5 carry no series title in the URL
+  // Opaque watch paths like /watch/<id>.html?key=... or /watch.php?vid=123 carry no series title in the URL
+  if (/^\/watch\/[a-z0-9]+\.html(?:\?key=[a-z0-9]+)?$/i.test(pathOnly)) return true;
   const cleaned = normalizeArabicText(normalizeDigits(pathOnly))
     .replace(/\?.*$/, "")
     .replace(/\/(?:watch(?:\.php)?|video|videos|episode|episodes|ep|series|selary|show|view|play|embed)\b/gi, " ")
@@ -137,7 +138,7 @@ function scanEpisodeLinks(html, baseUrl, opts = {}) {
   const host = (() => { try { return new URL(baseUrl).hostname.replace(/^www\./, ""); } catch (_) { return ""; } })();
   const selfPath = opts.selfUrl ? safeDecode(String(opts.selfUrl)).replace(/\/+$/, "") : null;
   const titleTokens = extractTitleTokens(opts.seriesTitle || "");
-  const defaultSeason = parseSeasonNumber(opts.seriesTitle) || parseSeasonNumber(selfPath) || 1;
+  const defaultSeason = opts.defaultSeason || parseSeasonNumber(opts.seriesTitle) || parseSeasonNumber(selfPath) || 1;
   const found = new Map();
   const re = /<a\b[^>]*?href=["']([^"'#]+)["'][^>]*>([\s\S]*?)<\/a>/gi;
   let m;
@@ -193,10 +194,36 @@ function isHomepageUrl(u) {
   }
 }
 
+function extractSeasonBlocks(html, baseUrl, opts) {
+  const parts = String(html).split(/(?=<div\s+class=["']season["'])/i);
+  if (parts.length <= 1) return [];
+  const all = [];
+  const seen = new Set();
+  for (const part of parts) {
+    if (!/^<div\s+class=["']season["']/i.test(part)) continue;
+    const headMatch = part.match(/<div[^>]*class=["'][^"']*movie-heading[^"']*["'][^>]*>([\s\S]*?)<\/div>/i);
+    const headingText = headMatch ? headMatch[1].replace(/<[^>]+>/g, " ").trim() : "";
+    const blockSeason = parseSeasonNumber(headingText) || opts.defaultSeason || 1;
+    const items = scanEpisodeLinks(part, baseUrl, { ...opts, defaultSeason: blockSeason });
+    for (const item of items) {
+      const key = `${item.season}:${item.episode}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      all.push(item);
+    }
+  }
+  all.sort((a, b) => a.season - b.season || a.episode - b.episode);
+  return all;
+}
+
 function extractEpisodes(html, baseUrl, opts = {}) {
   if (!html) return [];
   if (opts.selfUrl && isHomepageUrl(opts.selfUrl)) return [];
   const cleaned = stripNonContentBlocks(html);
+  if (/<div\s+class=["']season["']/i.test(cleaned)) {
+    const seasonal = extractSeasonBlocks(cleaned, baseUrl, opts);
+    if (seasonal.length > 0) return seasonal;
+  }
   const res = scanEpisodeLinks(cleaned, baseUrl, opts);
   if (res.length > 0) return res;
   // Fallback if the site placed episode links inside a <header> container

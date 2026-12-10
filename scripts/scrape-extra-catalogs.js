@@ -785,7 +785,7 @@ function buildSources(options = {}) {
 let _alooyDomain = null;
 async function alooyDomain() {
   if (_alooyDomain) return _alooyDomain;
-  let domain = "https://cb.alooy-tv.xyz";
+  let domain = "https://ch.alooy-tv.xyz";
   const gate = await fetchText("https://fitnur.com/alooytv", 8000);
   if (gate && gate.ok && gate.text) {
     const dm = gate.text.match(/href=["'](https?:\/\/[^"']*alooy-?tv[^"']*\.xyz)[^"']*["']/i);

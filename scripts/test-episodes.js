@@ -63,4 +63,32 @@ const homeEps = extractEpisodes(homeRedirectHtml, "https://w.fasel-hd.net", {
 });
 assert.deepStrictEqual(homeEps, [], "ignores homepage redirects (/main)");
 
+// AlooyTv: <div class="season"> blocks, Ep#N labels, opaque /watch/<id>.html?key=... URLs, and related-series rejection
+const alooyHtml = `
+<div class="season">
+  <div class="movie-heading overflow-hidden"><span>الموسم الثاني</span></div>
+  <div class="row">
+    <a href="https://ch.alooy-tv.xyz/watch/ep10s2.html?key=abc2" class="btn btn-sm btn-ep">Ep#10</a>
+    <a href="https://ch.alooy-tv.xyz/watch/ep2s2.html?key=abc1" class="btn btn-sm btn-ep">Ep#2</a>
+  </div>
+</div>
+<div class="season">
+  <div class="movie-heading overflow-hidden"><span>الموسم الاول</span></div>
+  <div class="row">
+    <a href="https://ch.alooy-tv.xyz/watch/ep1s1.html?key=xyz1" class="btn btn-sm btn-ep">Ep#1</a>
+  </div>
+</div>
+<div class="related-series">
+  <a href="https://ch.alooy-tv.xyz/watch/other99.html">مسلسل آخر الحلقة 99</a>
+</div>`;
+const alooyEps = extractEpisodes(alooyHtml, "https://ch.alooy-tv.xyz", {
+  selfUrl: "https://ch.alooy-tv.xyz/watch/ep1s1.html",
+  seriesTitle: "مسلسل اختبار"
+});
+assert.deepStrictEqual(
+  alooyEps.map((e) => `${e.season}x${e.episode}:${e.url.split("/").pop()}`),
+  ["1x1:ep1s1.html?key=xyz1", "2x2:ep2s2.html?key=abc1", "2x10:ep10s2.html?key=abc2"],
+  "extracts AlooyTv multi-season Ep#N links in order and ignores unrelated series"
+);
+
 console.log("✅ episode extraction tests passed");

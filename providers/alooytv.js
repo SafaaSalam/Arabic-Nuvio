@@ -8,7 +8,7 @@
  */
 
 var GATEWAY_URL = "https://fitnur.com/alooytv";
-var FALLBACK_DOMAIN = "https://cf.alooy-tv.xyz";
+var FALLBACK_DOMAIN = "https://ch.alooy-tv.xyz";
 var DEFAULT_MAIN_URL = FALLBACK_DOMAIN;
 var FALLBACK_URLS = [];
 var DOMAIN_CACHE = null;
@@ -232,26 +232,63 @@ async function getStreams(tmdbId, mediaType, season, episode) {
 
     var targetHtml = pageRes.text;
     var epLinks = [];
+    var seasonParts = pageRes.text.split(/(?=<div\s+class=["']season["'])/i);
+    var blocks = seasonParts.length > 1 ? seasonParts : [pageRes.text];
     var epRegex = /<a[^>]*href=["']([^"']+\?key=[^"']+)["'][^>]*class=["'][^"']*btn-ep[^"']*["'][^>]*>([\s\S]*?)<\/a>/gi;
-    var match;
-    while ((match = epRegex.exec(pageRes.text)) !== null) {
-      var href = match[1];
-      var text = match[2].replace(/<[^>]+>/g, "").trim();
-      var numM = text.match(/(\d+)/);
-      epLinks.push({
-        url: href.indexOf("http") === 0 ? href : (domain + "/" + href.replace(/^\/+/, "")),
-        ep: numM ? parseInt(numM[1], 10) : (epLinks.length + 1),
-        label: text
-      });
+
+    function detectBlockSeason(blockHtml) {
+      var hm = blockHtml.match(/<div[^>]*class=["'][^"']*movie-heading[^"']*["'][^>]*>([\s\S]*?)<\/div>/i);
+      if (!hm) return 1;
+      var txt = hm[1].replace(/<[^>]+>/g, " ").trim();
+      var numM = txt.match(/(\d+)/);
+      if (numM) return parseInt(numM[1], 10);
+      var ordMap = [
+        [/الأول|الاول/, 1], [/الثاني|الثانى/, 2], [/الثالث/, 3], [/الرابع/, 4], [/الخامس/, 5],
+        [/السادس/, 6], [/السابع/, 7], [/الثامن/, 8], [/التاسع/, 9], [/العاشر/, 10]
+      ];
+      for (var oi = 0; oi < ordMap.length; oi++) {
+        if (ordMap[oi][0].test(txt)) return ordMap[oi][1];
+      }
+      return 1;
+    }
+
+    for (var bi = 0; bi < blocks.length; bi++) {
+      var blockHtml = blocks[bi];
+      if (blocks.length > 1 && !/^<div\s+class=["']season["']/i.test(blockHtml)) continue;
+      var blockSeason = blocks.length > 1 ? detectBlockSeason(blockHtml) : (season != null ? parseInt(season, 10) : 1);
+      epRegex.lastIndex = 0;
+      var match;
+      while ((match = epRegex.exec(blockHtml)) !== null) {
+        var href = match[1];
+        var text = match[2].replace(/<[^>]+>/g, "").trim();
+        var numM = text.match(/(\d+)/);
+        epLinks.push({
+          url: href.indexOf("http") === 0 ? href : (domain + "/" + href.replace(/^\/+/, "")),
+          season: blockSeason,
+          ep: numM ? parseInt(numM[1], 10) : (epLinks.length + 1),
+          label: text
+        });
+      }
     }
 
     if (epLinks.length > 0) {
       var targetEpNum = episode != null ? parseInt(episode, 10) : 1;
+      var targetSeasonNum = season != null ? parseInt(season, 10) : null;
       var chosen = null;
-      for (var j = 0; j < epLinks.length; j++) {
-        if (epLinks[j].ep === targetEpNum) {
-          chosen = epLinks[j];
-          break;
+      if (targetSeasonNum != null) {
+        for (var sj = 0; sj < epLinks.length; sj++) {
+          if (epLinks[sj].season === targetSeasonNum && epLinks[sj].ep === targetEpNum) {
+            chosen = epLinks[sj];
+            break;
+          }
+        }
+      }
+      if (!chosen) {
+        for (var j = 0; j < epLinks.length; j++) {
+          if (epLinks[j].ep === targetEpNum) {
+            chosen = epLinks[j];
+            break;
+          }
         }
       }
       if (!chosen) chosen = epLinks[0];

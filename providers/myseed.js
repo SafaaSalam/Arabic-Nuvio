@@ -352,15 +352,46 @@ function moveSlugToDomain(slug, baseUrl) {
   return base + (slash === -1 ? "" : rest.slice(slash));
 }
 
-// Search every title variant (Arabic / English / original) in parallel instead of one after another.
-// Each domain is tried with every known search path, because sites that change domain often
-// change their search URL too (WordPress /?s= vs /search.php?keywords= vs /search/{q}).
-async function searchTargetUrl(baseUrl, targetInfo) {
-  var searchTitles = (targetInfo && targetInfo.titles ? targetInfo.titles : []).slice(0, 2);
+// MySeed live search uses POST /find__posts/ with csrf_token from /movies/ or /series/
+async function searchTargetUrl(baseUrl, targetInfo, mediaType) {
+  var searchTitles = (targetInfo && targetInfo.titles ? targetInfo.titles : []).slice(0, 3);
+  if (searchTitles.length === 0) return null;
+  var isMovie = String(mediaType || "movie").toLowerCase() === "movie";
+  var searchType = isMovie ? "movies" : "series";
+
+  // 1. Fetch csrf_token from /movies/ (or /series/)
+  var seedPage = await safeTextFetch(baseUrl + (isMovie ? "/movies/" : "/series/"), { headers: { Referer: baseUrl + "/" }, timeoutMs: 7000 });
+  var csrfM = seedPage && seedPage.text ? seedPage.text.match(/csrf__token["']\s*:\s*["']([^"']+)["']/i) : null;
+  if (csrfM && csrfM[1]) {
+    var csrf = csrfM[1];
+    for (var ti = 0; ti < searchTitles.length; ti++) {
+      var qClean = String(searchTitles[ti] || "").replace(/[:\-–—]/g, " ").replace(/\s+/g, " ").trim();
+      if (!qClean) continue;
+      var sr = await safeJsonFetch(baseUrl + "/find__posts/", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8",
+          "X-Requested-With": "XMLHttpRequest",
+          "Referer": baseUrl + (isMovie ? "/movies/" : "/series/")
+        },
+        body: "search=" + encodeURIComponent(qClean) + "&search_type=" + encodeURIComponent(searchType) + "&csrf_token=" + encodeURIComponent(csrf),
+        timeoutMs: 7000
+      });
+      if (sr && sr.type === "success" && sr.html) {
+        var picked = pickBestSearchResult(sr.html, baseUrl + "/", targetInfo.titles);
+        if (picked) return picked;
+        var firstA = sr.html.match(/<a[^>]*href=["'](https?:\/\/[^"']+)["']/i);
+        if (firstA && firstA[1]) return firstA[1].replace(/\\\//g, "/");
+      }
+    }
+  }
+
+  // 2. Fallback to standard GET search paths
   for (var pi = 0; pi < SEARCH_PATHS.length; pi++) {
     var path = SEARCH_PATHS[pi];
     var found = await Promise.all(searchTitles.map(function (q) {
-      var sUrl = baseUrl + path.replace("{query}", encodeURIComponent(q));
+      var qClean2 = String(q || "").replace(/[:\-–—]/g, " ").replace(/\s+/g, " ").trim();
+      var sUrl = baseUrl + path.replace("{query}", encodeURIComponent(qClean2));
       return safeTextFetch(sUrl, { headers: { Referer: baseUrl + "/" } }).then(function (sRes) {
         if (!sRes || !sRes.text) return null;
         return pickBestSearchResult(sRes.text, sRes.url || baseUrl, targetInfo.titles);
@@ -822,7 +853,7 @@ async function getStreams(tmdbId, mediaType, season, episode) {
       var baseUrl = domainTries[di];
       targetUrl = capturedSlug
         ? moveSlugToDomain(capturedSlug, baseUrl)
-        : await searchTargetUrl(baseUrl, targetInfo);
+        : await searchTargetUrl(baseUrl, targetInfo, mediaType);
       if (!targetUrl) continue;
       pageRes = await safeTextFetch(targetUrl, { headers: { Referer: baseUrl + "/" } });
       if (pageRes && pageRes.text) {

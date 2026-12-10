@@ -8,7 +8,7 @@
  */
 
 var GATEWAY_URL = "https://fitnur.com/alooytv";
-var FALLBACK_DOMAIN = "https://cb.alooy-tv.xyz";
+var FALLBACK_DOMAIN = "https://cf.alooy-tv.xyz";
 var DEFAULT_MAIN_URL = FALLBACK_DOMAIN;
 var FALLBACK_URLS = [];
 var DOMAIN_CACHE = null;

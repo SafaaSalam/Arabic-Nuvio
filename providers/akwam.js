@@ -8,7 +8,7 @@
  */
 
 var DEFAULT_MAIN_URL = "https://akwam.ss";
-var FALLBACK_URLS = ["https://akwam.live","https://akwam.ss"];
+var FALLBACK_URLS = ["https://akwam.ss", "https://akwam.live"];
 var DOMAIN_CACHE = null;
 var DOMAIN_PROBED = false;
 var DEFAULT_TMDB_API_KEY = "8265bd1679663a7ea12ac168da84d2e8";
@@ -208,25 +208,38 @@ async function getStreams(tmdbId, mediaType, season, episode) {
         : (mainUrl + "/" + targetInfo.customSlug.replace(/^\/+/, ""));
     } else {
       for (var i = 0; i < targetInfo.titles.length; i++) {
-        var q = targetInfo.titles[i];
+        var q = String(targetInfo.titles[i] || "").replace(/[:\-–—]/g, " ").replace(/\s+/g, " ").trim();
+        if (!q) continue;
         var searchUrl = mainUrl + "/search?q=" + encodeURIComponent(q) + (normalizedType === "movie" ? "&section=movie" : "&section=series");
         var sRes = await safeTextFetch(searchUrl);
         if (!sRes || !sRes.text) continue;
 
+        var normQ = q.toLowerCase();
+        var qWords = normQ.split(/\s+/).filter(function (w) { return w.length >= 2; });
         var entryRegex = /<h3[^>]*class=["'][^"']*entry-title[^"']*["'][^>]*>\s*<a[^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi;
         var em;
+        var bestHref = null;
+        var bestScore = -1;
         while ((em = entryRegex.exec(sRes.text)) !== null) {
           var href = em[1];
-          if (normalizedType === "movie" && href.indexOf("/movie/") !== -1) {
-            itemUrl = href;
-            break;
+          if (normalizedType === "movie" && href.indexOf("/movie/") === -1) continue;
+          if (normalizedType !== "movie" && href.indexOf("/series/") === -1 && href.indexOf("/shows/") === -1) continue;
+          var titleText = em[2].replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().toLowerCase();
+          var hay = titleText + " " + href.toLowerCase();
+          var score = 0;
+          if (hay.indexOf(normQ) !== -1) score += 100;
+          for (var wi = 0; wi < qWords.length; wi++) {
+            if (hay.indexOf(qWords[wi]) !== -1) score += 10;
           }
-          if (normalizedType !== "movie" && (href.indexOf("/series/") !== -1 || href.indexOf("/shows/") !== -1)) {
-            itemUrl = href;
-            break;
+          if (score > bestScore) {
+            bestScore = score;
+            bestHref = href;
           }
         }
-        if (itemUrl) break;
+        if (bestHref && bestScore >= 10) {
+          itemUrl = bestHref;
+          break;
+        }
       }
     }
 

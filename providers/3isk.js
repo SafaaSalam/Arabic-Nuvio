@@ -309,10 +309,11 @@ function extractSearchCandidateLinks(html, baseUrl, mediaType) {
   while ((m = re.exec(html)) !== null) {
     var href = resolveRelativeUrl(baseUrl, m[1]);
     if (!href || href.indexOf(origin) !== 0 || seen[href]) continue;
-    if (/\/(?:wp-|category|tag|genre|page|search|account|about|contact|privacy|disclaimer|terms|latest-episodes|diziler\/?$|series\/?$|movies\/?$|arsiv\/?$|w-srs\/?$|w-hlqat\/?$|w-mvs\/?$|episodes\/?$|\/?$)/i.test(href)) {
+    var pathOnly = href.slice(origin.length);
+    if (!pathOnly || pathOnly === "/") continue;
+    if (/^\/(?:wp-|category|tag|genre|page|search|account|about|contact|privacy|disclaimer|terms|dmca|latest-episodes|diziler\/?$|series\/?$|movies\/?$|arsiv\/?$|w-srs\/?$|w-hlqat\/?$|w-mvs\/?$|episodes\/?$)/i.test(pathOnly)) {
       continue;
     }
-    if (href === origin + "/" || href === origin) continue;
     seen[href] = true;
     out.push(href);
   }
@@ -403,7 +404,7 @@ async function resolveTargetPageOnSite(baseUrl, targetInfo, mediaType, season, e
 
   // 3. Search on site using /?s= (works on 3iskk.xyz, eshq.cam, al3sk.online)
   for (var i = 0; i < targetInfo.titles.length; i++) {
-    var q = targetInfo.titles[i];
+    var q = String(targetInfo.titles[i] || "").replace(/[:\-–—]/g, " ").replace(/\s+/g, " ").trim();
     if (!q) continue;
     var searchRes = await safeTextFetch(baseUrl + "/?s=" + encodeURIComponent(q));
     if (!searchRes || !searchRes.text) continue;
@@ -869,6 +870,13 @@ async function buildStreamsFromMediaItems(rawItems, baseUrl) {
     seenUrl[s.url] = true;
     var q = s.quality || "HD";
     var isHls = s.type === "hls" || s.url.indexOf(".m3u8") !== -1;
+    var refUrl = s.referer || baseUrl + "/";
+    var refOrig = urlOrigin(refUrl);
+    var streamHdrs = {
+      "User-Agent": USER_AGENT,
+      "Referer": refUrl
+    };
+    if (refOrig) streamHdrs["Origin"] = refOrig;
     streams.push({
       name: PROVIDER_NAME + " - " + (s.label || q),
       title: "3isk (\u0642\u0635\u0629 \u0639\u0634\u0642) \u2022 " + q + " (" + (isHls ? "HLS" : "MP4") + ")",
@@ -877,10 +885,7 @@ async function buildStreamsFromMediaItems(rawItems, baseUrl) {
       language: "ar",
       provider: "3isk",
       type: isHls ? "hls" : "mp4",
-      headers: safeHeaders({
-        "User-Agent": USER_AGENT,
-        "Referer": s.referer || baseUrl + "/"
-      }),
+      headers: safeHeaders(streamHdrs),
       subtitles: []
     });
   }

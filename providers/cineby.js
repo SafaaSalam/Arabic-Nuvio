@@ -188,7 +188,53 @@ async function resolveTargetInfo(rawId, mediaType) {
   var orig = details.original_title || details.original_name;
   if (en && titles.indexOf(en) === -1) titles.push(en);
   if (orig && titles.indexOf(orig) === -1) titles.push(orig);
-  return { tmdbId: tmdbId, titles: titles };
+  var rawDate = details.release_date || details.first_air_date || "";
+  var yearM = rawDate.match(/^(\d{4})/);
+  return { tmdbId: tmdbId, titles: titles, year: yearM ? yearM[1] : null };
+}
+
+async function resolveVixSrcStreams(tmdbId, mediaType, season, episode) {
+  if (!tmdbId || !/^\d+$/.test(String(tmdbId))) return [];
+  var isMovie = String(mediaType || "movie").toLowerCase() === "movie";
+  var base = "https://vixsrc.to";
+  var apiPath = isMovie ? "movie/" + tmdbId : "tv/" + tmdbId + "/" + (season || 1) + "/" + (episode || 1);
+  var api = await safeJsonFetch(base + "/api/" + apiPath, { headers: safeHeaders({ Referer: base + "/" }), timeoutMs: 6000 });
+  if (!api || !api.src) return [];
+  var embed = await safeTextFetch(base + api.src, { headers: safeHeaders({ Referer: base + "/" }), timeoutMs: 6000 });
+  if (!embed || !embed.text) return [];
+  var token = embed.text.match(/'token':\s*'([^']+)'/);
+  var expires = embed.text.match(/'expires':\s*'([^']+)'/);
+  var pl = embed.text.match(/url:\s*'(https?:\/\/[^']+\/playlist\/[^']+)'/);
+  if (!token || !expires || !pl) return [];
+  var sep = pl[1].indexOf("?") !== -1 ? "&" : "?";
+  var master = pl[1] + sep + "token=" + token[1] + "&expires=" + expires[1];
+  return [{
+    url: master,
+    referer: base + "/",
+    origin: base,
+    label: "VixSrc"
+  }];
+}
+
+function pickCinebySearchResult(html, baseUrl, year) {
+  var cards = html.match(/<article[^>]*class=["'][^"']*content-card[^"']*["'][^>]*>[\s\S]*?<\/article>/gi) || [];
+  var firstHref = null;
+  for (var i = 0; i < cards.length; i++) {
+    var hm = cards[i].match(/<a[^>]*href=["']([^"']+)["']/i);
+    if (!hm || !hm[1]) continue;
+    var href = hm[1].indexOf("http") === 0 ? hm[1] : (baseUrl + hm[1]);
+    if (!firstHref) firstHref = href;
+    if (year && cards[i].indexOf(year) !== -1) return href;
+  }
+  return firstHref;
+}
+
+function extractTmdbIdFromEmbedUrls(urls) {
+  for (var i = 0; i < urls.length; i++) {
+    var m = String(urls[i]).match(/\/(?:movie|tv)\/(\d+)/i);
+    if (m && m[1]) return m[1];
+  }
+  return null;
 }
 
 async function extractMediaFromEmbed(embUrl, referer, label) {
@@ -228,8 +274,11 @@ async function getStreams(tmdbId, mediaType, season, episode) {
 
     var baseUrl = await resolveMainUrl();
     var targetInfo = await resolveTargetInfo(tmdbId, mediaType);
-    var pageUrl = null;
+    var vixPromise = targetInfo.tmdbId
+      ? resolveVixSrcStreams(targetInfo.tmdbId, mediaType, season, episode)
+      : Promise.resolve([]);
 
+    var pageUrl = null;
     if (targetInfo.customSlug) {
       pageUrl = targetInfo.customSlug.indexOf("http") === 0
         ? targetInfo.customSlug
@@ -238,58 +287,74 @@ async function getStreams(tmdbId, mediaType, season, episode) {
       for (var i = 0; i < targetInfo.titles.length; i++) {
         var sRes = await safeTextFetch(baseUrl + "/search?q=" + encodeURIComponent(targetInfo.titles[i]));
         if (!sRes || !sRes.text) continue;
-        var cardM = sRes.text.match(/<article[^>]*class=["'][^"']*content-card[^"']*["'][^>]*>[\s\S]*?<a[^>]*href=["']([^"']+)["']/i);
-        if (cardM && cardM[1]) {
-          pageUrl = cardM[1].indexOf("http") === 0 ? cardM[1] : (baseUrl + cardM[1]);
+        var picked = pickCinebySearchResult(sRes.text, baseUrl, targetInfo.year);
+        if (picked) {
+          pageUrl = picked;
           break;
         }
       }
     }
 
-    if (!pageUrl) return [];
-    var pageRes = await safeTextFetch(pageUrl, { headers: safeHeaders({ Referer: baseUrl + "/" }) });
-    if (!pageRes || !pageRes.text) return [];
+    var results = [];
+    var pageReferer = baseUrl + "/";
+    if (pageUrl) {
+      var pageRes = await safeTextFetch(pageUrl, { headers: safeHeaders({ Referer: baseUrl + "/" }) });
+      if (pageRes && pageRes.text) {
+        pageReferer = pageRes.url || pageUrl;
+        // Extract /embed/p/... and /embed/r/... paths from page
+        var embedPaths = [];
+        var epRe = /\/embed\/(?:p|r)\/[a-zA-Z0-9_-]+/g;
+        var em;
+        while ((em = epRe.exec(pageRes.text)) !== null) {
+          if (embedPaths.indexOf(em[0]) === -1) embedPaths.push(em[0]);
+        }
 
-    // Extract /embed/p/... and /embed/r/... paths from page
-    var embedPaths = [];
-    var epRe = /\/embed\/(?:p|r)\/[a-zA-Z0-9_-]+/g;
-    var em;
-    while ((em = epRe.exec(pageRes.text)) !== null) {
-      if (embedPaths.indexOf(em[0]) === -1) embedPaths.push(em[0]);
-    }
+        var embedUrls = [];
+        var seenEmb = {};
+        var iframeHdrs = safeHeaders({
+          "Referer": pageReferer,
+          "Sec-Fetch-Dest": "iframe",
+          "Sec-Fetch-Mode": "navigate",
+          "Sec-Fetch-Site": "same-origin"
+        });
 
-    var embedUrls = [];
-    var seenEmb = {};
-    var iframeHdrs = safeHeaders({
-      "Referer": pageRes.url || pageUrl,
-      "Sec-Fetch-Dest": "iframe",
-      "Sec-Fetch-Mode": "navigate",
-      "Sec-Fetch-Site": "same-origin"
-    });
-
-    for (var ei = 0; ei < embedPaths.length; ei++) {
-      var scrRes = await safeTextFetch(baseUrl + embedPaths[ei], { headers: iframeHdrs, timeoutMs: 6000 });
-      if (!scrRes || !scrRes.text) continue;
-      var cfgM = scrRes.text.match(/\(\s*(\{"src":[\s\S]*?\})\s*\)\s*;?\s*<\/script>/);
-      if (cfgM && cfgM[1]) {
-        try {
-          var cfg = JSON.parse(cfgM[1]);
-          if (Array.isArray(cfg.src)) {
-            for (var si = 0; si < cfg.src.length; si++) {
-              var u = String(cfg.src[si] || "").replace(/\\u0026/g, "&");
-              if (u && !seenEmb[u]) {
-                seenEmb[u] = true;
-                embedUrls.push(u);
+        for (var ei = 0; ei < embedPaths.length; ei++) {
+          var scrRes = await safeTextFetch(baseUrl + embedPaths[ei], { headers: iframeHdrs, timeoutMs: 6000 });
+          if (!scrRes || !scrRes.text) continue;
+          var cfgM = scrRes.text.match(/\(\s*(\{"src":[\s\S]*?\})\s*\)\s*;?\s*<\/script>/);
+          if (cfgM && cfgM[1]) {
+            try {
+              var cfg = JSON.parse(cfgM[1]);
+              if (Array.isArray(cfg.src)) {
+                for (var si = 0; si < cfg.src.length; si++) {
+                  var u = String(cfg.src[si] || "").replace(/\\u0026/g, "&");
+                  if (u && !seenEmb[u]) {
+                    seenEmb[u] = true;
+                    embedUrls.push(u);
+                  }
+                }
               }
-            }
+            } catch (e) {}
           }
-        } catch (e) {}
+        }
+
+        if (!targetInfo.tmdbId) {
+          var pageTmdbId = extractTmdbIdFromEmbedUrls(embedUrls);
+          if (pageTmdbId) {
+            vixPromise = resolveVixSrcStreams(pageTmdbId, mediaType, season, episode);
+          }
+        }
+
+        if (embedUrls.length > 0) {
+          results = await Promise.all(embedUrls.slice(0, 6).map(function (u, idx) {
+            return extractMediaFromEmbed(u, pageReferer, "Server " + (idx + 1));
+          }));
+        }
       }
     }
 
-    var results = await Promise.all(embedUrls.slice(0, 6).map(function (u, idx) {
-      return extractMediaFromEmbed(u, pageRes.url || pageUrl, "Server " + (idx + 1));
-    }));
+    var vixItems = await vixPromise;
+    if (vixItems && vixItems.length) results.unshift(vixItems);
 
     var streams = [];
     var seen = {};
@@ -298,7 +363,9 @@ async function getStreams(tmdbId, mediaType, season, episode) {
         var item = results[r][m];
         if (!item || !item.url || seen[item.url]) continue;
         seen[item.url] = true;
-        var isHls = item.url.indexOf(".m3u8") !== -1;
+        var isHls = item.url.indexOf(".m3u8") !== -1 || item.label === "VixSrc";
+        var hdrs = { "User-Agent": USER_AGENT, "Referer": item.referer || pageReferer };
+        if (item.origin) hdrs.Origin = item.origin;
         streams.push({
           name: PROVIDER_NAME + " - " + (item.label || "HD"),
           title: PROVIDER_NAME + " \u2022 " + (item.label || "Stream") + " (" + (isHls ? "HLS" : "MP4") + ")",
@@ -307,7 +374,7 @@ async function getStreams(tmdbId, mediaType, season, episode) {
           language: "en",
           provider: PROVIDER_ID,
           type: isHls ? "hls" : "mp4",
-          headers: safeHeaders({ "User-Agent": USER_AGENT, "Referer": item.referer || pageUrl }),
+          headers: safeHeaders(hdrs),
           subtitles: []
         });
       }

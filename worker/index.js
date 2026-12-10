@@ -788,13 +788,54 @@ async function resolveTmdbSearchInfo(imdbId, type) {
   const find = await fetchJsonSafe(`https://api.themoviedb.org/3/find/${imdbId}?api_key=${TMDB_API_KEY}&external_source=imdb_id`, 4000);
   const list = find && (normType === "movie" ? find.movie_results : find.tv_results);
   const hit = list && list[0];
-  if (!hit) return { imdbId, titles: [], year: null };
+  if (!hit) return { imdbId, tmdbId: null, titles: [], year: null };
   const rawDate = hit.release_date || hit.first_air_date || "";
   return {
     imdbId,
+    tmdbId: String(hit.id),
     titles: [hit.title || hit.name, hit.original_title || hit.original_name].filter(Boolean),
     year: (rawDate.match(/^(\d{4})/) || [])[1] || null,
   };
+}
+
+async function resolveVixSrcStreams(tmdbId, type, season, episode, label = "VixSrc") {
+  if (!tmdbId || !/^\d+$/.test(String(tmdbId))) return [];
+  try {
+    const base = "https://vixsrc.to";
+    const isMovie = type === "movie";
+    const apiPath = isMovie ? `movie/${tmdbId}` : `tv/${tmdbId}/${season || 1}/${episode || 1}`;
+    const apiRes = await fetchWithTimeout(`${base}/api/${apiPath}`, {
+      headers: { "User-Agent": UA, Referer: `${base}/` },
+    }, 5500);
+    if (!apiRes || !apiRes.ok) return [];
+    const api = await apiRes.json();
+    if (!api || !api.src) return [];
+    const embed = await fetchTextSafe(`${base}${api.src}`, `${base}/`, 5500);
+    if (!embed || !embed.text) return [];
+    const token = embed.text.match(/'token':\s*'([^']+)'/);
+    const expires = embed.text.match(/'expires':\s*'([^']+)'/);
+    const pl = embed.text.match(/url:\s*'(https?:\/\/[^']+\/playlist\/[^']+)'/);
+    if (!token || !expires || !pl) return [];
+    const sep = pl[1].includes("?") ? "&" : "?";
+    const master = `${pl[1]}${sep}token=${token[1]}&expires=${expires[1]}`;
+    return [{
+      name: `${label} ⚡ 1080p`,
+      title: "VixSrc • 1080p (HLS, multi-audio + subtitles)",
+      url: master,
+      behaviorHints: {
+        notWebReady: true,
+        proxyHeaders: {
+          request: {
+            "User-Agent": UA,
+            Referer: `${base}/`,
+            Origin: base,
+          },
+        },
+      },
+    }];
+  } catch (_) {
+    return [];
+  }
 }
 
 async function handleStream(type, rawId, dataBase) {
@@ -837,13 +878,19 @@ async function handleStream(type, rawId, dataBase) {
     season,
     episode,
   };
-  if (directImdb && shabakatyOpts.titles.length === 0) {
+  if (directImdb && !shabakatyOpts.tmdbId) {
     const tmdbInfo = await resolveTmdbSearchInfo(directImdb, type);
-    shabakatyOpts = { ...shabakatyOpts, ...tmdbInfo };
+    shabakatyOpts = {
+      ...shabakatyOpts,
+      tmdbId: tmdbInfo.tmdbId || null,
+      titles: shabakatyOpts.titles.length ? shabakatyOpts.titles : tmdbInfo.titles,
+      year: shabakatyOpts.year || tmdbInfo.year,
+    };
   }
+  const directTmdb = /^\d+$/.test(baseId) ? baseId : (baseId.startsWith("tmdb:") ? baseId.slice(5) : shabakatyOpts.tmdbId);
 
   const providerLabel = baseId.includes("_") ? baseId.split("_")[0].toUpperCase() : "Arabic Nuvio";
-  const [sourceRaw, cineStreams, ceeStreams] = await Promise.all([
+  const [sourceRaw, cineStreams, ceeStreams, vixStreams] = await Promise.all([
     targetUrl ? resolveLiveStreamsFromPage(targetUrl, providerLabel) : Promise.resolve([]),
     (shabakatyOpts.imdbId || shabakatyOpts.titles.length)
       ? resolveShabakatyStreams("https://cinemana.shabakaty.cc", "Cinemana 🇮🇶", "cinemana", shabakatyOpts)
@@ -851,10 +898,13 @@ async function handleStream(type, rawId, dataBase) {
     (shabakatyOpts.imdbId || shabakatyOpts.titles.length)
       ? resolveShabakatyStreams("https://cee.buzz", "CEE 🇮🇶", "cee", shabakatyOpts)
       : Promise.resolve([]),
+    directTmdb
+      ? resolveVixSrcStreams(directTmdb, type, season, episode, providerLabel)
+      : Promise.resolve([]),
   ]);
 
   const sourcePlayable = await filterPlayableStreams(sourceRaw);
-  const combined = [...cineStreams, ...ceeStreams, ...sourcePlayable];
+  const combined = [...cineStreams, ...ceeStreams, ...vixStreams, ...sourcePlayable];
   if (combined.length > 0) {
     return jsonResponse({ streams: combined }, 200, 0);
   }

@@ -509,6 +509,15 @@ async function flixmomoStreams(rawId, mediaType, season, episode) {
       if (list && list.length) tmdbId = String(list[0].id);
     }
   }
+  if (!tmdbId && clean) {
+    var qTitle = decodeIdSlug(clean).replace(/[-_]+/g, " ").replace(/\b(19|20)\d{2}\b/g, "").trim();
+    if (qTitle) {
+      var sData = await safeJsonFetch("https://api.themoviedb.org/3/search/" + (isMovie ? "movie" : "tv") + "?api_key=" + getTmdbKey() + "&query=" + encodeURIComponent(qTitle));
+      if (sData && Array.isArray(sData.results) && sData.results.length) {
+        tmdbId = String(sData.results[0].id);
+      }
+    }
+  }
   if (!tmdbId) return [];
   var base = "https://vixsrc.to";
   var apiPath = isMovie ? "movie/" + tmdbId : "tv/" + tmdbId + "/" + (season || 1) + "/" + (episode || 1);
@@ -521,7 +530,8 @@ async function flixmomoStreams(rawId, mediaType, season, episode) {
   var pl = embed.text.match(/url:\s*'(https?:\/\/[^']+\/playlist\/[^']+)'/);
   if (!token || !expires || !pl) return [];
   // No "h=1": that flag makes the playlist host answer 403.
-  var master = pl[1] + "?token=" + token[1] + "&expires=" + expires[1];
+  var sep = pl[1].indexOf("?") !== -1 ? "&" : "?";
+  var master = pl[1] + sep + "token=" + token[1] + "&expires=" + expires[1];
   return [{
     name: PROVIDER_NAME + " - VixSrc",
     title: PROVIDER_NAME + " • VixSrc (HLS, multi-audio + subtitles)",
@@ -530,7 +540,7 @@ async function flixmomoStreams(rawId, mediaType, season, episode) {
     language: "en",
     provider: PROVIDER_ID,
     type: "hls",
-    headers: { "User-Agent": USER_AGENT, "Referer": base + "/" },
+    headers: { "User-Agent": USER_AGENT, "Referer": base + "/", "Origin": base },
     subtitles: []
   }];
 }

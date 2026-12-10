@@ -12,7 +12,13 @@ const mocks = {
     version: "2.1.0",
     resources: ["catalog", "meta", "stream"],
     catalogs: [
+      { type: "movie", id: "arabic_latest_additions", name: "Latest Additions (All Sources)" },
+      { type: "movie", id: "arabic_trending_now", name: "Trending Now / Popular Today" },
       { type: "movie", id: "arabic_latest_movies", name: "Latest Movies", extra: [{ name: "skip", isRequired: false }] },
+      { type: "series", id: "arabic_new_episodes_today", name: "New Episodes Today / Recently Updated" },
+      { type: "movie", id: "arabic_top_10_week", name: "Top 10 This Week" },
+      { type: "movie", id: "src_cinemana_movies", name: "Cinemana — Latest Movies", showInHome: false },
+      { type: "series", id: "src_cinemana_series", name: "Cinemana — Latest Series", showInHome: false },
     ],
   }),
   [`${DATA_BASE}/addon/catalog/movie/arabic_latest_movies.json`]: JSON.stringify({
@@ -101,6 +107,17 @@ global.fetch = async (url) => {
   const manifest = await mRes.json();
   assert.ok(manifest.catalogs.some((c) => c.id === "arabic_search_movies"), "missing movie search catalog");
   assert.ok(manifest.catalogs.some((c) => c.id === "arabic_search_series"), "missing series search catalog");
+  assert.ok(manifest.catalogs.some((c) => c.id === "arabic_latest_movies"), "missing latest movies catalog");
+  for (const hiddenId of [
+    "arabic_latest_additions",
+    "arabic_trending_now",
+    "arabic_new_episodes_today",
+    "arabic_top_10_week",
+    "src_cinemana_movies",
+    "src_cinemana_series",
+  ]) {
+    assert.ok(!manifest.catalogs.some((c) => c.id === hiddenId), `hidden catalog ${hiddenId} must not appear in manifest`);
+  }
   assert.ok(manifest.resources.some((r) => r === "stream" || (r && r.name === "stream")), "stream resource must be enabled in addon manifest");
 
   // 2. Live Arabic search

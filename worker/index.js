@@ -549,14 +549,25 @@ async function handleManifest(dataBase) {
     },
   ];
 
-  const catalogs = [...searchCatalogs, ...(base.catalogs || [])].map((cat) => {
-    if (cat.id === "arabic_latest_movies" || cat.id === "arabic_latest_series") {
-      const extra = Array.isArray(cat.extra) ? cat.extra.slice() : [];
-      if (!extra.some((e) => e && e.name === "search")) extra.push({ name: "search", isRequired: false });
-      return { ...cat, extra };
-    }
-    return cat;
-  });
+  const HIDDEN_CATALOG_IDS = new Set([
+    "arabic_latest_additions",
+    "arabic_trending_now",
+    "arabic_new_episodes_today",
+    "arabic_top_10_week",
+    "src_cinemana_movies",
+    "src_cinemana_series",
+  ]);
+
+  const catalogs = [...searchCatalogs, ...(base.catalogs || [])]
+    .filter((cat) => cat && !HIDDEN_CATALOG_IDS.has(cat.id) && cat.showInHome !== false)
+    .map((cat) => {
+      if (cat.id === "arabic_latest_movies" || cat.id === "arabic_latest_series") {
+        const extra = Array.isArray(cat.extra) ? cat.extra.slice() : [];
+        if (!extra.some((e) => e && e.name === "search")) extra.push({ name: "search", isRequired: false });
+        return { ...cat, extra };
+      }
+      return cat;
+    });
 
   const resources = Array.isArray(base.resources) && base.resources.length > 0
     ? base.resources

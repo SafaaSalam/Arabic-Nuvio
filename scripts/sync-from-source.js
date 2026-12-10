@@ -1596,36 +1596,6 @@ async function main() {
     return store.dedupe(mixed).slice(0, limit);
   };
 
-  // 1) Latest Additions (All Sources): movies & series combined
-  {
-    const rows = [...rowItems.entries()].filter(([rid]) => LATEST_ROW.test(rid)).map(([, r]) => r.metas);
-    const metas = roundRobinMix(rows, 40, 300);
-    if (metas.length > 0) {
-      const id = "arabic_latest_additions";
-      const enTitle = "Latest Additions (All Sources)";
-      catalogDefinitions.push({ type: "movie", id, name: enTitle, pageSize: PAGE_SIZE, extra: [{ name: "skip", isRequired: false }], showInHome: true });
-      store.writePagedCatalog("movie", id, metas);
-      latestInfos.push({ id, type: "movie", enTitle, arTitle: "أحدث الإضافات — كل المصادر", emoji: "🆕", coverImage: metas[0].poster, heroBackdrop: metas[0].background || metas[0].poster, count: metas.length });
-      console.log(`   📦 Global [movie] ${id}: ${metas.length} items`);
-    }
-  }
-
-  // 2) Trending Now / Popular Today
-  {
-    const rows = [...rowItems.entries()].filter(([rid]) => TRENDING_ROW.test(rid)).map(([, r]) => r.metas);
-    const mixed = roundRobinMix(rows, 30, 300);
-    // Prioritize items with IMDb IDs & higher ratings
-    mixed.sort((a, b) => (b.imdb_id ? 1 : 0) - (a.imdb_id ? 1 : 0) || (parseFloat(b.imdbRating) || 0) - (parseFloat(a.imdbRating) || 0));
-    if (mixed.length > 0) {
-      const id = "arabic_trending_now";
-      const enTitle = "Trending Now / Popular Today";
-      catalogDefinitions.push({ type: "movie", id, name: enTitle, pageSize: PAGE_SIZE, extra: [{ name: "skip", isRequired: false }], showInHome: true });
-      store.writePagedCatalog("movie", id, mixed);
-      latestInfos.push({ id, type: "movie", enTitle, arTitle: "الأكثر رواجاً اليوم", emoji: "🔥", coverImage: mixed[0].poster, heroBackdrop: mixed[0].background || mixed[0].poster, count: mixed.length });
-      console.log(`   📦 Global [movie] ${id}: ${mixed.length} items`);
-    }
-  }
-
   // 3) Latest Movies & 4) Latest Series
   for (const [type, id, enTitle, arTitle, emoji] of [
     ["movie", "arabic_latest_movies", "Latest Movies", "أحدث الأفلام", "🎬"],
@@ -1638,38 +1608,6 @@ async function main() {
     store.writePagedCatalog(type, id, metas);
     latestInfos.push({ id, type, enTitle, arTitle, emoji, coverImage: metas[0].poster, heroBackdrop: metas[0].background || metas[0].poster, count: metas.length });
     console.log(`   📦 Global [${type}] ${id}: ${metas.length} items from ${rows.length} rows`);
-  }
-
-  // 5) New Episodes Today / Recently Updated
-  {
-    const rows = [...rowItems.entries()].filter(([rid, r]) => r.type === "series" && EPISODE_ROW.test(rid)).map(([, r]) => r.metas);
-    const metas = roundRobinMix(rows, 50, 300);
-    if (metas.length > 0) {
-      const id = "arabic_new_episodes_today";
-      const enTitle = "New Episodes Today / Recently Updated";
-      catalogDefinitions.push({ type: "series", id, name: enTitle, pageSize: PAGE_SIZE, extra: [{ name: "skip", isRequired: false }], showInHome: true });
-      store.writePagedCatalog("series", id, metas);
-      latestInfos.push({ id, type: "series", enTitle, arTitle: "حلقات جديدة اليوم", emoji: "⚡", coverImage: metas[0].poster, heroBackdrop: metas[0].background || metas[0].poster, count: metas.length });
-      console.log(`   📦 Global [series] ${id}: ${metas.length} items`);
-    }
-  }
-
-  // 6) Top 10 This Week
-  {
-    const allItems = store.dedupe([...rowItems.values()].flatMap((r) => r.metas.slice(0, 30)));
-    const top10 = allItems
-      .filter((m) => m.imdbRating && !isNaN(parseFloat(m.imdbRating)))
-      .sort((a, b) => parseFloat(b.imdbRating) - parseFloat(a.imdbRating))
-      .slice(0, 10);
-    const metas = top10.length >= 10 ? top10 : store.dedupe([...top10, ...allItems]).slice(0, 10);
-    if (metas.length > 0) {
-      const id = "arabic_top_10_week";
-      const enTitle = "Top 10 This Week";
-      catalogDefinitions.push({ type: "movie", id, name: enTitle, pageSize: PAGE_SIZE, extra: [{ name: "skip", isRequired: false }], showInHome: true });
-      store.writePagedCatalog("movie", id, metas);
-      latestInfos.push({ id, type: "movie", enTitle, arTitle: "أفضل 10 هذا الأسبوع", emoji: "🏆", coverImage: metas[0].poster, heroBackdrop: metas[0].background || metas[0].poster, count: metas.length });
-      console.log(`   📦 Global [movie] ${id}: ${metas.length} items`);
-    }
   }
 
   // 4.8 One pair of rows per source: latest movies + latest series.

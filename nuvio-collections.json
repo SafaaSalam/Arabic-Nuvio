@@ -10,69 +10,15 @@
     "showAllTab": true,
     "folders": [
       {
-        "id": "folder-arabic_latest_additions",
-        "title": "Latest Additions (All Sources)",
-        "name": "Latest Additions (All Sources)",
-        "coverImageUrl": "https://images.metahub.space/poster/small/tt9601292/img",
-        "focusGifEnabled": true,
-        "coverEmoji": "🆕",
-        "tileShape": "POSTER",
-        "hideTitle": false,
-        "heroBackdropUrl": "https://images.metahub.space/background/medium/tt9601292/img",
-        "titleLogoUrl": "https://raw.githubusercontent.com/SafaaSalam/Arabic-Nuvio/main/assets/icons/Arabic-Nuvio.png",
-        "sources": [
-          {
-            "provider": "addon",
-            "addonId": "org.nuvio.arabic.cinemana",
-            "type": "movie",
-            "catalogId": "arabic_latest_additions"
-          }
-        ],
-        "catalogSources": [
-          {
-            "addonId": "org.nuvio.arabic.cinemana",
-            "type": "movie",
-            "catalogId": "arabic_latest_additions"
-          }
-        ]
-      },
-      {
-        "id": "folder-arabic_trending_now",
-        "title": "Trending Now / Popular Today",
-        "name": "Trending Now / Popular Today",
-        "coverImageUrl": "https://live.metahub.space/poster/small/tt12951874/img",
-        "focusGifEnabled": true,
-        "coverEmoji": "🔥",
-        "tileShape": "POSTER",
-        "hideTitle": false,
-        "heroBackdropUrl": "https://live.metahub.space/background/medium/tt12951874/img",
-        "titleLogoUrl": "https://raw.githubusercontent.com/SafaaSalam/Arabic-Nuvio/main/assets/icons/Arabic-Nuvio.png",
-        "sources": [
-          {
-            "provider": "addon",
-            "addonId": "org.nuvio.arabic.cinemana",
-            "type": "movie",
-            "catalogId": "arabic_trending_now"
-          }
-        ],
-        "catalogSources": [
-          {
-            "addonId": "org.nuvio.arabic.cinemana",
-            "type": "movie",
-            "catalogId": "arabic_trending_now"
-          }
-        ]
-      },
-      {
         "id": "folder-arabic_latest_movies",
         "title": "Latest Movies",
         "name": "Latest Movies",
-        "coverImageUrl": "https://img-akwam.dl365s.com/thumb/178x260/uploads/pzvGI.webp",
+        "coverImageUrl": "https://images.metahub.space/poster/small/tt9601292/img",
         "focusGifEnabled": true,
         "coverEmoji": "🎬",
         "tileShape": "POSTER",
         "hideTitle": false,
-        "heroBackdropUrl": "https://img-akwam.dl365s.com/thumb/178x260/uploads/pzvGI.webp",
+        "heroBackdropUrl": "https://images.metahub.space/background/medium/tt9601292/img",
         "titleLogoUrl": "https://raw.githubusercontent.com/SafaaSalam/Arabic-Nuvio/main/assets/icons/Arabic-Nuvio.png",
         "sources": [
           {
@@ -114,60 +60,6 @@
             "addonId": "org.nuvio.arabic.cinemana",
             "type": "series",
             "catalogId": "arabic_latest_series"
-          }
-        ]
-      },
-      {
-        "id": "folder-arabic_new_episodes_today",
-        "title": "New Episodes Today / Recently Updated",
-        "name": "New Episodes Today / Recently Updated",
-        "coverImageUrl": "https://live.metahub.space/poster/small/tt49692512/img",
-        "focusGifEnabled": true,
-        "coverEmoji": "⚡",
-        "tileShape": "POSTER",
-        "hideTitle": false,
-        "heroBackdropUrl": "https://live.metahub.space/background/medium/tt49692512/img",
-        "titleLogoUrl": "https://raw.githubusercontent.com/SafaaSalam/Arabic-Nuvio/main/assets/icons/Arabic-Nuvio.png",
-        "sources": [
-          {
-            "provider": "addon",
-            "addonId": "org.nuvio.arabic.cinemana",
-            "type": "series",
-            "catalogId": "arabic_new_episodes_today"
-          }
-        ],
-        "catalogSources": [
-          {
-            "addonId": "org.nuvio.arabic.cinemana",
-            "type": "series",
-            "catalogId": "arabic_new_episodes_today"
-          }
-        ]
-      },
-      {
-        "id": "folder-arabic_top_10_week",
-        "title": "Top 10 This Week",
-        "name": "Top 10 This Week",
-        "coverImageUrl": "https://cnth2.shabakaty.cc/vascin-poster-images/78AEEA48-B34B-B79C-EC67-508641771C6A_poster.jpg",
-        "focusGifEnabled": true,
-        "coverEmoji": "🏆",
-        "tileShape": "POSTER",
-        "hideTitle": false,
-        "heroBackdropUrl": "https://cnth2.shabakaty.cc/vascin-poster-images/78AEEA48-B34B-B79C-EC67-508641771C6A_poster.jpg",
-        "titleLogoUrl": "https://raw.githubusercontent.com/SafaaSalam/Arabic-Nuvio/main/assets/icons/Arabic-Nuvio.png",
-        "sources": [
-          {
-            "provider": "addon",
-            "addonId": "org.nuvio.arabic.cinemana",
-            "type": "movie",
-            "catalogId": "arabic_top_10_week"
-          }
-        ],
-        "catalogSources": [
-          {
-            "addonId": "org.nuvio.arabic.cinemana",
-            "type": "movie",
-            "catalogId": "arabic_top_10_week"
           }
         ]
       }
@@ -712,12 +604,12 @@
         "id": "folder-src_egybet_series",
         "title": "EGYBET — Series",
         "name": "EGYBET — Series",
-        "coverImageUrl": "https://egybesttv.net/wp-content/uploads/2026/12/مسلسل-Wheres-Wanda-الموسم-الثاني-الحلقة-8-الثامنة-والاخيرة-مترجمة-22636.jpg",
+        "coverImageUrl": "https://egybesttv.net/wp-content/uploads/2026/12/مسلسل-حب-أسود-الحلقة-51-الحادية-والخمسون-22659.jpg",
         "focusGifEnabled": true,
         "coverEmoji": "📺",
         "tileShape": "POSTER",
         "hideTitle": false,
-        "heroBackdropUrl": "https://egybesttv.net/wp-content/uploads/2026/12/مسلسل-Wheres-Wanda-الموسم-الثاني-الحلقة-8-الثامنة-والاخيرة-مترجمة-22636.jpg",
+        "heroBackdropUrl": "https://egybesttv.net/wp-content/uploads/2026/12/مسلسل-حب-أسود-الحلقة-51-الحادية-والخمسون-22659.jpg",
         "titleLogoUrl": "https://www.google.com/s2/favicons?domain=egibest.info&sz=128",
         "sources": [
           {
@@ -1437,7 +1329,7 @@
     "id": "sports-replays-collection",
     "title": "Sports & Football Replays",
     "name": "Sports & Football Replays",
-    "backdropImageUrl": "https://fullmatchshows.com/wp-content/uploads/2025/04/Arsenal-vs-Real-Madrid.jpg",
+    "backdropImageUrl": "https://fullmatchshows.com/wp-content/uploads/2026/12/Hapoel-Beer-Sheva-vs-Juventus.jpg",
     "pinToTop": false,
     "focusGlowEnabled": true,
     "viewMode": "TABBED_GRID",
@@ -1447,12 +1339,12 @@
         "id": "folder-src_replaymatch_movies",
         "title": "FullMatchShows — Movies",
         "name": "FullMatchShows — Movies",
-        "coverImageUrl": "https://fullmatchshows.com/wp-content/uploads/2025/04/Arsenal-vs-Real-Madrid.jpg",
+        "coverImageUrl": "https://fullmatchshows.com/wp-content/uploads/2026/12/Hapoel-Beer-Sheva-vs-Juventus.jpg",
         "focusGifEnabled": true,
         "coverEmoji": "🎬",
         "tileShape": "POSTER",
         "hideTitle": false,
-        "heroBackdropUrl": "https://fullmatchshows.com/wp-content/uploads/2025/04/Arsenal-vs-Real-Madrid.jpg",
+        "heroBackdropUrl": "https://fullmatchshows.com/wp-content/uploads/2026/12/Hapoel-Beer-Sheva-vs-Juventus.jpg",
         "titleLogoUrl": "https://fullmatchshows.com/wp-content/uploads/2024/04/LOGOSASO.png",
         "sources": [
           {

@@ -156,32 +156,6 @@
   "catalogs": [
     {
       "type": "movie",
-      "id": "arabic_latest_additions",
-      "name": "Latest Additions (All Sources)",
-      "pageSize": 50,
-      "extra": [
-        {
-          "name": "skip",
-          "isRequired": false
-        }
-      ],
-      "showInHome": true
-    },
-    {
-      "type": "movie",
-      "id": "arabic_trending_now",
-      "name": "Trending Now / Popular Today",
-      "pageSize": 50,
-      "extra": [
-        {
-          "name": "skip",
-          "isRequired": false
-        }
-      ],
-      "showInHome": true
-    },
-    {
-      "type": "movie",
       "id": "arabic_latest_movies",
       "name": "Latest Movies",
       "pageSize": 50,
@@ -197,32 +171,6 @@
       "type": "series",
       "id": "arabic_latest_series",
       "name": "Latest Series",
-      "pageSize": 50,
-      "extra": [
-        {
-          "name": "skip",
-          "isRequired": false
-        }
-      ],
-      "showInHome": true
-    },
-    {
-      "type": "series",
-      "id": "arabic_new_episodes_today",
-      "name": "New Episodes Today / Recently Updated",
-      "pageSize": 50,
-      "extra": [
-        {
-          "name": "skip",
-          "isRequired": false
-        }
-      ],
-      "showInHome": true
-    },
-    {
-      "type": "movie",
-      "id": "arabic_top_10_week",
-      "name": "Top 10 This Week",
       "pageSize": 50,
       "extra": [
         {

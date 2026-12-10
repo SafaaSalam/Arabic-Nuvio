@@ -107,6 +107,7 @@ const QESEN_SERVERS = {
   "now": "https://extreamnow.org/embed-{id}.html",
   "red hd": "https://iplayerhls.com/e/{id}",
   "pro hd": "https://w.larhu.website/play.php?id={id}",
+  "ok": "https://ok.ru/videoembed/{id}",
 };
 
 function decodeB64(str) {
@@ -245,8 +246,9 @@ function collectCandidateEmbeds(html, pageUrl) {
     try {
       const qJson = JSON.parse(decodeB64(decodeURIComponent(m[2])));
       for (const s of (qJson && qJson.servers) || []) {
+        const sId = String(s.id || "").trim();
         const tpl = QESEN_SERVERS[String(s.name || "").toLowerCase().trim()];
-        if (tpl && s.id) pushEmbed(tpl.replace("{id}", encodeURIComponent(String(s.id))));
+        if (tpl && sId) pushEmbed(tpl.replace("{id}", encodeURIComponent(sId)));
       }
       pushEmbed(m[1]);
     } catch (_) {}

@@ -928,6 +928,25 @@ async function resolveVixSrcStreams(tmdbId, type, season, episode, label = "VixS
   }
 }
 
+async function resolveQdramaPageUrl(titles, episode) {
+  const rawTitle = (titles && titles[0]) ? String(titles[0]) : "";
+  const cleanTitle = rawTitle.replace(/^(?:مسلسل|فيلم|انمي|أنمي|برنامج)\s+/i, "").replace(/\s+(?:الموسم|الجزء)\s+\S+.*$/i, "").trim();
+  if (!cleanTitle) return null;
+  const queries = episode != null ? [`${cleanTitle} الحلقة ${episode}`, cleanTitle] : [cleanTitle];
+  for (const q of queries) {
+    const res = await fetchTextSafe(`https://hd.q-drama.com/search.php?keywords=${encodeURIComponent(q)}`, "https://hd.q-drama.com/", 5500);
+    if (!res || !res.text) continue;
+    const matches = [...res.text.matchAll(/<a[^>]*href=["'](https?:\/\/[^"']*watch\.php\?vid=[^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi)];
+    if (episode != null) {
+      const epRe = new RegExp(`(?:الحلقة|حلقة|ep(?:isode)?)\\s*0*${episode}(?!\\d)`, "i");
+      const exact = matches.find((m) => epRe.test(m[2].replace(/<[^>]+>/g, " ")));
+      if (exact) return exact[1];
+    }
+    if (matches[0]) return matches[0][1];
+  }
+  return null;
+}
+
 async function handleStream(type, rawId, dataBase) {
   const id = decodeURIComponent(rawId);
   const parts = id.split(":");
@@ -957,6 +976,11 @@ async function handleStream(type, rawId, dataBase) {
       if (v && v.episodeUrl) targetUrl = v.episodeUrl;
     }
     if (!targetUrl && meta.website) targetUrl = meta.website;
+  }
+  if (!targetUrl && baseId.startsWith("qdrama_")) {
+    const slugTitle = decodeURIComponent(baseId.slice(7).replace(/~([0-9a-fA-F]{2})/g, "%$1")).replace(/[-_]+/g, " ").trim();
+    const qTitles = (meta && meta.name) ? [meta.name, slugTitle] : [slugTitle];
+    targetUrl = await resolveQdramaPageUrl(qTitles, episode);
   }
 
   const directImdb = /^tt\d+$/i.test(baseId) ? baseId : (meta && meta.imdb_id ? meta.imdb_id : null);

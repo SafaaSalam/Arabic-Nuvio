@@ -7,8 +7,8 @@
  * - NuvioMobile (QuickJS 1.0.15)
  */
 
-var DEFAULT_MAIN_URL = "https://3iskk.xyz";
-var FALLBACK_URLS = ["https://3iskk.xyz", "https://eshq.cam", "https://al3sk.online"];
+var DEFAULT_MAIN_URL = "https://3shq.net";
+var FALLBACK_URLS = ["https://3shq.net", "https://3iskk.xyz", "https://eshq.cam", "https://al3sk.online"];
 var DOMAIN_CACHE = null;
 var DOMAIN_PROBED = false;
 var DEFAULT_TMDB_API_KEY = "8265bd1679663a7ea12ac168da84d2e8";
@@ -653,8 +653,54 @@ async function extractMediaFromEmbed(embedUrl, referer, serverLabel) {
   return results;
 }
 
-// Extractor for 3iskk.xyz (single-watch-btn 2-step POST)
+// Extractor for 3shq.net (<a class="single-watch-btn" href="...//see"> -> ?embed=true&id=...&serv=0..3) and 3iskk.xyz (2-step POST)
 async function extract3iskkMedia(html0, epUrl) {
+  var watchAnchorM = html0.match(/<a[^>]*class=["'][^"']*single-watch-btn[^"']*["'][^>]*href=["']([^"']+)["']/i) ||
+                     html0.match(/<a[^>]*href=["']([^"']+)["'][^>]*class=["'][^"']*single-watch-btn[^"']*["']/i);
+  if (watchAnchorM && watchAnchorM[1]) {
+    var epOrigM = String(epUrl || "").match(/^(https?:\/\/[^/]+)/i);
+    var epOrig = epOrigM ? epOrigM[1] : "";
+    var watchUrl = watchAnchorM[1].indexOf("http") === 0 ? watchAnchorM[1] : (epOrig + "/" + watchAnchorM[1].replace(/^\/+/, ""));
+    var wRes = await safeTextFetch(watchUrl, { headers: { "Referer": epUrl } });
+    if (wRes && wRes.text) {
+      var ifrM = wRes.text.match(/<iframe[^>]*src=["']([^"']*\?embed=true&(?:amp;)?id=(\d+)[^"']*)["']/i);
+      if (ifrM && ifrM[2]) {
+        var embBase = ifrM[1].replace(/&amp;/g, "&").replace(/([?&]serv=)\d+/i, "");
+        var sep = embBase.indexOf("?") !== -1 ? "&" : "?";
+        var wOrigin = (wRes.url || watchUrl).match(/^(https?:\/\/[^/]+)/i);
+        var baseOrig = wOrigin ? wOrigin[1] : "";
+        var servUrls = [0, 1, 2, 3].map(function (s) {
+          var u = embBase.indexOf("http") === 0 ? embBase : (baseOrig + "/" + embBase.replace(/^\/+/, ""));
+          return u + sep + "serv=" + s;
+        });
+        var servPages = await Promise.all(servUrls.map(function (su) {
+          return safeTextFetch(su, { headers: { "Referer": wRes.url || watchUrl } });
+        }));
+        var embTargets = [];
+        for (var sp = 0; sp < servPages.length; sp++) {
+          if (!servPages[sp] || !servPages[sp].text) continue;
+          var innerIfr = servPages[sp].text.match(/<iframe[^>]*src=["']([^"']+)["']/i);
+          if (innerIfr && innerIfr[1]) {
+            var iu = innerIfr[1];
+            if (iu.indexOf("//") === 0) iu = "https:" + iu;
+            else if (iu.indexOf("http") !== 0) iu = baseOrig + "/" + iu.replace(/^\/+/, "");
+            embTargets.push({ url: iu, ref: servUrls[sp], idx: sp + 1 });
+          }
+        }
+        if (embTargets.length > 0) {
+          var resLists = await Promise.all(embTargets.map(function (t) {
+            return extractMediaFromEmbed(t.url, t.ref, "Server " + t.idx);
+          }));
+          var outItems = [];
+          for (var rl = 0; rl < resLists.length; rl++) {
+            for (var ri = 0; ri < resLists[rl].length; ri++) outItems.push(resLists[rl][ri]);
+          }
+          if (outItems.length > 0) return outItems;
+        }
+      }
+    }
+  }
+
   var btnIdx = html0.indexOf("single-watch-btn");
   if (btnIdx === -1) return [];
 

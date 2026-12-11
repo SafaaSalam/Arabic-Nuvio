@@ -402,6 +402,32 @@ async function resolveMySeedStreams(watchHtml, watchUrl) {
 }
 
 async function resolve3iskkStreams(html, pageUrl) {
+  const watchAnchorM = html.match(/<a[^>]*class=["'][^"']*single-watch-btn[^"']*["'][^>]*href=["']([^"']+)["']/i) ||
+                       html.match(/<a[^>]*href=["']([^"']+)["'][^>]*class=["'][^"']*single-watch-btn[^"']*["']/i);
+  if (watchAnchorM && watchAnchorM[1]) {
+    const watchUrl = absUrl(watchAnchorM[1], pageUrl);
+    const wPage = await fetchTextSafe(watchUrl, pageUrl, 6000);
+    if (wPage && wPage.text) {
+      const ifrM = wPage.text.match(/<iframe[^>]*src=["']([^"']*\?embed=true&(?:amp;)?id=(\d+)[^"']*)["']/i);
+      if (ifrM && ifrM[2]) {
+        const embBase = absUrl(ifrM[1].replace(/&amp;/g, "&").replace(/([?&]serv=)\d+/i, ""), wPage.url || watchUrl);
+        const sep = embBase.includes("?") ? "&" : "?";
+        const servPages = await Promise.all([0, 1, 2, 3].map(async (s) => {
+          const su = `${embBase}${sep}serv=${s}`;
+          const sp = await fetchTextSafe(su, wPage.url || watchUrl, 5500);
+          const inner = sp && sp.text.match(/<iframe[^>]*src=["']([^"']+)["']/i);
+          return inner && inner[1] ? { url: absUrl(inner[1], su), ref: su, idx: s + 1 } : null;
+        }));
+        const targets = servPages.filter(Boolean);
+        if (targets.length > 0) {
+          const res = await Promise.all(targets.map((t) => resolveEmbedPage(t.url, t.ref, `Server ${t.idx}`, null, true)));
+          const flat = res.flat();
+          if (flat.length > 0) return flat;
+        }
+      }
+    }
+  }
+
   const btnIdx = html.indexOf("single-watch-btn");
   if (btnIdx === -1) return [];
   const formStart = html.lastIndexOf("<form", btnIdx);

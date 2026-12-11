@@ -336,7 +336,7 @@ function parseAflaam(html, base, cfg) {
 
 function parse3iskMirror(html, base, logo, type = "series") {
   if (/eshq-series-card|loop-entry/i.test(html)) return parseEshq(html, base, logo, type);
-  if (/block-post/i.test(html)) return parseAl3sk(html, base, logo, type);
+  if (!/type_item_box/i.test(html) && /class=["'][^"']*block-post/i.test(html)) return parseAl3sk(html, base, logo, type);
   return parse3isk(html, base, logo, type);
 }
 
@@ -646,10 +646,12 @@ function buildSources(options = {}) {
     S.push(ceeSource("cee_top_series", "series", "أعلى تقييم - مسلسلات CEE", "CEE Top Rated Series", "⭐", ceeVideo(2, "stars_desc"), 2));
   }
 
-  // ---- Priority 3: 3isk (3iskk.xyz, eshq.cam, al3sk.online)
-  const eishkBases = ["https://3iskk.xyz", "https://eshq.cam", "https://al3sk.online"];
+  // ---- Priority 3: 3isk (3shq.net, 3iskk.xyz, eshq.cam, al3sk.online)
+  const eishkBases = ["https://3shq.net", "https://3iskk.xyz", "https://eshq.cam", "https://al3sk.online"];
   S.push({ id: "3isk_latest_episodes", idPrefix: "3isk", bases: eishkBases, type: "series", arTitle: "قصة عشق - أحدث الحلقات التركية", enTitle: "3isk Latest Turkish Episodes", emoji: "🇹🇷", providerKey: "3isk", logo: LOGOS["3isk"],
     fetchPage: (n) => htmlSource([
+      `https://3shq.net/episode-tr1/${n > 1 ? `page/${n}/` : ""}`,
+      ...(n === 1 ? ["https://3shq.net/"] : []),
       `https://3iskk.xyz/w-hlqat/${n > 1 ? `page/${n}/` : ""}`,
       ...(n === 1 ? ["https://3iskk.xyz/"] : []),
       `https://eshq.cam/latest-episodes/${n > 1 ? `page/${n}/` : ""}`,
@@ -657,12 +659,14 @@ function buildSources(options = {}) {
     ], (h, o) => parse3iskMirror(h, o, LOGOS["3isk"], "series")) });
   S.push({ id: "3isk_turkish_series", idPrefix: "3isk", bases: eishkBases, type: "series", arTitle: "قصة عشق - المسلسلات التركية", enTitle: "3isk Turkish Series", emoji: "❤️", providerKey: "3isk", logo: LOGOS["3isk"],
     fetchPage: (n) => htmlSource([
+      ...(n === 1 ? ["https://3shq.net/"] : [`https://3shq.net/episode-tr1/page/${n}/`]),
       `https://3iskk.xyz/w-srs/${n > 1 ? `page/${n}/` : ""}`,
       `https://eshq.cam/diziler/${n > 1 ? `page/${n}/` : ""}`,
       `https://al3sk.online/series/${n > 1 ? `page/${n}/` : ""}`,
     ], (h, o) => parse3iskMirror(h, o, LOGOS["3isk"], "series")) });
   S.push({ id: "3isk_turkish_movies", idPrefix: "3isk", bases: eishkBases, type: "movie", arTitle: "قصة عشق - أحدث الأفلام التركية", enTitle: "3isk Latest Turkish Movies", emoji: "🎬", providerKey: "3isk", logo: LOGOS["3isk"],
     fetchPage: (n) => htmlSource([
+      `https://3shq.net/category/1-film-tr/${n > 1 ? `page/${n}/` : ""}`,
       `https://3iskk.xyz/w-mvs/${n > 1 ? `page/${n}/` : ""}`,
       `https://eshq.cam/movies/${n > 1 ? `page/${n}/` : ""}`,
       `https://al3sk.online/movies/${n > 1 ? `page/${n}/` : ""}`,

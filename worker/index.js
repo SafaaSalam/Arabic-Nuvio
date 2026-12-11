@@ -607,7 +607,26 @@ async function handleManifest(dataBase) {
     "src_cimanow_series",
   ]);
 
-  const catalogs = [...searchCatalogs, ...(base.catalogs || [])]
+  const liveCinebymom = [
+    {
+      type: "movie",
+      id: "src_cinebymom_movies",
+      name: "Cineby.mom — Latest Movies",
+      extra: [{ name: "skip", isRequired: false }],
+    },
+    {
+      type: "series",
+      id: "src_cinebymom_series",
+      name: "Cineby.mom — Latest Series",
+      extra: [{ name: "skip", isRequired: false }],
+    },
+  ];
+  const baseCatalogs = Array.isArray(base.catalogs) ? base.catalogs.slice() : [];
+  for (const cm of liveCinebymom) {
+    if (!baseCatalogs.some((c) => c && c.id === cm.id)) baseCatalogs.push(cm);
+  }
+
+  const catalogs = [...searchCatalogs, ...baseCatalogs]
     .filter((cat) => cat && !HIDDEN_CATALOG_IDS.has(cat.id) && cat.showInHome !== false)
     .map((cat) => {
       if (cat.id === "arabic_latest_movies" || cat.id === "arabic_latest_series") {
@@ -946,7 +965,11 @@ async function handleStream(type, rawId, dataBase) {
       year: shabakatyOpts.year || tmdbInfo.year,
     };
   }
-  const directTmdb = /^\d+$/.test(baseId) ? baseId : (baseId.startsWith("tmdb:") ? baseId.slice(5) : shabakatyOpts.tmdbId);
+  const directTmdb = /^\d+$/.test(baseId)
+    ? baseId
+    : (baseId.startsWith("tmdb:")
+      ? baseId.slice(5)
+      : (/^cinebymom_(\d+)$/i.test(baseId) ? baseId.match(/^cinebymom_(\d+)$/i)[1] : shabakatyOpts.tmdbId));
 
   const providerLabel = baseId.includes("_") ? baseId.split("_")[0].toUpperCase() : "Arabic Nuvio";
   const [sourceRaw, cineStreams, ceeStreams, vixStreams] = await Promise.all([
@@ -998,6 +1021,30 @@ export default {
         return handleSearch(type, searchQ, dataBase);
       }
       const skip = params.get("skip");
+      if (catId === "src_cinebymom_movies" || catId === "src_cinebymom_series") {
+        const tmdbType = type === "movie" ? "movie" : "tv";
+        const page = Math.floor(Number(skip || 0) / 20) + 1;
+        const tmdb = await fetchJsonSafe(`https://api.themoviedb.org/3/trending/${tmdbType}/week?api_key=${TMDB_API_KEY}&page=${page}`, 6000);
+        const metas = ((tmdb && tmdb.results) || []).filter((x) => x && x.id && x.poster_path).map((x) => {
+          const title = x.title || x.name || x.original_title || x.original_name;
+          const poster = `https://image.tmdb.org/t/p/w500${x.poster_path}`;
+          const bg = x.backdrop_path ? `https://image.tmdb.org/t/p/original${x.backdrop_path}` : poster;
+          const year = (x.release_date || x.first_air_date || "").slice(0, 4);
+          return {
+            id: `cinebymom_${x.id}`,
+            type,
+            name: title,
+            poster,
+            posterShape: "poster",
+            background: bg,
+            description: x.overview || title,
+            releaseInfo: year || undefined,
+            imdbRating: x.vote_average ? Number(x.vote_average).toFixed(1) : undefined,
+            website: `https://cineby.mom/${tmdbType}/${x.id}`,
+          };
+        });
+        if (metas.length > 0) return jsonResponse({ metas }, 200, 300);
+      }
       const upstream = skip && Number(skip) > 0
         ? `${dataBase}/addon/catalog/${type}/${catId}/skip=${Number(skip)}.json`
         : `${dataBase}/addon/catalog/${type}/${catId}.json`;
@@ -1009,7 +1056,55 @@ export default {
     const metaMatch = pathname.match(/^\/meta\/(movie|series)\/(.+)\.json$/);
     if (metaMatch) {
       const [, type, rawId] = metaMatch;
-      const data = await fetchJsonSafe(`${dataBase}/addon/meta/${type}/${encodeURIComponent(decodeURIComponent(rawId))}.json`, 6000);
+      const decodedId = decodeURIComponent(rawId);
+      let data = await fetchJsonSafe(`${dataBase}/addon/meta/${type}/${encodeURIComponent(decodedId)}.json`, 6000);
+      if (!data && /^cinebymom_(\d+)$/i.test(decodedId)) {
+        const tid = decodedId.match(/^cinebymom_(\d+)$/i)[1];
+        const tmdbType = type === "movie" ? "movie" : "tv";
+        const details = await fetchJsonSafe(`https://api.themoviedb.org/3/${tmdbType}/${tid}?api_key=${TMDB_API_KEY}&append_to_response=external_ids`, 6000);
+        if (details && details.id) {
+          const poster = details.poster_path ? `https://image.tmdb.org/t/p/w500${details.poster_path}` : undefined;
+          const bg = details.backdrop_path ? `https://image.tmdb.org/t/p/original${details.backdrop_path}` : poster;
+          const year = (details.release_date || details.first_air_date || "").slice(0, 4);
+          let videos;
+          if (type === "series" && Array.isArray(details.seasons)) {
+            const seasonLists = await Promise.all(
+              details.seasons.filter((s) => s && s.season_number > 0).slice(0, 8).map((s) =>
+                fetchJsonSafe(`https://api.themoviedb.org/3/tv/${tid}/season/${s.season_number}?api_key=${TMDB_API_KEY}`, 5000)
+              )
+            );
+            videos = [];
+            for (const sl of seasonLists) {
+              for (const ep of (sl && sl.episodes) || []) {
+                videos.push({
+                  id: `${decodedId}:${ep.season_number}:${ep.episode_number}`,
+                  title: ep.name || `Episode ${ep.episode_number}`,
+                  season: ep.season_number,
+                  episode: ep.episode_number,
+                  released: ep.air_date ? `${ep.air_date}T00:00:00.000Z` : undefined,
+                  thumbnail: ep.still_path ? `https://image.tmdb.org/t/p/w500${ep.still_path}` : poster,
+                });
+              }
+            }
+          }
+          data = {
+            meta: {
+              id: decodedId,
+              type,
+              name: details.title || details.name,
+              poster,
+              posterShape: "poster",
+              background: bg,
+              description: details.overview || "",
+              releaseInfo: year || undefined,
+              imdbRating: details.vote_average ? Number(details.vote_average).toFixed(1) : undefined,
+              imdb_id: details.external_ids && details.external_ids.imdb_id ? details.external_ids.imdb_id : undefined,
+              website: `https://cineby.mom/${tmdbType}/${tid}`,
+              ...(videos ? { videos } : {}),
+            },
+          };
+        }
+      }
       if (data && data.meta && Array.isArray(data.meta.videos) && data.meta.videos.length > 0) {
         let scrapedHome = false;
         if (data.meta.episodesScraped && data.meta.website) {

@@ -22,7 +22,7 @@ const LOGOS = {
   vegamovies: fav("1vegamovies.shop"), bollyflix: fav("bollyflix.church"), moviesdrive: fav("moviesdrive.cyou"),
   aflamstream: fav("aflamstream.com"), egybet: fav("egibest.info"),
   tukcima: fav("tukcima.com"), fasselhd: fav("fasselhd.com"), faselhd2: fav("w.fasel-hd.net"), egydeadca: fav("egydead.ca"),
-  qdrama: fav("w3.q-drama.com"), myseed: fav("m.myseed.tv"), starzplay: fav("starzplay.com"), flixmomo: fav("flixmomo.city"), ramoflix: fav("ramoflix.org"),
+  qdrama: fav("w3.q-drama.com"), myseed: fav("m.myseed.tv"), starzplay: fav("starzplay.com"), flixmomo: fav("flixmomo.city"), ramoflix: fav("ramoflix.org"), cinebymom: fav("cineby.mom"),
   cee: "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSNEnHalnMz2EfG48BZUI6iC86seq09uafFngG8gz1OWQ&s=10",
   "3isk": "https://3esk.onl/wp-content/uploads/2021/01/3isk-logo.png",
   alooytv: "https://fitnur.com/uploads/avatars/c5ae8dadf88bcea9549657ec451a1563.jpg",
@@ -725,6 +725,42 @@ function buildSources(options = {}) {
   });
   S.push(flixmomoSource("flixmomo_movies", "movie", "movie/now_playing", "فليكس مومو - أحدث الأفلام", "FlixMomo Latest Movies", "🎬"));
   S.push(flixmomoSource("flixmomo_series", "series", "tv/popular", "فليكس مومو - أحدث المسلسلات", "FlixMomo Latest Series", "📺"));
+
+  // ---- Cineby.mom TMDB catalog (https://cineby.mom)
+  const cinebymomSource = (id, type, endpoint, arTitle, enTitle, emoji) => ({
+    id, idPrefix: "cinebymom", bases: ["https://cineby.mom"], type, arTitle, enTitle, emoji,
+    providerKey: "cinebymom", logo: LOGOS.cinebymom, noResolve: true,
+    fetchPage: async (n) => {
+      const tmdbKey = process.env.TMDB_API_KEY || "8265bd1679663a7ea12ac168da84d2e8";
+      const r = await fetchJson(`https://api.themoviedb.org/3/${endpoint}?api_key=${tmdbKey}&page=${n}`, 8000);
+      if (!r.ok) return { ok: false };
+      const arr = Array.isArray(r.data && r.data.results) ? r.data.results : [];
+      const tmdbPath = type === "movie" ? "movie" : "tv";
+      const items = arr.map((x) => {
+        if (!x || !x.id || !x.poster_path) return null;
+        const title = x.title || x.name || x.original_title || x.original_name;
+        const poster = `https://image.tmdb.org/t/p/w500${x.poster_path}`;
+        const bg = x.backdrop_path ? `https://image.tmdb.org/t/p/original${x.backdrop_path}` : poster;
+        const year = (x.release_date || x.first_air_date || "").slice(0, 4);
+        const meta = makeMetaItem({
+          id: `cinebymom_${x.id}`,
+          type,
+          name: title,
+          poster,
+          description: x.overview || title,
+          releaseInfo: year || undefined,
+          imdbRating: x.vote_average ? Number(x.vote_average).toFixed(1) : undefined,
+          logo: LOGOS.cinebymom,
+          website: `https://cineby.mom/${tmdbPath}/${x.id}`,
+        });
+        if (meta) meta.background = bg;
+        return meta;
+      }).filter(Boolean);
+      return { ok: true, items, end: arr.length === 0 };
+    },
+  });
+  S.push(cinebymomSource("cinebymom_movies", "movie", "trending/movie/week", "سيني باي - أحدث الأفلام", "Cineby.mom Latest Movies", "🎬"));
+  S.push(cinebymomSource("cinebymom_series", "series", "trending/tv/week", "سيني باي - أحدث المسلسلات", "Cineby.mom Latest Series", "📺"));
 
   return S;
 }

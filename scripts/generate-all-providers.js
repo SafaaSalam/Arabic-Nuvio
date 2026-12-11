@@ -603,6 +603,18 @@ const PROVIDERS_CATALOG = [
     tvTypes: ["Movie", "TvSeries"],
     searchPath: "/?s={query}",
   },
+  {
+    id: "cinebymom",
+    preserveFile: true,
+    name: "Cineby.mom",
+    description: "Cineby.mom — Watch Free Movies & TV Shows Online HD",
+    version: "1.0.0",
+    mainUrl: "https://cineby.mom",
+    logo: "https://www.google.com/s2/favicons?domain=cineby.mom&sz=128",
+    supportedTypes: ["movie", "tv"],
+    tvTypes: ["Movie", "TvSeries"],
+    searchPath: "/movies?q={query}",
+  },
 ];
 
 const EPISODE_HELPER = fs.readFileSync(path.join(__dirname, "templates", "episode-helper.js"), "utf8");

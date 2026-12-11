@@ -10,12 +10,12 @@ const embeds = require("./lib/embeds.js");
 const ROOT_DIR = path.resolve(__dirname, "..");
 const PROVIDERS_DIR = path.join(ROOT_DIR, "providers");
 
-// 1. Validate all 47 providers load cleanly and export getStreams + onSettings
+// 1. Validate all 48 providers load cleanly and export getStreams + onSettings
 {
   const manifest = JSON.parse(fs.readFileSync(path.join(ROOT_DIR, "manifest.json"), "utf8"));
   const plugins = JSON.parse(fs.readFileSync(path.join(ROOT_DIR, "plugins.json"), "utf8"));
-  assert.strictEqual(manifest.scrapers.length, 47, "manifest.json must list 47 scrapers");
-  assert.strictEqual(plugins.length, 47, "plugins.json must list 47 plugins");
+  assert.strictEqual(manifest.scrapers.length, 48, "manifest.json must list 48 scrapers");
+  assert.strictEqual(plugins.length, 48, "plugins.json must list 48 plugins");
 
   for (const s of manifest.scrapers) {
     const fullPath = path.join(ROOT_DIR, s.filename);

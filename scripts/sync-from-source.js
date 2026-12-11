@@ -60,7 +60,7 @@ const PROVIDER_NAMES = {
   vegamovies: "VegaMovies", bollyflix: "Bollyflix", moviesdrive: "MoviesDrive",
   aflamstream: "AflamStream", egybet: "EGYBET",
   tukcima: "TukCima", fasselhd: "FasselHD", faselhd2: "FaselHD2", egydeadca: "EgyDead CA",
-  qdrama: "QDrama", myseed: "MySeed", starzplay: "Starzplay", flixmomo: "FlixMomo", ramoflix: "RamoFlix"
+  qdrama: "QDrama", myseed: "MySeed", starzplay: "Starzplay", flixmomo: "FlixMomo", ramoflix: "RamoFlix", cinebymom: "Cineby.mom"
 };
 const PROVIDER_SUBTITLES = {
   cinemana: "Movies & Series (🇮🇶)", cee: "Movies & Series (🇮🇶)", "3isk": "Turkish Drama", alooytv: "Gulf, Arabic & Turkish Series", akwam: "Movies & Series",
@@ -70,7 +70,7 @@ const PROVIDER_SUBTITLES = {
   vegamovies: "Hindi & English Movies", bollyflix: "Hindi & English Movies", moviesdrive: "Hindi & English Movies",
   aflamstream: "Translated Movies", egybet: "Movies & Series",
   tukcima: "Movies & Series", fasselhd: "Movies & Series", faselhd2: "Movies & Series", egydeadca: "Movies & Series",
-  qdrama: "Drama Series", myseed: "Movies & Series", starzplay: "Movies & Series", flixmomo: "Movies & Series", ramoflix: "Movies & Series"
+  qdrama: "Drama Series", myseed: "Movies & Series", starzplay: "Movies & Series", flixmomo: "Movies & Series", ramoflix: "Movies & Series", cinebymom: "Movies & Series"
 };
 
 function sleep(ms) {
@@ -1712,7 +1712,7 @@ async function main() {
     "replaymatch_", "vegamovies_", "bollyflix_", "moviesdrive_",
     "aflamstream_", "egybet_", "tukcima_",
     "fasselhd_", "faselhd2_", "egydeadca_", "qdrama_", "myseed_",
-    "starzplay_", "flixmomo_", "ramoflix_"
+    "starzplay_", "flixmomo_", "ramoflix_", "cinebymom_"
   ];
   const addonManifest = {
     id: ADDON_ID,
@@ -1797,14 +1797,14 @@ async function main() {
       id: "arabic-movies-collection",
       title: "Arabic & Translated Movies",
       pinToTop: true,
-      providers: new Set(["akwam", "aflaam", "shahidwbas", "myseed", "egybet", "tuniflix", "aflamstream", "fasselhd", "faselhd2", "tuktukcima", "tukcima", "egydeadca", "flixmomo", "ramoflix", "cinemana", "cee"]),
+      providers: new Set(["akwam", "aflaam", "shahidwbas", "myseed", "egybet", "tuniflix", "aflamstream", "fasselhd", "faselhd2", "tuktukcima", "tukcima", "egydeadca", "flixmomo", "ramoflix", "cinebymom", "cinemana", "cee"]),
       types: new Set(["movie"])
     },
     {
       id: "arabic-series-collection",
       title: "Arabic & Translated Series",
       pinToTop: false,
-      providers: new Set(["akwam", "aflaam", "shahidwbas", "myseed", "egybet", "aflamstream", "fasselhd", "faselhd2", "5tv", "egydeadca", "flixmomo", "ramoflix", "cinemana", "cee"]),
+      providers: new Set(["akwam", "aflaam", "shahidwbas", "myseed", "egybet", "aflamstream", "fasselhd", "faselhd2", "5tv", "egydeadca", "flixmomo", "ramoflix", "cinebymom", "cinemana", "cee"]),
       types: new Set(["series"])
     },
     {

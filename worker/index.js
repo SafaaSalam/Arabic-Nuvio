@@ -558,6 +558,8 @@ async function handleManifest(dataBase) {
     "arabic_top_10_week",
     "src_cinemana_movies",
     "src_cinemana_series",
+    "src_cineby_movies",
+    "src_cineby_series",
   ]);
 
   const catalogs = [...searchCatalogs, ...(base.catalogs || [])]
@@ -595,7 +597,6 @@ const SEARCH_CATALOG_POOL = {
     "src_shahidwbas_movies",
     "src_flixmomo_movies",
     "src_ramoflix_movies",
-    "src_cineby_movies",
     "src_cinemana_movies",
     "src_tuktukcima_movies",
     "src_bollyflix_movies",
@@ -614,7 +615,6 @@ const SEARCH_CATALOG_POOL = {
     "src_qdrama_series",
     "src_flixmomo_series",
     "src_ramoflix_series",
-    "src_cineby_series",
     "src_cinemana_series",
     "src_anime4up_series",
     "src_anim3rb_series",

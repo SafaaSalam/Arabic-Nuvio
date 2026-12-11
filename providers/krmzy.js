@@ -530,8 +530,7 @@ var QESEN_SERVERS = {
   "box": "https://youdboox.com/embed-{id}.html",
   "now": "https://extreamnow.org/embed-{id}.html",
   "red hd": "https://iplayerhls.com/e/{id}",
-  "pro hd": "https://w.larhu.website/play.php?id={id}",
-  "ok": "https://ok.ru/videoembed/{id}"
+  "pro hd": "https://w.larhu.website/play.php?id={id}"
 };
 
 function decodeBase64Str(b64) {
@@ -656,9 +655,8 @@ function collectCandidateEmbeds(html, pageUrl, baseUrl) {
       var qJson = JSON.parse(decodeBase64Str(safeDecodeUri(em[2])));
       var qSrvs = (qJson && qJson.servers) || [];
       for (var qi = 0; qi < qSrvs.length; qi++) {
-        var qId = String(qSrvs[qi].id || "").trim();
         var tpl = QESEN_SERVERS[String(qSrvs[qi].name || "").toLowerCase().trim()];
-        if (tpl && qId) pushEmb(tpl.replace("{id}", encodeURIComponent(qId)));
+        if (tpl && qSrvs[qi].id) pushEmb(tpl.replace("{id}", encodeURIComponent(String(qSrvs[qi].id))));
       }
       pushEmb(em[1]);
     } catch (e) {}

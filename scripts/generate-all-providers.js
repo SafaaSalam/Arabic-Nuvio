@@ -714,18 +714,6 @@ const PROVIDERS_CATALOG = [
     tvTypes: ["Movie", "TvSeries"],
     searchPath: "/?s={query}",
   },
-  {
-    id: "cineby",
-    preserveFile: true,
-    name: "Cineby",
-    description: "Cineby — Watch Movies & TV Shows HD Online",
-    version: "1.0.0",
-    mainUrl: "https://cineby.ws",
-    logo: "https://www.google.com/s2/favicons?domain=cineby.ws&sz=128",
-    supportedTypes: ["movie", "tv"],
-    tvTypes: ["Movie", "TvSeries"],
-    searchPath: "/search?q={query}",
-  },
 ];
 
 const EPISODE_HELPER = fs.readFileSync(path.join(__dirname, "templates", "episode-helper.js"), "utf8");

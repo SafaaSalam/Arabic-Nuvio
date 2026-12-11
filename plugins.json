@@ -1100,24 +1100,5 @@
     "iconUrl": "https://www.google.com/s2/favicons?domain=ramoflix.org&sz=128",
     "mainUrl": "https://ramoflix.org",
     "url": "https://raw.githubusercontent.com/SafaaSalam/Arabic-Nuvio/main/providers/ramoflix.js"
-  },
-  {
-    "id": "cineby",
-    "name": "Cineby",
-    "internalName": "Cineby",
-    "description": "Cineby — Watch Movies & TV Shows HD Online",
-    "version": 2,
-    "authors": [
-      "SafaaSalam"
-    ],
-    "language": "ar",
-    "status": 1,
-    "tvTypes": [
-      "Movie",
-      "TvSeries"
-    ],
-    "iconUrl": "https://www.google.com/s2/favicons?domain=cineby.ws&sz=128",
-    "mainUrl": "https://cineby.ws",
-    "url": "https://raw.githubusercontent.com/SafaaSalam/Arabic-Nuvio/main/providers/cineby.js"
   }
 ]

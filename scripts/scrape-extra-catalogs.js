@@ -22,7 +22,7 @@ const LOGOS = {
   moviesmod: fav("moviesmod.meme"), vegamovies: fav("1vegamovies.shop"), bollyflix: fav("bollyflix.church"), moviesdrive: fav("moviesdrive.cyou"),
   cimanow: fav("cimanow.cc"), aflamstream: fav("aflamstream.com"), qfilm: fav("a.qfilm.tv"), egybet: fav("egibest.info"),
   tukcima: fav("tukcima.com"), fasselhd: fav("fasselhd.com"), faselhd2: fav("fasel-hd.com"), egydeadca: fav("egydead.ca"),
-  qdrama: fav("w3.q-drama.com"), myseed: fav("m.myseed.tv"), ahwaktv: fav("yam.ahwaktv.net"), starzplay: fav("starzplay.com"), flixmomo: fav("flixmomo.city"), ramoflix: fav("ramoflix.org"), cineby: fav("cineby.ws"),
+  qdrama: fav("w3.q-drama.com"), myseed: fav("m.myseed.tv"), ahwaktv: fav("yam.ahwaktv.net"), starzplay: fav("starzplay.com"), flixmomo: fav("flixmomo.city"), ramoflix: fav("ramoflix.org"),
   cee: "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSNEnHalnMz2EfG48BZUI6iC86seq09uafFngG8gz1OWQ&s=10",
   "3isk": "https://3esk.onl/wp-content/uploads/2021/01/3isk-logo.png",
   alooytv: "https://fitnur.com/uploads/avatars/c5ae8dadf88bcea9549657ec451a1563.jpg",
@@ -334,38 +334,6 @@ function parseAflaam(html, base, cfg) {
   return list;
 }
 
-function parseCineby(html, base, cfg) {
-  const list = [];
-  if (!html) return list;
-  const parts = String(html).split(/<article\b[^>]*class=["'][^"']*content-card[^"']*["'][^>]*>/i).slice(1);
-  const seen = new Set();
-  for (const block of parts) {
-    const aM = block.match(/<a[^>]*href=["']([^"']+)["'][^>]*title=["']([^"']+)["'][^>]*>/i) ||
-               block.match(/<a[^>]*href=["']([^"']+)["'][^>]*>/i);
-    if (!aM || !aM[1]) continue;
-    const website = fixUrl(aM[1], base);
-    if (!website || seen.has(website)) continue;
-    seen.add(website);
-    const imgM = block.match(/<img[^>]*src=["']([^"']+)["'][^>]*>/i) || block.match(/data-src=["']([^"']+)["']/i);
-    if (!imgM || isPlaceholderImg(imgM[1]) || /no-poster\.svg/i.test(imgM[1])) continue;
-    const poster = fixUrl(imgM[1], base);
-    const titleRaw = aM[2] || (block.match(/alt=["']([^"']+)["']/i) || [])[1];
-    const title = cleanHtmlText(String(titleRaw || "").replace(/\s+poster$/i, ""));
-    if (!title || !poster) continue;
-    const meta = makeMetaItem({
-      id: `${cfg.prefix}_${slugOf(website)}`,
-      type: cfg.type,
-      name: title,
-      poster,
-      description: `${title} — ${cfg.arTitle}`,
-      logo: cfg.logo,
-      website
-    });
-    if (meta) list.push(meta);
-  }
-  return list;
-}
-
 function parse3iskMirror(html, base, logo, type = "series") {
   if (/eshq-series-card|loop-entry/i.test(html)) return parseEshq(html, base, logo, type);
   if (/block-post/i.test(html)) return parseAl3sk(html, base, logo, type);
@@ -593,10 +561,6 @@ const GENERIC_SOURCES = [
     arTitle: "رامو فليكس - أحدث الأفلام", enTitle: "RamoFlix Latest Movies", emoji: "🎬", logo: LOGOS.ramoflix, customParse: parseRamoflix },
   { id: "ramoflix_series", providerKey: "ramoflix", prefix: "ramoflix", group: "drama", type: "series", base: "https://ramoflix.org", pageUrl: (n) => (n > 1 ? `/category/tv-series/page/${n}/` : "/category/tv-series/"),
     arTitle: "رامو فليكس - أحدث المسلسلات", enTitle: "RamoFlix Latest Series", emoji: "📺", logo: LOGOS.ramoflix, customParse: parseRamoflix },
-  { id: "cineby_movies", providerKey: "cineby", prefix: "cineby", group: "drama", type: "movie", base: "https://cineby.ws", pageUrl: (n) => (n > 1 ? `/movies?page=${n}` : "/movies"),
-    arTitle: "سيني باي - أحدث الأفلام", enTitle: "Cineby Latest Movies", emoji: "🎬", logo: LOGOS.cineby, customParse: parseCineby },
-  { id: "cineby_series", providerKey: "cineby", prefix: "cineby", group: "drama", type: "series", base: "https://cineby.ws", pageUrl: (n) => (n > 1 ? `/tv?page=${n}` : "/tv"),
-    arTitle: "سيني باي - أحدث المسلسلات", enTitle: "Cineby Latest Series", emoji: "📺", logo: LOGOS.cineby, customParse: parseCineby },
   // ---- Counterparts so every source offers both Latest Movies and Latest Series
   { id: "aflaam_series", providerKey: "aflaam", prefix: "aflaam", group: "drama", type: "series", base: "https://aflaam.com", pageUrl: (n) => `/series${n > 1 ? `?page=${n}` : ""}`,
     arTitle: "أفلام - أحدث المسلسلات", enTitle: "Aflaam Latest Series", emoji: "📺", logo: LOGOS.aflaam, customParse: parseAflaam },
@@ -906,4 +870,4 @@ async function scrapeAllExtraCatalogs(options = {}) {
   };
 }
 
-module.exports = { alooyDomain, GENERIC_SOURCES, scrapeAllExtraCatalogs, buildSources, parse3isk, parseEshq, parseAl3sk, parse3iskMirror, parseRamoflix, parseCineby, parseAflaam, parseAlooy, parseAkwam, parseGeneric, ceeItemToMeta, LOGOS };
+module.exports = { alooyDomain, GENERIC_SOURCES, scrapeAllExtraCatalogs, buildSources, parse3isk, parseEshq, parseAl3sk, parse3iskMirror, parseRamoflix, parseAflaam, parseAlooy, parseAkwam, parseGeneric, ceeItemToMeta, LOGOS };

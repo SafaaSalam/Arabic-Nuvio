@@ -637,13 +637,25 @@ async function handleManifest(dataBase) {
       return cat;
     });
 
-  const resources = Array.isArray(base.resources) && base.resources.length > 0
+  const ensurePrefixes = (arr) => {
+    const out = Array.isArray(arr) ? arr.slice() : [];
+    if (!out.includes("cinebymom_")) out.push("cinebymom_");
+    return out;
+  };
+
+  const resources = (Array.isArray(base.resources) && base.resources.length > 0
     ? base.resources
-    : ["catalog", "meta", "stream"];
+    : ["catalog", "meta", "stream"]
+  ).map((r) => (r && typeof r === "object" && Array.isArray(r.idPrefixes)
+    ? { ...r, idPrefixes: ensurePrefixes(r.idPrefixes) }
+    : r));
+
+  const idPrefixes = Array.isArray(base.idPrefixes) ? ensurePrefixes(base.idPrefixes) : undefined;
 
   return jsonResponse({
     ...base,
     name: `${base.name || "Arabic Nuvio"} (Live)`,
+    ...(idPrefixes ? { idPrefixes } : {}),
     resources,
     catalogs,
   }, 200, 300);

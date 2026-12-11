@@ -69,8 +69,8 @@ const mocks = {
     },
   }),
   "https://ramoflix.org/source-priority-test/": `<source src="https://cdn.example.com/hls/720p/master.m3u8" />`,
-  "https://cinemana.shabakaty.cc/api/android/video/advancedSearch?videoTitle=Source%20Priority%20Test&level=0&page=0": JSON.stringify([
-    { nb: "999", kind: "1", ar_title: "Source Priority Test", en_title: "Source Priority Test", year: "2024" },
+  [`https://cinemana.shabakaty.cc/api/android/AdvancedSearch?level=0&videoTitle=Source%20Priority%20Test&staffTitle=Source%20Priority%20Test&year=1900,${new Date().getFullYear()}&page=0&type=movies&itemsPerPage=12`]: JSON.stringify([
+    { nb: "999", kind: "1", ar_title: "Source Priority Test", en_title: "Source Priority Test", imdbUrlRef: "tt9990001", year: "2024" },
   ]),
 };
 

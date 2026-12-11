@@ -32,13 +32,10 @@
     "witanime_",
     "animephoenix_",
     "replaymatch_",
-    "moviesmod_",
     "vegamovies_",
     "bollyflix_",
     "moviesdrive_",
-    "cimanow_",
     "aflamstream_",
-    "qfilm_",
     "egybet_",
     "tukcima_",
     "fasselhd_",
@@ -46,11 +43,10 @@
     "egydeadca_",
     "qdrama_",
     "myseed_",
-    "ahwaktv_",
     "starzplay_",
     "flixmomo_",
     "ramoflix_",
-    "cineby_"
+    "cinebymom_"
   ],
   "resources": [
     "catalog",
@@ -82,13 +78,10 @@
         "witanime_",
         "animephoenix_",
         "replaymatch_",
-        "moviesmod_",
         "vegamovies_",
         "bollyflix_",
         "moviesdrive_",
-        "cimanow_",
         "aflamstream_",
-        "qfilm_",
         "egybet_",
         "tukcima_",
         "fasselhd_",
@@ -96,11 +89,10 @@
         "egydeadca_",
         "qdrama_",
         "myseed_",
-        "ahwaktv_",
         "starzplay_",
         "flixmomo_",
         "ramoflix_",
-        "cineby_"
+        "cinebymom_"
       ]
     },
     {
@@ -131,13 +123,10 @@
         "witanime_",
         "animephoenix_",
         "replaymatch_",
-        "moviesmod_",
         "vegamovies_",
         "bollyflix_",
         "moviesdrive_",
-        "cimanow_",
         "aflamstream_",
-        "qfilm_",
         "egybet_",
         "tukcima_",
         "fasselhd_",
@@ -145,11 +134,10 @@
         "egydeadca_",
         "qdrama_",
         "myseed_",
-        "ahwaktv_",
         "starzplay_",
         "flixmomo_",
         "ramoflix_",
-        "cineby_"
+        "cinebymom_"
       ]
     }
   ],
@@ -481,32 +469,6 @@
     },
     {
       "type": "movie",
-      "id": "src_moviesmod_movies",
-      "name": "Moviesmod — Latest Movies",
-      "pageSize": 50,
-      "extra": [
-        {
-          "name": "skip",
-          "isRequired": false
-        }
-      ],
-      "showInHome": true
-    },
-    {
-      "type": "series",
-      "id": "src_moviesmod_series",
-      "name": "Moviesmod — Latest Series",
-      "pageSize": 50,
-      "extra": [
-        {
-          "name": "skip",
-          "isRequired": false
-        }
-      ],
-      "showInHome": true
-    },
-    {
-      "type": "movie",
       "id": "src_bollyflix_movies",
       "name": "Bollyflix — Latest Movies",
       "pageSize": 50,
@@ -637,32 +599,6 @@
     },
     {
       "type": "movie",
-      "id": "src_cineby_movies",
-      "name": "Cineby — Latest Movies",
-      "pageSize": 50,
-      "extra": [
-        {
-          "name": "skip",
-          "isRequired": false
-        }
-      ],
-      "showInHome": true
-    },
-    {
-      "type": "series",
-      "id": "src_cineby_series",
-      "name": "Cineby — Latest Series",
-      "pageSize": 50,
-      "extra": [
-        {
-          "name": "skip",
-          "isRequired": false
-        }
-      ],
-      "showInHome": true
-    },
-    {
-      "type": "movie",
       "id": "src_aflamstream_movies",
       "name": "AflamStream — Latest Movies",
       "pageSize": 50,
@@ -717,6 +653,32 @@
       "type": "series",
       "id": "src_flixmomo_series",
       "name": "FlixMomo — Latest Series",
+      "pageSize": 50,
+      "extra": [
+        {
+          "name": "skip",
+          "isRequired": false
+        }
+      ],
+      "showInHome": true
+    },
+    {
+      "type": "movie",
+      "id": "src_cinebymom_movies",
+      "name": "Cineby.mom — Latest Movies",
+      "pageSize": 50,
+      "extra": [
+        {
+          "name": "skip",
+          "isRequired": false
+        }
+      ],
+      "showInHome": true
+    },
+    {
+      "type": "series",
+      "id": "src_cinebymom_series",
+      "name": "Cineby.mom — Latest Series",
       "pageSize": 50,
       "extra": [
         {

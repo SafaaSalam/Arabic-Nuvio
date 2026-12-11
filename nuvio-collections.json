@@ -241,12 +241,12 @@
         "id": "folder-src_egybet_movies",
         "title": "EGYBET — Movies",
         "name": "EGYBET — Movies",
-        "coverImageUrl": "https://live.metahub.space/poster/small/tt48490521/img",
+        "coverImageUrl": "https://live.metahub.space/poster/small/tt37593192/img",
         "focusGifEnabled": true,
         "coverEmoji": "🎬",
         "tileShape": "POSTER",
         "hideTitle": false,
-        "heroBackdropUrl": "https://live.metahub.space/background/medium/tt48490521/img",
+        "heroBackdropUrl": "https://live.metahub.space/background/medium/tt37593192/img",
         "titleLogoUrl": "https://www.google.com/s2/favicons?domain=egibest.info&sz=128",
         "sources": [
           {
@@ -268,12 +268,12 @@
         "id": "folder-src_ramoflix_movies",
         "title": "RamoFlix — Movies",
         "name": "RamoFlix — Movies",
-        "coverImageUrl": "https://images.metahub.space/poster/small/tt39219651/img",
+        "coverImageUrl": "https://live.metahub.space/poster/small/tt34374553/img",
         "focusGifEnabled": true,
         "coverEmoji": "🎬",
         "tileShape": "POSTER",
         "hideTitle": false,
-        "heroBackdropUrl": "https://images.metahub.space/background/medium/tt39219651/img",
+        "heroBackdropUrl": "https://live.metahub.space/background/medium/tt34374553/img",
         "titleLogoUrl": "https://www.google.com/s2/favicons?domain=ramoflix.org&sz=128",
         "sources": [
           {
@@ -288,33 +288,6 @@
             "addonId": "org.nuvio.arabic.cinemana",
             "type": "movie",
             "catalogId": "src_ramoflix_movies"
-          }
-        ]
-      },
-      {
-        "id": "folder-src_cineby_movies",
-        "title": "Cineby — Movies",
-        "name": "Cineby — Movies",
-        "coverImageUrl": "https://images.metahub.space/poster/small/tt16995302/img",
-        "focusGifEnabled": true,
-        "coverEmoji": "🎬",
-        "tileShape": "POSTER",
-        "hideTitle": false,
-        "heroBackdropUrl": "https://images.metahub.space/background/medium/tt16995302/img",
-        "titleLogoUrl": "https://www.google.com/s2/favicons?domain=cineby.ws&sz=128",
-        "sources": [
-          {
-            "provider": "addon",
-            "addonId": "org.nuvio.arabic.cinemana",
-            "type": "movie",
-            "catalogId": "src_cineby_movies"
-          }
-        ],
-        "catalogSources": [
-          {
-            "addonId": "org.nuvio.arabic.cinemana",
-            "type": "movie",
-            "catalogId": "src_cineby_movies"
           }
         ]
       },
@@ -369,6 +342,33 @@
             "addonId": "org.nuvio.arabic.cinemana",
             "type": "movie",
             "catalogId": "src_flixmomo_movies"
+          }
+        ]
+      },
+      {
+        "id": "folder-src_cinebymom_movies",
+        "title": "Cineby.mom — Movies",
+        "name": "Cineby.mom — Movies",
+        "coverImageUrl": "https://images.metahub.space/poster/small/tt31378509/img",
+        "focusGifEnabled": true,
+        "coverEmoji": "🎬",
+        "tileShape": "POSTER",
+        "hideTitle": false,
+        "heroBackdropUrl": "https://images.metahub.space/background/medium/tt31378509/img",
+        "titleLogoUrl": "https://www.google.com/s2/favicons?domain=cineby.mom&sz=128",
+        "sources": [
+          {
+            "provider": "addon",
+            "addonId": "org.nuvio.arabic.cinemana",
+            "type": "movie",
+            "catalogId": "src_cinebymom_movies"
+          }
+        ],
+        "catalogSources": [
+          {
+            "addonId": "org.nuvio.arabic.cinemana",
+            "type": "movie",
+            "catalogId": "src_cinebymom_movies"
           }
         ]
       },
@@ -469,12 +469,12 @@
         "id": "folder-src_akwam_series",
         "title": "Akwam — Series",
         "name": "Akwam — Series",
-        "coverImageUrl": "https://img-akwam.dl365s.com/thumb/178x260/uploads/u98kz.webp",
+        "coverImageUrl": "https://img-akwam.dl365s.com/thumb/178x260/uploads/VH9Yg.webp",
         "focusGifEnabled": true,
         "coverEmoji": "📺",
         "tileShape": "POSTER",
         "hideTitle": false,
-        "heroBackdropUrl": "https://img-akwam.dl365s.com/thumb/178x260/uploads/u98kz.webp",
+        "heroBackdropUrl": "https://img-akwam.dl365s.com/thumb/178x260/uploads/VH9Yg.webp",
         "titleLogoUrl": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQ2vuGLv4zY3XpoN2jza2unCQ95xFfypfe-h3k3xteMbGxl7taw-ziXyNg&s=10",
         "sources": [
           {
@@ -496,12 +496,12 @@
         "id": "folder-src_5tv_series",
         "title": "5TV — Series",
         "name": "5TV — Series",
-        "coverImageUrl": "https://5tv.rest/wp-content/uploads/2026/12/lCWNdVLOXGFCEP9em00aKA0DLh9-768x1152.jpg",
+        "coverImageUrl": "https://live.metahub.space/poster/small/tt32750053/img",
         "focusGifEnabled": true,
         "coverEmoji": "📺",
         "tileShape": "POSTER",
         "hideTitle": false,
-        "heroBackdropUrl": "https://5tv.rest/wp-content/uploads/2026/12/lCWNdVLOXGFCEP9em00aKA0DLh9-768x1152.jpg",
+        "heroBackdropUrl": "https://live.metahub.space/background/medium/tt32750053/img",
         "titleLogoUrl": "https://raw.githubusercontent.com/SafaaSalam/Arabic-Nuvio/main/assets/icons/5tv.png",
         "sources": [
           {
@@ -604,12 +604,12 @@
         "id": "folder-src_egybet_series",
         "title": "EGYBET — Series",
         "name": "EGYBET — Series",
-        "coverImageUrl": "https://egybesttv.net/wp-content/uploads/2026/12/مسلسل-ليل-البنفسج-2-الحلقة-10-العاشرة-والاخيرة-22741-1.jpg",
+        "coverImageUrl": "https://egybesttv.net/wp-content/uploads/2026/12/برنامج-قسمة-و-نصيب-العروس-و-الحماة-الحلقة-120-22937.jpg",
         "focusGifEnabled": true,
         "coverEmoji": "📺",
         "tileShape": "POSTER",
         "hideTitle": false,
-        "heroBackdropUrl": "https://egybesttv.net/wp-content/uploads/2026/12/مسلسل-ليل-البنفسج-2-الحلقة-10-العاشرة-والاخيرة-22741-1.jpg",
+        "heroBackdropUrl": "https://egybesttv.net/wp-content/uploads/2026/12/برنامج-قسمة-و-نصيب-العروس-و-الحماة-الحلقة-120-22937.jpg",
         "titleLogoUrl": "https://www.google.com/s2/favicons?domain=egibest.info&sz=128",
         "sources": [
           {
@@ -631,12 +631,12 @@
         "id": "folder-src_ramoflix_series",
         "title": "RamoFlix — Series",
         "name": "RamoFlix — Series",
-        "coverImageUrl": "https://images.metahub.space/poster/small/tt36475261/img",
+        "coverImageUrl": "https://images.metahub.space/poster/small/tt35926686/img",
         "focusGifEnabled": true,
         "coverEmoji": "📺",
         "tileShape": "POSTER",
         "hideTitle": false,
-        "heroBackdropUrl": "https://images.metahub.space/background/medium/tt36475261/img",
+        "heroBackdropUrl": "https://images.metahub.space/background/medium/tt35926686/img",
         "titleLogoUrl": "https://www.google.com/s2/favicons?domain=ramoflix.org&sz=128",
         "sources": [
           {
@@ -651,33 +651,6 @@
             "addonId": "org.nuvio.arabic.cinemana",
             "type": "series",
             "catalogId": "src_ramoflix_series"
-          }
-        ]
-      },
-      {
-        "id": "folder-src_cineby_series",
-        "title": "Cineby — Series",
-        "name": "Cineby — Series",
-        "coverImageUrl": "https://images.metahub.space/poster/small/tt37433759/img",
-        "focusGifEnabled": true,
-        "coverEmoji": "📺",
-        "tileShape": "POSTER",
-        "hideTitle": false,
-        "heroBackdropUrl": "https://images.metahub.space/background/medium/tt37433759/img",
-        "titleLogoUrl": "https://www.google.com/s2/favicons?domain=cineby.ws&sz=128",
-        "sources": [
-          {
-            "provider": "addon",
-            "addonId": "org.nuvio.arabic.cinemana",
-            "type": "series",
-            "catalogId": "src_cineby_series"
-          }
-        ],
-        "catalogSources": [
-          {
-            "addonId": "org.nuvio.arabic.cinemana",
-            "type": "series",
-            "catalogId": "src_cineby_series"
           }
         ]
       },
@@ -712,12 +685,12 @@
         "id": "folder-src_flixmomo_series",
         "title": "FlixMomo — Series",
         "name": "FlixMomo — Series",
-        "coverImageUrl": "https://images.metahub.space/poster/small/tt7631058/img",
+        "coverImageUrl": "https://images.metahub.space/poster/small/tt7587890/img",
         "focusGifEnabled": true,
         "coverEmoji": "📺",
         "tileShape": "POSTER",
         "hideTitle": false,
-        "heroBackdropUrl": "https://images.metahub.space/background/medium/tt7631058/img",
+        "heroBackdropUrl": "https://images.metahub.space/background/medium/tt7587890/img",
         "titleLogoUrl": "https://www.google.com/s2/favicons?domain=flixmomo.city&sz=128",
         "sources": [
           {
@@ -732,6 +705,33 @@
             "addonId": "org.nuvio.arabic.cinemana",
             "type": "series",
             "catalogId": "src_flixmomo_series"
+          }
+        ]
+      },
+      {
+        "id": "folder-src_cinebymom_series",
+        "title": "Cineby.mom — Series",
+        "name": "Cineby.mom — Series",
+        "coverImageUrl": "https://live.metahub.space/poster/small/tt35685457/img",
+        "focusGifEnabled": true,
+        "coverEmoji": "📺",
+        "tileShape": "POSTER",
+        "hideTitle": false,
+        "heroBackdropUrl": "https://live.metahub.space/background/medium/tt35685457/img",
+        "titleLogoUrl": "https://www.google.com/s2/favicons?domain=cineby.mom&sz=128",
+        "sources": [
+          {
+            "provider": "addon",
+            "addonId": "org.nuvio.arabic.cinemana",
+            "type": "series",
+            "catalogId": "src_cinebymom_series"
+          }
+        ],
+        "catalogSources": [
+          {
+            "addonId": "org.nuvio.arabic.cinemana",
+            "type": "series",
+            "catalogId": "src_cinebymom_series"
           }
         ]
       },
@@ -768,7 +768,7 @@
     "id": "turkish-drama-collection",
     "title": "Turkish Drama",
     "name": "Turkish Drama",
-    "backdropImageUrl": "https://3iskk.xyz/wp-content/uploads/2026/12/coCanvmNLFhD07LrFPV8BMtRetS.jpg",
+    "backdropImageUrl": "https://3shq.net/wp-content/uploads/2026/09/images-3-244x300.jpg",
     "pinToTop": false,
     "focusGlowEnabled": true,
     "viewMode": "TABBED_GRID",
@@ -778,12 +778,12 @@
         "id": "folder-src_3isk_movies",
         "title": "3isk — Movies",
         "name": "3isk — Movies",
-        "coverImageUrl": "https://3iskk.xyz/wp-content/uploads/2026/12/coCanvmNLFhD07LrFPV8BMtRetS.jpg",
+        "coverImageUrl": "https://3shq.net/wp-content/uploads/2026/09/images-3-244x300.jpg",
         "focusGifEnabled": true,
         "coverEmoji": "🎬",
         "tileShape": "POSTER",
         "hideTitle": false,
-        "heroBackdropUrl": "https://3iskk.xyz/wp-content/uploads/2026/12/coCanvmNLFhD07LrFPV8BMtRetS.jpg",
+        "heroBackdropUrl": "https://3shq.net/wp-content/uploads/2026/09/images-3-244x300.jpg",
         "titleLogoUrl": "https://3esk.onl/wp-content/uploads/2021/01/3isk-logo.png",
         "sources": [
           {
@@ -805,12 +805,12 @@
         "id": "folder-src_3isk_series",
         "title": "3isk — Series",
         "name": "3isk — Series",
-        "coverImageUrl": "https://3iskk.xyz/wp-content/uploads/2026/12/mehmed-sultan-3.jpg",
+        "coverImageUrl": "https://3shq.net/wp-content/uploads/2026/10/images-239x300.jpg",
         "focusGifEnabled": true,
         "coverEmoji": "📺",
         "tileShape": "POSTER",
         "hideTitle": false,
-        "heroBackdropUrl": "https://3iskk.xyz/wp-content/uploads/2026/12/mehmed-sultan-3.jpg",
+        "heroBackdropUrl": "https://3shq.net/wp-content/uploads/2026/10/images-239x300.jpg",
         "titleLogoUrl": "https://3esk.onl/wp-content/uploads/2021/01/3isk-logo.png",
         "sources": [
           {
@@ -832,12 +832,12 @@
         "id": "folder-src_alooytv_series",
         "title": "AlooyTv — Series",
         "name": "AlooyTv — Series",
-        "coverImageUrl": "https://ch.alooy-tv.xyz/uploads/video_thumb/2011.jpg",
+        "coverImageUrl": "https://cj.alooy-tv.xyz/uploads/video_thumb/1971.jpg",
         "focusGifEnabled": true,
         "coverEmoji": "📺",
         "tileShape": "POSTER",
         "hideTitle": false,
-        "heroBackdropUrl": "https://ch.alooy-tv.xyz/uploads/video_thumb/2011.jpg",
+        "heroBackdropUrl": "https://cj.alooy-tv.xyz/uploads/video_thumb/1971.jpg",
         "titleLogoUrl": "https://fitnur.com/uploads/avatars/c5ae8dadf88bcea9549657ec451a1563.jpg",
         "sources": [
           {
@@ -979,12 +979,12 @@
         "id": "folder-src_qdrama_series",
         "title": "QDrama — Series",
         "name": "QDrama — Series",
-        "coverImageUrl": "https://hd.q-drama.com/uploads/thumbs/76f22a74-1.jpg",
+        "coverImageUrl": "https://images.metahub.space/poster/small/tt7441658/img",
         "focusGifEnabled": true,
         "coverEmoji": "📺",
         "tileShape": "POSTER",
         "hideTitle": false,
-        "heroBackdropUrl": "https://hd.q-drama.com/uploads/thumbs/76f22a74-1.jpg",
+        "heroBackdropUrl": "https://images.metahub.space/background/medium/tt7441658/img",
         "titleLogoUrl": "https://www.google.com/s2/favicons?domain=w3.q-drama.com&sz=128",
         "sources": [
           {
@@ -1045,12 +1045,12 @@
         "id": "folder-src_anime4up_series",
         "title": "Anime4Up — Series",
         "name": "Anime4Up — Series",
-        "coverImageUrl": "https://images.metahub.space/poster/small/tt7441658/img",
+        "coverImageUrl": "https://animee4up.com/wp-content/uploads/2026/10/bx195516-MJpUZlOberqH.jpg",
         "focusGifEnabled": true,
         "coverEmoji": "📺",
         "tileShape": "POSTER",
         "hideTitle": false,
-        "heroBackdropUrl": "https://images.metahub.space/background/medium/tt7441658/img",
+        "heroBackdropUrl": "https://animee4up.com/wp-content/uploads/2026/10/bx195516-MJpUZlOberqH.jpg",
         "titleLogoUrl": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcTkVDfHjqUpRyrWJjW8wUHH87BhSO6B9uxI-B80sAy_AQ&s=10",
         "sources": [
           {
@@ -1155,76 +1155,22 @@
     "id": "bollywood-international-collection",
     "title": "Bollywood & International",
     "name": "Bollywood & International",
-    "backdropImageUrl": "https://moviesmod.free/wp-content/uploads/2026/12/Download-How-to-Rob-a-Bank-English-Hindi.webp",
+    "backdropImageUrl": "https://bflixcdn.xyz/wp-content/uploads/2026/12/proxies-2026-multi-audio-english-hindi-spanish-movie.jpg",
     "pinToTop": false,
     "focusGlowEnabled": true,
     "viewMode": "TABBED_GRID",
     "showAllTab": true,
     "folders": [
       {
-        "id": "folder-src_moviesmod_movies",
-        "title": "Moviesmod — Movies",
-        "name": "Moviesmod — Movies",
-        "coverImageUrl": "https://moviesmod.free/wp-content/uploads/2026/12/Download-How-to-Rob-a-Bank-English-Hindi.webp",
-        "focusGifEnabled": true,
-        "coverEmoji": "🎬",
-        "tileShape": "POSTER",
-        "hideTitle": false,
-        "heroBackdropUrl": "https://moviesmod.free/wp-content/uploads/2026/12/Download-How-to-Rob-a-Bank-English-Hindi.webp",
-        "titleLogoUrl": "https://www.google.com/s2/favicons?domain=moviesmod.meme&sz=128",
-        "sources": [
-          {
-            "provider": "addon",
-            "addonId": "org.nuvio.arabic.cinemana",
-            "type": "movie",
-            "catalogId": "src_moviesmod_movies"
-          }
-        ],
-        "catalogSources": [
-          {
-            "addonId": "org.nuvio.arabic.cinemana",
-            "type": "movie",
-            "catalogId": "src_moviesmod_movies"
-          }
-        ]
-      },
-      {
-        "id": "folder-src_moviesmod_series",
-        "title": "Moviesmod — Series",
-        "name": "Moviesmod — Series",
-        "coverImageUrl": "https://moviesmod.free/wp-content/uploads/2026/10/Download-Hercai-Hindi-Turkish.webp",
-        "focusGifEnabled": true,
-        "coverEmoji": "📺",
-        "tileShape": "POSTER",
-        "hideTitle": false,
-        "heroBackdropUrl": "https://moviesmod.free/wp-content/uploads/2026/10/Download-Hercai-Hindi-Turkish.webp",
-        "titleLogoUrl": "https://www.google.com/s2/favicons?domain=moviesmod.meme&sz=128",
-        "sources": [
-          {
-            "provider": "addon",
-            "addonId": "org.nuvio.arabic.cinemana",
-            "type": "series",
-            "catalogId": "src_moviesmod_series"
-          }
-        ],
-        "catalogSources": [
-          {
-            "addonId": "org.nuvio.arabic.cinemana",
-            "type": "series",
-            "catalogId": "src_moviesmod_series"
-          }
-        ]
-      },
-      {
         "id": "folder-src_bollyflix_movies",
         "title": "Bollyflix — Movies",
         "name": "Bollyflix — Movies",
-        "coverImageUrl": "https://bflixcdn.xyz/wp-content/uploads/2026/12/klara-and-the-sun-2026-dual-audio-hindi-english-movie.jpg",
+        "coverImageUrl": "https://bflixcdn.xyz/wp-content/uploads/2026/12/proxies-2026-multi-audio-english-hindi-spanish-movie.jpg",
         "focusGifEnabled": true,
         "coverEmoji": "🎬",
         "tileShape": "POSTER",
         "hideTitle": false,
-        "heroBackdropUrl": "https://bflixcdn.xyz/wp-content/uploads/2026/12/klara-and-the-sun-2026-dual-audio-hindi-english-movie.jpg",
+        "heroBackdropUrl": "https://bflixcdn.xyz/wp-content/uploads/2026/12/proxies-2026-multi-audio-english-hindi-spanish-movie.jpg",
         "titleLogoUrl": "https://www.google.com/s2/favicons?domain=bollyflix.church&sz=128",
         "sources": [
           {

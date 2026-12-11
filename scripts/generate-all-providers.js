@@ -25,7 +25,7 @@ const FALLBACK_DOMAINS = {
   mycima: ["https://mycima.living"],
   shahid4u: ["https://sshahed4u.net", "https://shahed4u.im"],
   topcinema: ["https://topcinemaa.here"],
-  wecima: ["https://wecima.ac", "https://wecima.show"],
+  // no-op fallbacks removed for deleted dead providers
   egydead: ["https://egydead.live", "https://egydead.ca"],
   egy: ["https://egibest.be"],
   tuktukcima: ["https://www.tuktukcinemas.com", "https://tuktukcinemas.com", "https://tuktukhd.com"],
@@ -42,7 +42,7 @@ const FALLBACK_DOMAINS = {
   viu: [],
   shahidwbas: [],
   tuniflix: [],
-  tuniflexblog: [],
+  // deleted dead providers removed
   elif: ["https://n.elif.news"],
   anim3rb: [],
   anime4up: ["https://4k.qqv2tio.shop", "https://4f.pnsd77v.shop"],
@@ -50,8 +50,7 @@ const FALLBACK_DOMAINS = {
   animewitcher: [],
   witanime: [],
   "anime-phoenix": [],
-  animerift: [],
-  bristege: [],
+
   "dima-toon": [],
   replaymatch: [],
   youtube: [],
@@ -61,7 +60,7 @@ const FALLBACK_DOMAINS = {
   moviesdrive: ["https://new5.moviesdrive.cyou"],
   cimanow: [],
   aflamstream: [],
-  qfilm: [],
+
   egybet: ["https://egybest.be"],
   tukcima: [],
   fasselhd: [],
@@ -69,7 +68,7 @@ const FALLBACK_DOMAINS = {
   egydeadca: ["https://tv10.egydead.live"],
   qdrama: ["https://hd.q-drama.com", "https://w3.q-drama.com"],
   myseed: [],
-  ahwaktv: [],
+
   starzplay: [],
   flixmomo: ["https://flixmomo.digital"],
 };
@@ -176,17 +175,6 @@ const PROVIDERS_CATALOG = [
     supportedTypes: ["movie", "tv"],
     tvTypes: ["Movie", "TvSeries", "Anime"],
     searchPath: "/?s={query}",
-  },
-  {
-    id: "wecima",
-    name: "We Cima | وي سيما",
-    description: "We Cima — Arabic & Foreign Movies and TV Series",
-    version: "1.1.0",
-    mainUrl: "https://wecima.cloud",
-    logo: "https://wecima.ac/static/img/favicon.png",
-    supportedTypes: ["movie", "tv"],
-    tvTypes: ["Movie", "TvSeries"],
-    searchPath: "/search/{query}/",
   },
   {
     id: "egydead",
@@ -365,17 +353,6 @@ const PROVIDERS_CATALOG = [
     searchPath: "/?s={query}",
   },
   {
-    id: "tuniflexblog",
-    name: "TuniFlix Blog",
-    description: "TuniFlix Blog — Tunisian & Arabic Movies and Series",
-    version: "1.1.0",
-    mainUrl: "https://ttunflix.blogspot.com",
-    logo: "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSo47ccjaIfUnxJjGujQd6qTKTZH70W6LFeaFXht5TE8w&s",
-    supportedTypes: ["movie", "tv"],
-    tvTypes: ["Movie", "TvSeries"],
-    searchPath: "/feeds/posts/default?alt=json&q={query}&max-results=20",
-  },
-  {
     id: "elif",
     name: "Elif | إليف",
     description: "Elif News — Turkish, Arabic, Indian & Anime Series and Movies",
@@ -453,28 +430,6 @@ const PROVIDERS_CATALOG = [
     supportedTypes: ["movie", "tv"],
     tvTypes: ["Anime", "AnimeMovie"],
     searchPath: "/search/?q={query}",
-  },
-  {
-    id: "animerift",
-    name: "AnimeRift",
-    description: "AnimeRift — Arabic Subtitled Anime Streaming",
-    version: "1.1.0",
-    mainUrl: "https://gateway.embrassme.top/api/v4",
-    logo: RAW_BASE + "/assets/icons/animerift.png",
-    supportedTypes: ["movie", "tv"],
-    tvTypes: ["Anime"],
-    searchPath: "/anime/search?q={query}",
-  },
-  {
-    id: "bristege",
-    name: "Bristege | برستيج",
-    description: "Bristege — Arabic Series, Ramadan Shows & Movies",
-    version: "1.1.0",
-    mainUrl: "https://amd.brstej.com",
-    logo: "https://amd.brstej.com/22.png",
-    supportedTypes: ["movie", "tv"],
-    tvTypes: ["Movie", "TvSeries"],
-    searchPath: "/search.php?keywords={query}",
   },
   {
     id: "dima-toon",
@@ -580,17 +535,6 @@ const PROVIDERS_CATALOG = [
     searchPath: "/?s={query}",
   },
   {
-    id: "qfilm",
-    name: "CVN-QFilm",
-    description: "QFilm — Movies and series",
-    version: "1.0.0",
-    mainUrl: "https://a.qfilm.tv",
-    logo: "https://www.google.com/s2/favicons?domain=a.qfilm.tv&sz=128",
-    supportedTypes: ["movie", "tv"],
-    tvTypes: ["Movie", "TvSeries"],
-    searchPath: "/?s={query}",
-  },
-  {
     id: "egybet",
     name: "CVN-EGYBET",
     description: "EGYBET — Movies and series",
@@ -669,17 +613,6 @@ const PROVIDERS_CATALOG = [
     searchPath: "/?s={query}",
   },
   {
-    id: "ahwaktv",
-    name: "CVN-AhwakTV",
-    description: "AhwakTV — TV series",
-    version: "1.0.0",
-    mainUrl: "https://yam.ahwaktv.net",
-    logo: "https://www.google.com/s2/favicons?domain=yam.ahwaktv.net&sz=128",
-    supportedTypes: ["tv"],
-    tvTypes: ["TvSeries"],
-    searchPath: "/search.php?keywords={query}",
-  },
-  {
     id: "starzplay",
     name: "CVN-Starzplay",
     description: "Starzplay — Official streaming integration",
@@ -730,7 +663,7 @@ const GENERIC_SEARCH_PATHS = [
 
 // Providers that are APIs or video platforms: probing CMS-style search URLs is pointless there.
 const NO_GENERIC_SEARCH = new Set([
-  "youtube", "viu", "tuniflexblog", "egy", "animerift", "tvgarden", "replaymatch", "starzplay",
+  "youtube", "viu", "egy", "tvgarden", "replaymatch", "starzplay",
   "yacintv", "syria-live",
 ]);
 

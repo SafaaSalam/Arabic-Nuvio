@@ -586,6 +586,17 @@ async function handleManifest(dataBase) {
     "src_cinemana_series",
     "src_cineby_movies",
     "src_cineby_series",
+    "src_wecima_movies",
+    "src_wecima_series",
+    "src_tuniflexblog_movies",
+    "src_tuniflexblog_series",
+    "src_animerift_movies",
+    "src_animerift_series",
+    "src_bristege_movies",
+    "src_bristege_series",
+    "src_qfilm_movies",
+    "src_qfilm_series",
+    "src_ahwaktv_series",
   ]);
 
   const catalogs = [...searchCatalogs, ...(base.catalogs || [])]

@@ -177,25 +177,6 @@
     "url": "https://raw.githubusercontent.com/SafaaSalam/Arabic-Nuvio/main/providers/topcinema.js"
   },
   {
-    "id": "wecima",
-    "name": "We Cima | وي سيما",
-    "internalName": "We Cima | وي سيما",
-    "description": "We Cima — Arabic & Foreign Movies and TV Series",
-    "version": 2,
-    "authors": [
-      "SafaaSalam"
-    ],
-    "language": "ar",
-    "status": 1,
-    "tvTypes": [
-      "Movie",
-      "TvSeries"
-    ],
-    "iconUrl": "https://wecima.ac/static/img/favicon.png",
-    "mainUrl": "https://wecima.cloud",
-    "url": "https://raw.githubusercontent.com/SafaaSalam/Arabic-Nuvio/main/providers/wecima.js"
-  },
-  {
     "id": "egydead",
     "name": "EgyDead | ايجي ديد",
     "internalName": "EgyDead | ايجي ديد",
@@ -509,25 +490,6 @@
     "url": "https://raw.githubusercontent.com/SafaaSalam/Arabic-Nuvio/main/providers/tuniflix.js"
   },
   {
-    "id": "tuniflexblog",
-    "name": "TuniFlix Blog",
-    "internalName": "TuniFlix Blog",
-    "description": "TuniFlix Blog — Tunisian & Arabic Movies and Series",
-    "version": 2,
-    "authors": [
-      "SafaaSalam"
-    ],
-    "language": "ar",
-    "status": 1,
-    "tvTypes": [
-      "Movie",
-      "TvSeries"
-    ],
-    "iconUrl": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSo47ccjaIfUnxJjGujQd6qTKTZH70W6LFeaFXht5TE8w&s",
-    "mainUrl": "https://ttunflix.blogspot.com",
-    "url": "https://raw.githubusercontent.com/SafaaSalam/Arabic-Nuvio/main/providers/tuniflexblog.js"
-  },
-  {
     "id": "elif",
     "name": "Elif | إليف",
     "internalName": "Elif | إليف",
@@ -663,43 +625,6 @@
     "iconUrl": "https://yt3.googleusercontent.com/mBIIR5cqQC4Y-o7HaxbkJfs305X6tbHLSNPk6MRMCDJsH8xP0SfGhK-CBDpSmH95wSff9z99sg=s900-c-k-c0x00ffffff-no-rj",
     "mainUrl": "https://anime-phoenix.com",
     "url": "https://raw.githubusercontent.com/SafaaSalam/Arabic-Nuvio/main/providers/anime-phoenix.js"
-  },
-  {
-    "id": "animerift",
-    "name": "AnimeRift",
-    "internalName": "AnimeRift",
-    "description": "AnimeRift — Arabic Subtitled Anime Streaming",
-    "version": 2,
-    "authors": [
-      "SafaaSalam"
-    ],
-    "language": "ar",
-    "status": 1,
-    "tvTypes": [
-      "Anime"
-    ],
-    "iconUrl": "https://raw.githubusercontent.com/SafaaSalam/Arabic-Nuvio/main/assets/icons/animerift.png",
-    "mainUrl": "https://gateway.embrassme.top/api/v4",
-    "url": "https://raw.githubusercontent.com/SafaaSalam/Arabic-Nuvio/main/providers/animerift.js"
-  },
-  {
-    "id": "bristege",
-    "name": "Bristege | برستيج",
-    "internalName": "Bristege | برستيج",
-    "description": "Bristege — Arabic Series, Ramadan Shows & Movies",
-    "version": 2,
-    "authors": [
-      "SafaaSalam"
-    ],
-    "language": "ar",
-    "status": 1,
-    "tvTypes": [
-      "Movie",
-      "TvSeries"
-    ],
-    "iconUrl": "https://amd.brstej.com/22.png",
-    "mainUrl": "https://amd.brstej.com",
-    "url": "https://raw.githubusercontent.com/SafaaSalam/Arabic-Nuvio/main/providers/bristege.js"
   },
   {
     "id": "dima-toon",
@@ -876,25 +801,6 @@
     "url": "https://raw.githubusercontent.com/SafaaSalam/Arabic-Nuvio/main/providers/aflamstream.js"
   },
   {
-    "id": "qfilm",
-    "name": "CVN-QFilm",
-    "internalName": "CVN-QFilm",
-    "description": "QFilm — Movies and series",
-    "version": 2,
-    "authors": [
-      "SafaaSalam"
-    ],
-    "language": "ar",
-    "status": 1,
-    "tvTypes": [
-      "Movie",
-      "TvSeries"
-    ],
-    "iconUrl": "https://www.google.com/s2/favicons?domain=a.qfilm.tv&sz=128",
-    "mainUrl": "https://a.qfilm.tv",
-    "url": "https://raw.githubusercontent.com/SafaaSalam/Arabic-Nuvio/main/providers/qfilm.js"
-  },
-  {
     "id": "egybet",
     "name": "CVN-EGYBET",
     "internalName": "CVN-EGYBET",
@@ -1025,24 +931,6 @@
     "iconUrl": "https://www.google.com/s2/favicons?domain=m.myseed.tv&sz=128",
     "mainUrl": "https://m.myseed.tv",
     "url": "https://raw.githubusercontent.com/SafaaSalam/Arabic-Nuvio/main/providers/myseed.js"
-  },
-  {
-    "id": "ahwaktv",
-    "name": "CVN-AhwakTV",
-    "internalName": "CVN-AhwakTV",
-    "description": "AhwakTV — TV series",
-    "version": 2,
-    "authors": [
-      "SafaaSalam"
-    ],
-    "language": "ar",
-    "status": 1,
-    "tvTypes": [
-      "TvSeries"
-    ],
-    "iconUrl": "https://www.google.com/s2/favicons?domain=yam.ahwaktv.net&sz=128",
-    "mainUrl": "https://yam.ahwaktv.net",
-    "url": "https://raw.githubusercontent.com/SafaaSalam/Arabic-Nuvio/main/providers/ahwaktv.js"
   },
   {
     "id": "starzplay",

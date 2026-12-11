@@ -213,29 +213,6 @@
       "supportsExternalPlayer": true
     },
     {
-      "id": "wecima",
-      "name": "We Cima | وي سيما",
-      "description": "We Cima — Arabic & Foreign Movies and TV Series",
-      "version": "1.1.0",
-      "author": "SafaaSalam",
-      "supportedTypes": [
-        "movie",
-        "tv"
-      ],
-      "filename": "providers/wecima.js",
-      "enabled": true,
-      "logo": "https://wecima.ac/static/img/favicon.png",
-      "contentLanguage": [
-        "ar"
-      ],
-      "formats": [
-        "mp4",
-        "hls",
-        "m3u8"
-      ],
-      "supportsExternalPlayer": true
-    },
-    {
       "id": "egydead",
       "name": "EgyDead | ايجي ديد",
       "description": "EgyDead — Movies, Series, Dubbed & Subtitled Shows",
@@ -604,29 +581,6 @@
       "supportsExternalPlayer": true
     },
     {
-      "id": "tuniflexblog",
-      "name": "TuniFlix Blog",
-      "description": "TuniFlix Blog — Tunisian & Arabic Movies and Series",
-      "version": "1.1.0",
-      "author": "SafaaSalam",
-      "supportedTypes": [
-        "movie",
-        "tv"
-      ],
-      "filename": "providers/tuniflexblog.js",
-      "enabled": true,
-      "logo": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSo47ccjaIfUnxJjGujQd6qTKTZH70W6LFeaFXht5TE8w&s",
-      "contentLanguage": [
-        "ar"
-      ],
-      "formats": [
-        "mp4",
-        "hls",
-        "m3u8"
-      ],
-      "supportsExternalPlayer": true
-    },
-    {
       "id": "elif",
       "name": "Elif | إليف",
       "description": "Elif News — Turkish, Arabic, Indian & Anime Series and Movies",
@@ -777,52 +731,6 @@
       "filename": "providers/anime-phoenix.js",
       "enabled": true,
       "logo": "https://yt3.googleusercontent.com/mBIIR5cqQC4Y-o7HaxbkJfs305X6tbHLSNPk6MRMCDJsH8xP0SfGhK-CBDpSmH95wSff9z99sg=s900-c-k-c0x00ffffff-no-rj",
-      "contentLanguage": [
-        "ar"
-      ],
-      "formats": [
-        "mp4",
-        "hls",
-        "m3u8"
-      ],
-      "supportsExternalPlayer": true
-    },
-    {
-      "id": "animerift",
-      "name": "AnimeRift",
-      "description": "AnimeRift — Arabic Subtitled Anime Streaming",
-      "version": "1.1.0",
-      "author": "SafaaSalam",
-      "supportedTypes": [
-        "movie",
-        "tv"
-      ],
-      "filename": "providers/animerift.js",
-      "enabled": true,
-      "logo": "https://raw.githubusercontent.com/SafaaSalam/Arabic-Nuvio/main/assets/icons/animerift.png",
-      "contentLanguage": [
-        "ar"
-      ],
-      "formats": [
-        "mp4",
-        "hls",
-        "m3u8"
-      ],
-      "supportsExternalPlayer": true
-    },
-    {
-      "id": "bristege",
-      "name": "Bristege | برستيج",
-      "description": "Bristege — Arabic Series, Ramadan Shows & Movies",
-      "version": "1.1.0",
-      "author": "SafaaSalam",
-      "supportedTypes": [
-        "movie",
-        "tv"
-      ],
-      "filename": "providers/bristege.js",
-      "enabled": true,
-      "logo": "https://amd.brstej.com/22.png",
       "contentLanguage": [
         "ar"
       ],
@@ -1040,29 +948,6 @@
       "supportsExternalPlayer": true
     },
     {
-      "id": "qfilm",
-      "name": "CVN-QFilm",
-      "description": "QFilm — Movies and series",
-      "version": "1.0.0",
-      "author": "SafaaSalam",
-      "supportedTypes": [
-        "movie",
-        "tv"
-      ],
-      "filename": "providers/qfilm.js",
-      "enabled": true,
-      "logo": "https://www.google.com/s2/favicons?domain=a.qfilm.tv&sz=128",
-      "contentLanguage": [
-        "ar"
-      ],
-      "formats": [
-        "mp4",
-        "hls",
-        "m3u8"
-      ],
-      "supportsExternalPlayer": true
-    },
-    {
       "id": "egybet",
       "name": "CVN-EGYBET",
       "description": "EGYBET — Movies and series",
@@ -1212,28 +1097,6 @@
       "filename": "providers/myseed.js",
       "enabled": true,
       "logo": "https://www.google.com/s2/favicons?domain=m.myseed.tv&sz=128",
-      "contentLanguage": [
-        "ar"
-      ],
-      "formats": [
-        "mp4",
-        "hls",
-        "m3u8"
-      ],
-      "supportsExternalPlayer": true
-    },
-    {
-      "id": "ahwaktv",
-      "name": "CVN-AhwakTV",
-      "description": "AhwakTV — TV series",
-      "version": "1.0.0",
-      "author": "SafaaSalam",
-      "supportedTypes": [
-        "tv"
-      ],
-      "filename": "providers/ahwaktv.js",
-      "enabled": true,
-      "logo": "https://www.google.com/s2/favicons?domain=yam.ahwaktv.net&sz=128",
       "contentLanguage": [
         "ar"
       ],

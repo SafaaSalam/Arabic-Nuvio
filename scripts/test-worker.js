@@ -59,6 +59,19 @@ const mocks = {
     { videoUrl: "https://cdn.cee.test/1080.mp4", resolution: "1080p", container: "mp4" },
   ]),
   "https://cee.buzz/api/android/translationFiles/id/888": JSON.stringify([]),
+  [`${DATA_BASE}/addon/meta/movie/tt9990001.json`]: JSON.stringify({
+    meta: {
+      id: "tt9990001",
+      type: "movie",
+      name: "Source Priority Test",
+      website: "https://ramoflix.org/source-priority-test/",
+      imdb_id: "tt9990001",
+    },
+  }),
+  "https://ramoflix.org/source-priority-test/": `<source src="https://cdn.example.com/hls/720p/master.m3u8" />`,
+  "https://cinemana.shabakaty.cc/api/android/video/advancedSearch?videoTitle=Source%20Priority%20Test&level=0&page=0": JSON.stringify([
+    { nb: "999", kind: "1", ar_title: "Source Priority Test", en_title: "Source Priority Test", year: "2024" },
+  ]),
 };
 
 global.fetch = async (url) => {
@@ -163,6 +176,12 @@ global.fetch = async (url) => {
   const ceeData = await ceeRes.json();
   assert.strictEqual(ceeData.streams.length, 1);
   assert.strictEqual(ceeData.streams[0].url, "https://cdn.cee.test/1080.mp4");
+
+  // 6. Opening an item from a specific source (e.g. RamoFlix) prioritizes that source's streams first
+  const prioRes = await worker.fetch(new Request("https://worker.example/stream/movie/tt9990001.json"), { DATA_RAW_BASE: DATA_BASE });
+  const prioData = await prioRes.json();
+  assert.ok(prioData.streams.length >= 2, "expected RamoFlix + Cinemana streams");
+  assert.ok(prioData.streams[0].name.startsWith("RAMOFLIX"), `expected RAMOFLIX stream first, got ${prioData.streams[0].name}`);
 
   console.log("✅ cloudflare worker tests passed");
 })().catch((err) => {

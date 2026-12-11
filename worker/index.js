@@ -947,6 +947,45 @@ async function resolveQdramaPageUrl(titles, episode) {
   return null;
 }
 
+function detectSourceProvider(baseId, meta, targetUrl) {
+  if (baseId && baseId.includes("_")) {
+    const p = baseId.split("_")[0].toLowerCase();
+    if (p === "cine") return "cinemana";
+    if (p === "alooy") return "alooytv";
+    return p;
+  }
+  const hints = [targetUrl, meta && meta.website, meta && meta.logo].filter(Boolean).join(" ");
+  if (!hints) return null;
+  const rules = [
+    [/ramoflix/i, "ramoflix"],
+    [/flixmomo/i, "flixmomo"],
+    [/cineby\.mom/i, "cinebymom"],
+    [/cinemana/i, "cinemana"],
+    [/cee\.buzz/i, "cee"],
+    [/3shq|3isk|eshq|al3sk/i, "3isk"],
+    [/akwam|ak\.sv/i, "akwam"],
+    [/alooy/i, "alooytv"],
+    [/q-drama/i, "qdrama"],
+    [/krmz/i, "krmzy"],
+    [/myseed/i, "myseed"],
+    [/aflaam/i, "aflaam"],
+    [/lodynet/i, "lodynet"],
+    [/eseek|gesseh/i, "eseek"],
+    [/tuktuk/i, "tuktukcima"],
+    [/shahidwbas/i, "shahidwbas"],
+    [/fasel|fassel/i, "faselhd"],
+  ];
+  for (const [re, name] of rules) {
+    if (re.test(hints)) return name;
+  }
+  try {
+    const host = new URL(targetUrl || (meta && meta.website)).hostname.replace(/^www\./, "");
+    return host.split(".")[0].toLowerCase() || null;
+  } catch (_) {
+    return null;
+  }
+}
+
 async function handleStream(type, rawId, dataBase) {
   const id = decodeURIComponent(rawId);
   const parts = id.split(":");
@@ -1007,7 +1046,8 @@ async function handleStream(type, rawId, dataBase) {
       ? baseId.slice(5)
       : (/^cinebymom_(\d+)$/i.test(baseId) ? baseId.match(/^cinebymom_(\d+)$/i)[1] : shabakatyOpts.tmdbId));
 
-  const providerLabel = baseId.includes("_") ? baseId.split("_")[0].toUpperCase() : "Arabic Nuvio";
+  const sourceProvider = detectSourceProvider(baseId, meta, targetUrl);
+  const providerLabel = sourceProvider ? sourceProvider.toUpperCase() : "Arabic Nuvio";
   const [sourceRaw, cineStreams, ceeStreams, vixStreams] = await Promise.all([
     targetUrl ? resolveLiveStreamsFromPage(targetUrl, providerLabel) : Promise.resolve([]),
     (shabakatyOpts.imdbId || shabakatyOpts.titles.length)
@@ -1022,7 +1062,18 @@ async function handleStream(type, rawId, dataBase) {
   ]);
 
   const sourcePlayable = await filterPlayableStreams(sourceRaw);
-  const combined = [...cineStreams, ...ceeStreams, ...vixStreams, ...sourcePlayable];
+  let combined;
+  if (sourceProvider === "cinemana") {
+    combined = [...cineStreams, ...sourcePlayable, ...ceeStreams, ...vixStreams];
+  } else if (sourceProvider === "cee") {
+    combined = [...ceeStreams, ...sourcePlayable, ...cineStreams, ...vixStreams];
+  } else if (sourceProvider === "ramoflix" || sourceProvider === "flixmomo" || sourceProvider === "cinebymom") {
+    combined = [...sourcePlayable, ...vixStreams, ...cineStreams, ...ceeStreams];
+  } else if (sourceProvider) {
+    combined = [...sourcePlayable, ...cineStreams, ...ceeStreams, ...vixStreams];
+  } else {
+    combined = [...cineStreams, ...ceeStreams, ...vixStreams, ...sourcePlayable];
+  }
   if (combined.length > 0) {
     return jsonResponse({ streams: combined }, 200, 0);
   }

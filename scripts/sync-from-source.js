@@ -29,7 +29,7 @@ const RE3ARABI_RAW_BUILDS = "https://raw.githubusercontent.com/Abodabodd/re-3ara
 const CINEMANA_BASE_URL = "https://cinemana.shabakaty.cc";
 const CINEMANA_API = `${CINEMANA_BASE_URL}/api/android`;
 const ADDON_ID = "org.nuvio.arabic.cinemana";
-const LOCAL_ONLY_SOURCES = new Set(["cinemana", "cee", "cimanow", "egydeadca"]);
+const LOCAL_ONLY_SOURCES = new Set(["cinemana", "cee", "egydeadca"]);
 // Cinemana and CEE stay playback-only: their rows exist for the collections but are hidden from the home screen.
 const HIDDEN_HOME_PROVIDERS = new Set(["cinemana", "cee"]);
 
@@ -57,8 +57,8 @@ const PROVIDER_NAMES = {
   krmzy: "Krmzy", eseek: "Eseek", aia2tv: "Asia2TV", "5tv": "5TV", aflaam: "Aflaam", shahidwbas: "ShahidWBas",
   tuniflix: "TuniFlix", anim3rb: "Anime3rb", anime4up: "Anime4Up", animerco: "Animerco", witanime: "WitAnime",
   "anime-phoenix": "Anime Phoenix", replaymatch: "FullMatchShows",
-  moviesmod: "Moviesmod", vegamovies: "VegaMovies", bollyflix: "Bollyflix", moviesdrive: "MoviesDrive",
-  cimanow: "CimaNow", aflamstream: "AflamStream", egybet: "EGYBET",
+  vegamovies: "VegaMovies", bollyflix: "Bollyflix", moviesdrive: "MoviesDrive",
+  aflamstream: "AflamStream", egybet: "EGYBET",
   tukcima: "TukCima", fasselhd: "FasselHD", faselhd2: "FaselHD2", egydeadca: "EgyDead CA",
   qdrama: "QDrama", myseed: "MySeed", starzplay: "Starzplay", flixmomo: "FlixMomo", ramoflix: "RamoFlix"
 };
@@ -67,8 +67,8 @@ const PROVIDER_SUBTITLES = {
   tuktukcima: "Movies", lodynet: "Turkish & Asian Series", krmzy: "Turkish Series", eseek: "Turkish Series", aia2tv: "Asian Drama",
   "5tv": "Movies & Series", aflaam: "Arabic Movies", shahidwbas: "Arabic Series", tuniflix: "Movies", anim3rb: "Anime",
   anime4up: "Anime", animerco: "Anime", witanime: "Anime", "anime-phoenix": "Anime", replaymatch: "Football Replays",
-  moviesmod: "Hindi & English Movies", vegamovies: "Hindi & English Movies", bollyflix: "Hindi & English Movies", moviesdrive: "Hindi & English Movies",
-  cimanow: "Arabic Movies & Series", aflamstream: "Translated Movies", egybet: "Movies & Series",
+  vegamovies: "Hindi & English Movies", bollyflix: "Hindi & English Movies", moviesdrive: "Hindi & English Movies",
+  aflamstream: "Translated Movies", egybet: "Movies & Series",
   tukcima: "Movies & Series", fasselhd: "Movies & Series", faselhd2: "Movies & Series", egydeadca: "Movies & Series",
   qdrama: "Drama Series", myseed: "Movies & Series", starzplay: "Movies & Series", flixmomo: "Movies & Series", ramoflix: "Movies & Series"
 };
@@ -194,7 +194,7 @@ function isEpisodeLevelMetaId(id) {
 }
 
 function isLocalOnlySourceId(id) {
-  return /^(?:cine|cee|cimanow|egydeadca)_/i.test(String(id || ""));
+  return /^(?:cine|cee|egydeadca)_/i.test(String(id || ""));
 }
 
 // Index of every custom id that has at least one playable (http) link in its stream file(s)
@@ -1031,7 +1031,7 @@ async function main() {
   const restoreProviders = isLocalOnly
     ? [...new Set(Object.keys(PROVIDER_NAMES).map(canonicalSourceId))]
     : isCiSync
-      ? ["cee", "cimanow", "egydeadca"]
+      ? ["cee", "egydeadca"]
       : [];
   for (const provider of restoreProviders) {
     for (const type of ["movie", "series"]) {
@@ -1490,7 +1490,7 @@ async function main() {
         if (!fs.existsSync(dir)) continue;
         for (const f of fs.readdirSync(dir)) {
           if (isLocalOnlySourceId(f) && isCiSync) continue;
-          if (!/^(?:3isk|alooy|akwam|tuktukcima|lodynet|krmzy|eseek|aia2tv|5tv|aflaam|shahidwbas|tuniflix|anim3rb|anime4up|animerco|witanime|animephoenix|replaymatch|moviesmod|vegamovies|bollyflix|moviesdrive)_/.test(f)) continue;
+          if (!/^(?:3isk|alooy|akwam|tuktukcima|lodynet|krmzy|eseek|aia2tv|5tv|aflaam|shahidwbas|tuniflix|anim3rb|anime4up|animerco|witanime|animephoenix|replaymatch|vegamovies|bollyflix|moviesdrive)_/.test(f)) continue;
           const full = path.join(dir, f);
           if (!expectedMetaFiles.has(full)) { try { fs.unlinkSync(full); } catch (_) {} }
         }
@@ -1709,8 +1709,8 @@ async function main() {
     "tuktukcima_", "lodynet_", "krmzy_", "eseek_", "aia2tv_",
     "5tv_", "aflaam_", "shahidwbas_", "tuniflix_",
     "anim3rb_", "anime4up_", "animerco_", "witanime_", "animephoenix_",
-    "replaymatch_", "moviesmod_", "vegamovies_", "bollyflix_", "moviesdrive_",
-    "cimanow_", "aflamstream_", "egybet_", "tukcima_",
+    "replaymatch_", "vegamovies_", "bollyflix_", "moviesdrive_",
+    "aflamstream_", "egybet_", "tukcima_",
     "fasselhd_", "faselhd2_", "egydeadca_", "qdrama_", "myseed_",
     "starzplay_", "flixmomo_", "ramoflix_"
   ];
@@ -1797,14 +1797,14 @@ async function main() {
       id: "arabic-movies-collection",
       title: "Arabic & Translated Movies",
       pinToTop: true,
-      providers: new Set(["akwam", "aflaam", "shahidwbas", "myseed", "egybet", "tuniflix", "aflamstream", "fasselhd", "faselhd2", "tuktukcima", "tukcima", "cimanow", "egydeadca", "flixmomo", "ramoflix", "cinemana", "cee"]),
+      providers: new Set(["akwam", "aflaam", "shahidwbas", "myseed", "egybet", "tuniflix", "aflamstream", "fasselhd", "faselhd2", "tuktukcima", "tukcima", "egydeadca", "flixmomo", "ramoflix", "cinemana", "cee"]),
       types: new Set(["movie"])
     },
     {
       id: "arabic-series-collection",
       title: "Arabic & Translated Series",
       pinToTop: false,
-      providers: new Set(["akwam", "aflaam", "shahidwbas", "myseed", "egybet", "aflamstream", "fasselhd", "faselhd2", "5tv", "cimanow", "egydeadca", "flixmomo", "ramoflix", "cinemana", "cee"]),
+      providers: new Set(["akwam", "aflaam", "shahidwbas", "myseed", "egybet", "aflamstream", "fasselhd", "faselhd2", "5tv", "egydeadca", "flixmomo", "ramoflix", "cinemana", "cee"]),
       types: new Set(["series"])
     },
     {
@@ -1832,7 +1832,7 @@ async function main() {
       id: "bollywood-international-collection",
       title: "Bollywood & International",
       pinToTop: false,
-      providers: new Set(["moviesmod", "vegamovies", "bollyflix", "moviesdrive"]),
+      providers: new Set(["vegamovies", "bollyflix", "moviesdrive"]),
       types: new Set(["movie", "series"])
     },
     {

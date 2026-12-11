@@ -121,14 +121,14 @@ async function runTests() {
   const providerManifest = JSON.parse(fs.readFileSync(providerManifestPath, "utf8"));
   const pluginsList = JSON.parse(fs.readFileSync(pluginsPath, "utf8"));
   assert(providerManifest.name && providerManifest.version && Array.isArray(providerManifest.scrapers), "Invalid manifest.json structure");
-  assert(providerManifest.scrapers.length === 51, `Expected 51 providers in manifest.json, got ${providerManifest.scrapers.length}`);
-  assert(pluginsList.length === 51, `Expected 51 providers in plugins.json, got ${pluginsList.length}`);
+  assert(providerManifest.scrapers.length === 47, `Expected 47 providers in manifest.json, got ${providerManifest.scrapers.length}`);
+  assert(pluginsList.length === 47, `Expected 47 providers in plugins.json, got ${pluginsList.length}`);
 
   const expectedPriorityTop5 = ["cinemana", "cee", "3isk", "alooytv", "akwam"];
   const actualTop5 = providerManifest.scrapers.slice(0, 5).map(s => s.id);
   assert.deepStrictEqual(actualTop5, expectedPriorityTop5, `Top 5 priority sequence mismatch: ${actualTop5.join(", ")}`);
 
-  const newHubIds = ["cimanow", "aflamstream", "egybet", "tukcima", "fasselhd", "faselhd2", "egydeadca", "qdrama", "myseed", "starzplay", "flixmomo"];
+  const newHubIds = ["aflamstream", "egybet", "tukcima", "fasselhd", "faselhd2", "egydeadca", "qdrama", "myseed", "starzplay", "flixmomo"];
   const scraperIds = new Set(providerManifest.scrapers.map(s => s.id));
   for (const nid of newHubIds) {
     assert(scraperIds.has(nid), `Missing new arabic-cinema-hub provider: ${nid}`);

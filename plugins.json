@@ -192,7 +192,7 @@
       "TvSeries"
     ],
     "iconUrl": "https://yt3.googleusercontent.com/ytc/AIdro_kgVTM6DJtx3tcS4gkPOOPnwFXKNhsrFyMRigWOlWomuQ=s900-c-k-c0x00ffffff-no-rj",
-    "mainUrl": "https://tv10.egydead.live",
+    "mainUrl": "https://egydead.ca",
     "url": "https://raw.githubusercontent.com/SafaaSalam/Arabic-Nuvio/main/providers/egydead.js"
   },
   {
@@ -254,25 +254,6 @@
     "iconUrl": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQX1z-0NYyzyEiFs4q7X9c8SSBR6kJtVl7f7A&s",
     "mainUrl": "https://cimacub.com",
     "url": "https://raw.githubusercontent.com/SafaaSalam/Arabic-Nuvio/main/providers/cimaclub.js"
-  },
-  {
-    "id": "cimalight",
-    "name": "CimaLight | سيما لايت",
-    "internalName": "CimaLight | سيما لايت",
-    "description": "CimaLight — Featured Movies, Series & Latest Episodes",
-    "version": 2,
-    "authors": [
-      "SafaaSalam"
-    ],
-    "language": "ar",
-    "status": 1,
-    "tvTypes": [
-      "Movie",
-      "TvSeries"
-    ],
-    "iconUrl": "https://yt3.googleusercontent.com/n2PDvQiQVV00JjGsg66dvMZKmyoolvCeu59Xe40pmEvhiMNE1tHqKsoEY1IpfdNNXdlle4It=s900-c-k-c0x00ffffff-no-rj",
-    "mainUrl": "https://r.cimalight.co",
-    "url": "https://raw.githubusercontent.com/SafaaSalam/Arabic-Nuvio/main/providers/cimalight.js"
   },
   {
     "id": "cimatn",
@@ -490,26 +471,6 @@
     "url": "https://raw.githubusercontent.com/SafaaSalam/Arabic-Nuvio/main/providers/tuniflix.js"
   },
   {
-    "id": "elif",
-    "name": "Elif | إليف",
-    "internalName": "Elif | إليف",
-    "description": "Elif News — Turkish, Arabic, Indian & Anime Series and Movies",
-    "version": 2,
-    "authors": [
-      "SafaaSalam"
-    ],
-    "language": "ar",
-    "status": 1,
-    "tvTypes": [
-      "Movie",
-      "TvSeries",
-      "Anime"
-    ],
-    "iconUrl": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQq14Sk88U37tIhiRndbNczqn0ectswZly90f1oCa_zbg&s=10",
-    "mainUrl": "https://n.elif.news",
-    "url": "https://raw.githubusercontent.com/SafaaSalam/Arabic-Nuvio/main/providers/elif.js"
-  },
-  {
     "id": "anim3rb",
     "name": "Anime3rb | أنمي عرب",
     "internalName": "Anime3rb | أنمي عرب",
@@ -684,26 +645,6 @@
     "url": "https://raw.githubusercontent.com/SafaaSalam/Arabic-Nuvio/main/providers/youtube.js"
   },
   {
-    "id": "moviesmod",
-    "name": "Moviesmod",
-    "internalName": "Moviesmod",
-    "description": "Moviesmod (incl. TopMovies) — Hindi & English Movies and Web Series (from the CSX Cloudstream repo)",
-    "version": 2,
-    "authors": [
-      "SafaaSalam"
-    ],
-    "language": "ar",
-    "status": 1,
-    "tvTypes": [
-      "Movie",
-      "TvSeries",
-      "AsianDrama"
-    ],
-    "iconUrl": "https://www.google.com/s2/favicons?domain=moviesmod.meme&sz=128",
-    "mainUrl": "https://moviesmod.meme",
-    "url": "https://raw.githubusercontent.com/SafaaSalam/Arabic-Nuvio/main/providers/moviesmod.js"
-  },
-  {
     "id": "vegamovies",
     "name": "VegaMovies",
     "internalName": "VegaMovies",
@@ -762,25 +703,6 @@
     "iconUrl": "https://www.google.com/s2/favicons?domain=moviesdrive.cyou&sz=128",
     "mainUrl": "https://new1.moviesdrive.cyou",
     "url": "https://raw.githubusercontent.com/SafaaSalam/Arabic-Nuvio/main/providers/moviesdrive.js"
-  },
-  {
-    "id": "cimanow",
-    "name": "CVN-CimaNow",
-    "internalName": "CVN-CimaNow",
-    "description": "CimaNow — Arabic movies and series",
-    "version": 2,
-    "authors": [
-      "SafaaSalam"
-    ],
-    "language": "ar",
-    "status": 1,
-    "tvTypes": [
-      "Movie",
-      "TvSeries"
-    ],
-    "iconUrl": "https://www.google.com/s2/favicons?domain=cimanow.cc&sz=128",
-    "mainUrl": "https://cimanow.cc",
-    "url": "https://raw.githubusercontent.com/SafaaSalam/Arabic-Nuvio/main/providers/cimanow.js"
   },
   {
     "id": "aflamstream",
@@ -872,8 +794,8 @@
       "Movie",
       "TvSeries"
     ],
-    "iconUrl": "https://www.google.com/s2/favicons?domain=fasel-hd.com&sz=128",
-    "mainUrl": "https://www.fasel-hd.com",
+    "iconUrl": "https://www.google.com/s2/favicons?domain=fasel-hd.net&sz=128",
+    "mainUrl": "https://w.fasel-hd.net",
     "url": "https://raw.githubusercontent.com/SafaaSalam/Arabic-Nuvio/main/providers/faselhd2.js"
   },
   {

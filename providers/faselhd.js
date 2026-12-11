@@ -8,7 +8,7 @@
  */
 
 var DEFAULT_MAIN_URL = "https://fasel-hd.net";
-var FALLBACK_URLS = ["https://www.fasel-hd.co","https://www.fasel-hd.com"];
+var FALLBACK_URLS = ["https://w.fasel-hd.net","https://www.fasel-hd.co","https://web12116x.faselhdx.life"];
 var DOMAIN_CACHE = null;
 var DOMAIN_PROBED = false;
 var DEFAULT_TMDB_API_KEY = "8265bd1679663a7ea12ac168da84d2e8";

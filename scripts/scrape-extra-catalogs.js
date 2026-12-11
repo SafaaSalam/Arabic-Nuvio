@@ -19,9 +19,9 @@ const USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36
 const fav = (d) => `https://www.google.com/s2/favicons?domain=${d}&sz=128`;
 const REPO_SLUG = process.env.NUVIO_REPO_SLUG || process.env.GITHUB_REPOSITORY || "SafaaSalam/Arabic-Nuvio";
 const LOGOS = {
-  moviesmod: fav("moviesmod.meme"), vegamovies: fav("1vegamovies.shop"), bollyflix: fav("bollyflix.church"), moviesdrive: fav("moviesdrive.cyou"),
-  cimanow: fav("cimanow.cc"), aflamstream: fav("aflamstream.com"), egybet: fav("egibest.info"),
-  tukcima: fav("tukcima.com"), fasselhd: fav("fasselhd.com"), faselhd2: fav("fasel-hd.com"), egydeadca: fav("egydead.ca"),
+  vegamovies: fav("1vegamovies.shop"), bollyflix: fav("bollyflix.church"), moviesdrive: fav("moviesdrive.cyou"),
+  aflamstream: fav("aflamstream.com"), egybet: fav("egibest.info"),
+  tukcima: fav("tukcima.com"), fasselhd: fav("fasselhd.com"), faselhd2: fav("w.fasel-hd.net"), egydeadca: fav("egydead.ca"),
   qdrama: fav("w3.q-drama.com"), myseed: fav("m.myseed.tv"), starzplay: fav("starzplay.com"), flixmomo: fav("flixmomo.city"), ramoflix: fav("ramoflix.org"),
   cee: "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSNEnHalnMz2EfG48BZUI6iC86seq09uafFngG8gz1OWQ&s=10",
   "3isk": "https://3esk.onl/wp-content/uploads/2021/01/3isk-logo.png",
@@ -520,12 +520,6 @@ const GENERIC_SOURCES = [
   // ---- Hindi / English movie sites from the CSX Cloudstream repository (github.com/SaurabhKaperwan/CSX, GPL-3.0).
   // Domains and page layouts follow that repository. These sites have no direct in-app links (download hosts only),
   // so they are browse-only (noResolve) and their detail pages are searched by the provider plugins.
-  { id: "moviesmod_movies", providerKey: "moviesmod", prefix: "moviesmod", group: "hindi", noResolve: true, type: "movie", base: "https://moviesmod.free", bases: ["https://moviesmod.free", "https://moviesmod.meme"], pageUrl: (n) => `/movies/page/${n}/`,
-    arTitle: "موفيز مود - أحدث الأفلام", enTitle: "Moviesmod Latest Movies", emoji: "🎬", logo: LOGOS.moviesmod,
-    itemRegex: /<article\b[\s\S]*?<\/article>/gi },
-  { id: "moviesmod_series", providerKey: "moviesmod", prefix: "moviesmod", group: "hindi", noResolve: true, type: "series", base: "https://moviesmod.free", bases: ["https://moviesmod.free", "https://moviesmod.meme"], pageUrl: (n) => `/web-series/on-going/page/${n}/`,
-    arTitle: "موفيز مود - أحدث المسلسلات", enTitle: "Moviesmod Latest Web Series", emoji: "📺", logo: LOGOS.moviesmod,
-    itemRegex: /<article\b[\s\S]*?<\/article>/gi },
   { id: "vegamovies_movies", disabled: true, providerKey: "vegamovies", prefix: "vegamovies", group: "hindi", noResolve: true, type: "movie", base: "https://1vegamovies.shop", pageUrl: (n) => `/page/${n}/`,
     arTitle: "فيغا موفيز - أحدث الأفلام", enTitle: "VegaMovies Latest Movies", emoji: "🎬", logo: LOGOS.vegamovies,
     itemRegex: /<a\b[^>]*>(?:(?!<\/a>)[\s\S])*?<img[\s\S]*?<\/a>/gi, titleRegex: /<img[^>]*alt=["']([^"']+)["']/i, keep: (t) => !SERIES_RE.test(t) },
@@ -598,24 +592,18 @@ const GENERIC_SOURCES = [
   { id: "fasselhd_series", disabled: true, providerKey: "fasselhd", prefix: "fasselhd", group: "drama", type: "series", base: "https://fasselhd.com", pageUrl: (n) => (n > 1 ? `/series?page=${n}` : "/series"),
     arTitle: "فاصل إعلاني - أحدث المسلسلات", enTitle: "FasselHD Latest Series", emoji: "📺", logo: LOGOS.fasselhd,
     itemRegex: /<(?:article|div)[^>]*class=["'][^"']*(?:postDiv|movie-card|post)[^"']*["'][^>]*>[\s\S]*?<\/(?:article|div)>/gi },
-  { id: "cimanow_movies", disabled: true, providerKey: "cimanow", prefix: "cimanow", group: "drama", type: "movie", base: "https://cimanow.cc", pageUrl: (n) => `/category/%d8%a7%d9%81%d9%84%d8%a7%d9%85-%d9%85%d8%aa%d8%b1%d8%ac%d9%85%d8%a9/page/${n}/`,
-    arTitle: "سيما ناو - أحدث الأفلام", enTitle: "CimaNow Latest Movies", emoji: "🎬", logo: LOGOS.cimanow,
-    itemRegex: /<article\b[\s\S]*?<\/article>/gi },
-  { id: "cimanow_series", disabled: true, providerKey: "cimanow", prefix: "cimanow", group: "drama", type: "series", base: "https://cimanow.cc", pageUrl: (n) => `/category/%d9%85%d8%b3%d9%84%d8%b3%d9%84%d8%a7%d8%aa/page/${n}/`,
-    arTitle: "سيما ناو - أحدث المسلسلات", enTitle: "CimaNow Latest Series", emoji: "📺", logo: LOGOS.cimanow,
-    itemRegex: /<article\b[\s\S]*?<\/article>/gi },
-  { id: "faselhd2_movies", disabled: true, providerKey: "faselhd2", prefix: "faselhd2", group: "drama", type: "movie", base: "https://www.fasel-hd.co", bases: ["https://www.fasel-hd.co", "https://fasel-hd.net", "https://www.fasel-hd.com"], pageUrl: (n) => `/movies/page/${n}`,
+  { id: "faselhd2_movies", disabled: true, providerKey: "faselhd2", prefix: "faselhd2", group: "drama", type: "movie", base: "https://w.fasel-hd.net", bases: ["https://w.fasel-hd.net", "https://www.fasel-hd.co", "https://web12116x.faselhdx.life"], pageUrl: (n) => `/movies/page/${n}`,
     arTitle: "فاصل إعلاني 2 - أحدث الأفلام", enTitle: "FaselHD2 Latest Movies", emoji: "🎬", logo: LOGOS.faselhd2,
     itemRegex: /<div[^>]*class=["'][^"']*postDiv[^"']*["'][^>]*>[\s\S]*?<\/a>\s*<\/div>/gi,
     titleRegex: /alt=["']([^"']+)["']/i },
-  { id: "faselhd2_series", disabled: true, providerKey: "faselhd2", prefix: "faselhd2", group: "drama", type: "series", base: "https://www.fasel-hd.co", bases: ["https://www.fasel-hd.co", "https://fasel-hd.net", "https://www.fasel-hd.com"], pageUrl: (n) => `/series/page/${n}`,
+  { id: "faselhd2_series", disabled: true, providerKey: "faselhd2", prefix: "faselhd2", group: "drama", type: "series", base: "https://w.fasel-hd.net", bases: ["https://w.fasel-hd.net", "https://www.fasel-hd.co", "https://web12116x.faselhdx.life"], pageUrl: (n) => `/series/page/${n}`,
     arTitle: "فاصل إعلاني 2 - أحدث المسلسلات", enTitle: "FaselHD2 Latest Series", emoji: "📺", logo: LOGOS.faselhd2,
     itemRegex: /<div[^>]*class=["'][^"']*postDiv[^"']*["'][^>]*>[\s\S]*?<\/a>\s*<\/div>/gi,
     titleRegex: /alt=["']([^"']+)["']/i },
-  { id: "egydeadca_movies", disabled: true, providerKey: "egydeadca", prefix: "egydeadca", group: "drama", type: "movie", base: "https://egydead.ca", bases: ["https://egydead.ca", "https://tv10.egydead.live"], pageUrl: (n) => `/category/movies/page/${n}/`,
+  { id: "egydeadca_movies", disabled: true, providerKey: "egydeadca", prefix: "egydeadca", group: "drama", type: "movie", base: "https://egydead.ca", bases: ["https://egydead.ca"], pageUrl: (n) => `/category/movies/page/${n}/`,
     arTitle: "ايجي ديد CA - أحدث الأفلام", enTitle: "EgyDead CA Latest Movies", emoji: "🎬", logo: LOGOS.egydeadca,
     itemRegex: /<li[^>]*class=["'][^"']*movieItem[^"']*["'][^>]*>[\s\S]*?<\/li>/gi },
-  { id: "egydeadca_series", disabled: true, providerKey: "egydeadca", prefix: "egydeadca", group: "drama", type: "series", base: "https://egydead.ca", bases: ["https://egydead.ca", "https://tv10.egydead.live"], pageUrl: (n) => `/category/series/page/${n}/`,
+  { id: "egydeadca_series", disabled: true, providerKey: "egydeadca", prefix: "egydeadca", group: "drama", type: "series", base: "https://egydead.ca", bases: ["https://egydead.ca"], pageUrl: (n) => `/category/series/page/${n}/`,
     arTitle: "ايجي ديد CA - أحدث المسلسلات", enTitle: "EgyDead CA Latest Series", emoji: "📺", logo: LOGOS.egydeadca,
     itemRegex: /<li[^>]*class=["'][^"']*movieItem[^"']*["'][^>]*>[\s\S]*?<\/li>/gi },
   { id: "starzplay_movies", disabled: true, providerKey: "starzplay", prefix: "starzplay", group: "drama", type: "movie", base: "https://starzplay.com/ar", pageUrl: () => "/", paginated: false,
@@ -770,7 +758,7 @@ async function runPool(tasks, concurrency) {
  * -------------------------------------------------------------------------- */
 const CSX_UTILS_URL = "https://raw.githubusercontent.com/SaurabhKaperwan/Utils/refs/heads/main/urls.json";
 const CSX_PLUGINS_URL = "https://raw.githubusercontent.com/SaurabhKaperwan/CSX/builds/plugins.json";
-const CSX_SITES = ["moviesmod", "vegamovies", "bollyflix", "moviesdrive"];
+const CSX_SITES = ["vegamovies", "bollyflix", "moviesdrive"];
 const CSX_KNOWN_EXTENSIONS = ["Bollyflix", "CineStream", "MoviesDrive", "Moviesmod", "VegaMovies"];
 
 async function refreshCsxDomains() {

@@ -7,7 +7,7 @@
  * - NuvioMobile (QuickJS 1.0.15)
  */
 
-var DEFAULT_MAIN_URL = "https://tv10.egydead.live";
+var DEFAULT_MAIN_URL = "https://egydead.ca";
 var FALLBACK_URLS = ["https://egydead.live","https://egydead.ca"];
 var DOMAIN_CACHE = null;
 var DOMAIN_PROBED = false;

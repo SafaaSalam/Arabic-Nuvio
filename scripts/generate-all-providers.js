@@ -21,7 +21,7 @@ const FALLBACK_DOMAINS = {
   "3isk": ["https://eshq.cam", "https://al3sk.online"],
   alooytv: ["https://cf.alooy-tv.xyz", "https://cb.alooy-tv.xyz", "https://ga.alooytv16.xyz"],
   akwam: ["https://akwam.ss", "https://akwam.live"],
-  faselhd: ["https://www.fasel-hd.co", "https://www.fasel-hd.com"],
+  faselhd: ["https://w.fasel-hd.net", "https://www.fasel-hd.co", "https://web12116x.faselhdx.life"],
   mycima: ["https://mycima.living"],
   shahid4u: ["https://sshahed4u.net", "https://shahed4u.im"],
   topcinema: ["https://topcinemaa.here"],
@@ -30,7 +30,7 @@ const FALLBACK_DOMAINS = {
   egy: ["https://egibest.be"],
   tuktukcima: ["https://www.tuktukcinemas.com", "https://tuktukcinemas.com", "https://tuktukhd.com"],
   cimaclub: [],
-  cimalight: ["https://cimalight.co"],
+
   cimatn: [],
   lodynet: [],
   krmzy: ["https://krmzy.cam"],
@@ -43,7 +43,7 @@ const FALLBACK_DOMAINS = {
   shahidwbas: [],
   tuniflix: [],
   // deleted dead providers removed
-  elif: ["https://n.elif.news"],
+
   anim3rb: [],
   anime4up: ["https://4k.qqv2tio.shop", "https://4f.pnsd77v.shop"],
   animerco: ["https://jet.animerco.org"],
@@ -54,18 +54,18 @@ const FALLBACK_DOMAINS = {
   "dima-toon": [],
   replaymatch: [],
   youtube: [],
-  moviesmod: [],
+
   vegamovies: [],
   bollyflix: ["https://new1.bollyflix.tours"],
   moviesdrive: ["https://new5.moviesdrive.cyou"],
-  cimanow: [],
+
   aflamstream: [],
 
   egybet: ["https://egybest.be"],
   tukcima: [],
   fasselhd: [],
   faselhd2: ["https://www.fasel-hd.co", "https://fasel-hd.net"],
-  egydeadca: ["https://tv10.egydead.live"],
+  egydeadca: ["https://egydead.ca"],
   qdrama: ["https://hd.q-drama.com", "https://w3.q-drama.com"],
   myseed: [],
 
@@ -181,7 +181,7 @@ const PROVIDERS_CATALOG = [
     name: "EgyDead | ايجي ديد",
     description: "EgyDead — Movies, Series, Dubbed & Subtitled Shows",
     version: "1.1.0",
-    mainUrl: "https://tv10.egydead.live",
+    mainUrl: "https://egydead.ca",
     logo: "https://yt3.googleusercontent.com/ytc/AIdro_kgVTM6DJtx3tcS4gkPOOPnwFXKNhsrFyMRigWOlWomuQ=s900-c-k-c0x00ffffff-no-rj",
     supportedTypes: ["movie", "tv"],
     tvTypes: ["Movie", "TvSeries"],
@@ -219,17 +219,6 @@ const PROVIDERS_CATALOG = [
     supportedTypes: ["movie", "tv"],
     tvTypes: ["Movie", "TvSeries"],
     searchPath: "/?s={query}",
-  },
-  {
-    id: "cimalight",
-    name: "CimaLight | سيما لايت",
-    description: "CimaLight — Featured Movies, Series & Latest Episodes",
-    version: "1.1.0",
-    mainUrl: "https://r.cimalight.co",
-    logo: "https://yt3.googleusercontent.com/n2PDvQiQVV00JjGsg66dvMZKmyoolvCeu59Xe40pmEvhiMNE1tHqKsoEY1IpfdNNXdlle4It=s900-c-k-c0x00ffffff-no-rj",
-    supportedTypes: ["movie", "tv"],
-    tvTypes: ["Movie", "TvSeries"],
-    searchPath: "/search.php?keywords={query}",
   },
   {
     id: "cimatn",
@@ -352,17 +341,6 @@ const PROVIDERS_CATALOG = [
     tvTypes: ["Movie", "TvSeries"],
     searchPath: "/?s={query}",
   },
-  {
-    id: "elif",
-    name: "Elif | إليف",
-    description: "Elif News — Turkish, Arabic, Indian & Anime Series and Movies",
-    version: "1.1.0",
-    mainUrl: "https://n.elif.news",
-    logo: "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQq14Sk88U37tIhiRndbNczqn0ectswZly90f1oCa_zbg&s=10",
-    supportedTypes: ["movie", "tv"],
-    tvTypes: ["Movie", "TvSeries", "Anime"],
-    searchPath: "/search.php?keywords={query}",
-  },
 
   // === ANIME & CARTOON PROVIDERS ===
   {
@@ -467,17 +445,6 @@ const PROVIDERS_CATALOG = [
     searchPath: "/results?search_query={query}",
   },
   {
-    id: "moviesmod",
-    name: "Moviesmod",
-    description: "Moviesmod (incl. TopMovies) — Hindi & English Movies and Web Series (from the CSX Cloudstream repo)",
-    version: "1.0.0",
-    mainUrl: "https://moviesmod.meme",
-    logo: "https://www.google.com/s2/favicons?domain=moviesmod.meme&sz=128",
-    supportedTypes: ["movie", "tv"],
-    tvTypes: ["Movie", "TvSeries", "AsianDrama"],
-    searchPath: "/search/{query}",
-  },
-  {
     id: "vegamovies",
     name: "VegaMovies",
     description: "VegaMovies — Hindi & English Movies and Web Series (from the CSX Cloudstream repo)",
@@ -512,17 +479,6 @@ const PROVIDERS_CATALOG = [
   },
 
   // === ARABIC CINEMA HUB PROVIDERS ===
-  {
-    id: "cimanow",
-    name: "CVN-CimaNow",
-    description: "CimaNow — Arabic movies and series",
-    version: "1.0.0",
-    mainUrl: "https://cimanow.cc",
-    logo: "https://www.google.com/s2/favicons?domain=cimanow.cc&sz=128",
-    supportedTypes: ["movie", "tv"],
-    tvTypes: ["Movie", "TvSeries"],
-    searchPath: "/?s={query}",
-  },
   {
     id: "aflamstream",
     name: "CVN-AflamStream",
@@ -572,8 +528,8 @@ const PROVIDERS_CATALOG = [
     name: "CVN-FaselHD",
     description: "FaselHD — Alternative FaselHD source",
     version: "1.0.0",
-    mainUrl: "https://www.fasel-hd.com",
-    logo: "https://www.google.com/s2/favicons?domain=fasel-hd.com&sz=128",
+    mainUrl: "https://w.fasel-hd.net",
+    logo: "https://www.google.com/s2/favicons?domain=fasel-hd.net&sz=128",
     supportedTypes: ["movie", "tv"],
     tvTypes: ["Movie", "TvSeries"],
     searchPath: "/?s={query}",

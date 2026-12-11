@@ -597,6 +597,14 @@ async function handleManifest(dataBase) {
     "src_qfilm_movies",
     "src_qfilm_series",
     "src_ahwaktv_series",
+    "src_cimalight_movies",
+    "src_cimalight_series",
+    "src_elif_movies",
+    "src_elif_series",
+    "src_moviesmod_movies",
+    "src_moviesmod_series",
+    "src_cimanow_movies",
+    "src_cimanow_series",
   ]);
 
   const catalogs = [...searchCatalogs, ...(base.catalogs || [])]
@@ -637,7 +645,6 @@ const SEARCH_CATALOG_POOL = {
     "src_cinemana_movies",
     "src_tuktukcima_movies",
     "src_bollyflix_movies",
-    "src_moviesmod_movies",
     "src_moviesdrive_movies",
   ],
   series: [

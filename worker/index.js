@@ -1260,24 +1260,30 @@ export default {
         const catPath = type === "movie"
           ? "/category/%D8%A7%D9%81%D9%84%D8%A7%D9%85-%D8%A7%D8%AC%D9%86%D8%A8%D9%8A"
           : "/category/%D9%85%D8%B3%D9%84%D8%B3%D9%84%D8%A7%D8%AA-%D8%A7%D8%AC%D9%86%D8%A8%D9%8A";
-        const r = await fetchTextSafe(`https://egybeest.com${catPath}${page > 1 ? `?page=${page}` : ""}`, "https://egybeest.com/", 6500);
+        let r = await fetchTextSafe(`https://egybeest.com${catPath}${page > 1 ? `?page=${page}` : ""}`, "https://egybeest.com/", 8500);
+        if (!r || !r.text) {
+          r = await fetchTextSafe(`https://egybeest.cam${catPath}${page > 1 ? `?page=${page}` : ""}`, "https://egybeest.cam/", 8500);
+        }
         if (r && r.text) {
+          const baseOrigin = new URL(r.url || "https://egybeest.com").origin;
           const metas = [];
           const seen = new Set();
           for (const m of r.text.matchAll(/<a[^>]*href=["']([^"']+)["'][^>]*class=["'][^"']*show-card[^"']*["'][^>]*>([\s\S]*?)<\/a>/gi)) {
-            const website = absUrl(m[1], "https://egybeest.com");
+            const website = absUrl(m[1], baseOrigin);
             if (!website || seen.has(website)) continue;
             seen.add(website);
             const imgM = m[2].match(/<img[^>]*src=["']([^"']+)["']/i);
             const altM = m[2].match(/alt=["']([^"']+)["']/i);
             if (!imgM || !altM) continue;
-            const slug = new URL(website).pathname.replace(/^\/+|\/+$/g, "").replace(/\//g, "__");
+            let rawPath = new URL(website).pathname;
+            try { rawPath = decodeURIComponent(rawPath); } catch (_) {}
+            const slug = rawPath.replace(/^\/+|\/+$/g, "").replace(/\//g, "__");
             const enc = slug.replace(/[^A-Za-z0-9._-]/g, (ch) => encodeURIComponent(ch).replace(/%/g, "~"));
             metas.push({
               id: `egybeest_${enc}`,
               type,
               name: altM[1].trim(),
-              poster: absUrl(imgM[1], "https://egybeest.com"),
+              poster: absUrl(imgM[1], baseOrigin),
               posterShape: "poster",
               website,
             });

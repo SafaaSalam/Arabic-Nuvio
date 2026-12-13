@@ -38,7 +38,6 @@
     "aflamstream_",
     "egybet_",
     "tukcima_",
-    "fasselhd_",
     "faselhd2_",
     "egydeadca_",
     "qdrama_",
@@ -84,7 +83,6 @@
         "aflamstream_",
         "egybet_",
         "tukcima_",
-        "fasselhd_",
         "faselhd2_",
         "egydeadca_",
         "qdrama_",
@@ -129,7 +127,6 @@
         "aflamstream_",
         "egybet_",
         "tukcima_",
-        "fasselhd_",
         "faselhd2_",
         "egydeadca_",
         "qdrama_",
@@ -692,32 +689,6 @@
       "type": "movie",
       "id": "src_tuniflix_movies",
       "name": "TuniFlix — Latest Movies",
-      "pageSize": 50,
-      "extra": [
-        {
-          "name": "skip",
-          "isRequired": false
-        }
-      ],
-      "showInHome": true
-    },
-    {
-      "type": "movie",
-      "id": "src_fasselhd_movies",
-      "name": "FasselHD — Latest Movies",
-      "pageSize": 50,
-      "extra": [
-        {
-          "name": "skip",
-          "isRequired": false
-        }
-      ],
-      "showInHome": true
-    },
-    {
-      "type": "series",
-      "id": "src_fasselhd_series",
-      "name": "FasselHD — Latest Series",
       "pageSize": 50,
       "extra": [
         {

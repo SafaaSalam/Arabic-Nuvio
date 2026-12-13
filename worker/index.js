@@ -731,7 +731,7 @@ async function handleSearch(type, query, dataBase) {
   return jsonResponse({ metas: scored.slice(0, 50).map((x) => x.meta) }, 200, 120);
 }
 
-async function isStreamPlayable(stream) {
+async function isStreamPlayable(stream, isLive = false) {
   if (!stream || !stream.url) return Boolean(stream && stream.externalUrl);
   if (isJunkMediaUrl(stream.url)) return false;
   const reqHeaders = (stream.behaviorHints && stream.behaviorHints.proxyHeaders && stream.behaviorHints.proxyHeaders.request) || { "User-Agent": UA };
@@ -740,18 +740,19 @@ async function isStreamPlayable(stream) {
     if (res.status === 405 || res.status === 501) {
       res = await fetchWithTimeout(stream.url, { method: "GET", headers: { ...reqHeaders, Range: "bytes=0-511" }, redirect: "follow" }, 2500);
     }
-    if (!res.ok) return false;
+    if (res.status === 404 || res.status === 410) return false;
+    if (!isLive && !res.ok) return false;
     const ct = (res.headers.get("content-type") || "").toLowerCase();
     if (ct.includes("text/html") || ct.includes("application/xhtml") || ct.includes("application/json")) return false;
     return true;
   } catch (_) {
-    return false;
+    return isLive;
   }
 }
 
-async function filterPlayableStreams(streams) {
+async function filterPlayableStreams(streams, isLive = false) {
   if (!Array.isArray(streams) || streams.length === 0) return [];
-  const checks = await Promise.all(streams.slice(0, 20).map(async (s) => ((await isStreamPlayable(s)) ? s : null)));
+  const checks = await Promise.all(streams.slice(0, 20).map(async (s) => ((await isStreamPlayable(s, isLive)) ? s : null)));
   return checks.filter(Boolean);
 }
 
@@ -986,12 +987,56 @@ function detectSourceProvider(baseId, meta, targetUrl) {
   }
 }
 
+const PREFIX_BASES = {
+  myseed: "https://myseed.tv",
+  akwam: "https://akwam.ss",
+  "3isk": "https://3iskk.xyz",
+  qdrama: "https://w3.q-drama.com",
+  lodynet: "https://lodynet.watch",
+  krmzy: "https://krmzy.org",
+  aflamstream: "https://aflamstream.com",
+  egybet: "https://egybesttv.net",
+  faselhd2: "https://w.fasel-hd.net",
+  aflaam: "https://aflaam.com",
+  shahidwbas: "https://shahidwbas.tv",
+  aia2tv: "https://aia2tv.com",
+  "5tv": "https://5tv.me",
+};
+
+function decodeIdSlug(slug) {
+  const pct = String(slug || "").replace(/~([0-9a-fA-F]{2})/g, "%$1");
+  try { return decodeURIComponent(pct); } catch (_) { return pct; }
+}
+
+function reconstructTargetUrl(baseId) {
+  const idx = String(baseId || "").indexOf("_");
+  if (idx <= 0) return null;
+  const prefix = baseId.slice(0, idx);
+  const base = PREFIX_BASES[prefix];
+  if (!base) return null;
+  const slug = decodeIdSlug(baseId.slice(idx + 1)).replace(/__/g, "/").replace(/^\/+|\/+$/g, "");
+  if (!slug) return null;
+  return `${base}/${encodeURI(slug)}/`;
+}
+
 async function handleStream(type, rawId, dataBase) {
   const id = decodeURIComponent(rawId);
-  const parts = id.split(":");
-  const baseId = parts[0];
-  const season = parts.length >= 3 ? parseInt(parts[1], 10) : null;
-  const episode = parts.length >= 3 ? parseInt(parts[2], 10) : null;
+  let baseId = id;
+  let season = null;
+  let episode = null;
+  const colonParts = id.split(":");
+  if (colonParts.length >= 3) {
+    baseId = colonParts[0];
+    season = parseInt(colonParts[1], 10);
+    episode = parseInt(colonParts[2], 10);
+  } else {
+    const seTail = id.match(/^(.*)_s(\d+)e(\d+)$/i);
+    if (seTail) {
+      baseId = seTail[1];
+      season = parseInt(seTail[2], 10);
+      episode = parseInt(seTail[3], 10);
+    }
+  }
 
   // Direct Cinemana / CEE custom IDs
   if (baseId.startsWith("cine_")) {
@@ -1021,6 +1066,9 @@ async function handleStream(type, rawId, dataBase) {
     const qTitles = (meta && meta.name) ? [meta.name, slugTitle] : [slugTitle];
     targetUrl = await resolveQdramaPageUrl(qTitles, episode);
   }
+  if (!targetUrl) {
+    targetUrl = reconstructTargetUrl(baseId);
+  }
 
   const directImdb = /^tt\d+$/i.test(baseId) ? baseId : (meta && meta.imdb_id ? meta.imdb_id : null);
   let shabakatyOpts = {
@@ -1045,6 +1093,10 @@ async function handleStream(type, rawId, dataBase) {
     : (baseId.startsWith("tmdb:")
       ? baseId.slice(5)
       : (/^cinebymom_(\d+)$/i.test(baseId) ? baseId.match(/^cinebymom_(\d+)$/i)[1] : shabakatyOpts.tmdbId));
+  if (directTmdb && !shabakatyOpts.imdbId) {
+    const ext = await fetchJsonSafe(`https://api.themoviedb.org/3/${type === "movie" ? "movie" : "tv"}/${directTmdb}/external_ids?api_key=${TMDB_API_KEY}`, 4000);
+    if (ext && ext.imdb_id) shabakatyOpts.imdbId = ext.imdb_id;
+  }
 
   const sourceProvider = detectSourceProvider(baseId, meta, targetUrl);
   const providerLabel = sourceProvider ? sourceProvider.toUpperCase() : "Arabic Nuvio";
@@ -1061,7 +1113,7 @@ async function handleStream(type, rawId, dataBase) {
       : Promise.resolve([]),
   ]);
 
-  const sourcePlayable = await filterPlayableStreams(sourceRaw);
+  const sourcePlayable = await filterPlayableStreams(sourceRaw, true);
   let combined;
   if (sourceProvider === "cinemana") {
     combined = [...cineStreams, ...sourcePlayable, ...ceeStreams, ...vixStreams];

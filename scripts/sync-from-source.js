@@ -1099,7 +1099,8 @@ async function main() {
         logo: cat.logo || cinemanaLogoUrl,
         description: m.description || m.name,
         releaseInfo: m.releaseInfo,
-        imdbRating: m.imdbRating
+        imdbRating: m.imdbRating,
+        ...(m.website ? { website: m.website } : {})
       };
       const scrapedWebsite = existing && existing.website;
       const scrapedFromHome = scrapedWebsite && (() => {

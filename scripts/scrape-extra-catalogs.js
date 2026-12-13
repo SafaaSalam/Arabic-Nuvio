@@ -736,14 +736,16 @@ function buildSources(options = {}) {
       if (!r.ok) return { ok: false };
       const arr = Array.isArray(r.data && r.data.results) ? r.data.results : [];
       const tmdbPath = type === "movie" ? "movie" : "tv";
-      const items = arr.map((x) => {
+      const items = (await Promise.all(arr.map(async (x) => {
         if (!x || !x.id || !x.poster_path) return null;
+        const ext = await fetchJson(`https://api.themoviedb.org/3/${tmdbPath}/${x.id}/external_ids?api_key=${tmdbKey}`, 5000);
+        const imdbId = ext && ext.ok && ext.data && /^tt\d+$/i.test(ext.data.imdb_id || "") ? ext.data.imdb_id : null;
         const title = x.title || x.name || x.original_title || x.original_name;
         const poster = `https://image.tmdb.org/t/p/w500${x.poster_path}`;
         const bg = x.backdrop_path ? `https://image.tmdb.org/t/p/original${x.backdrop_path}` : poster;
         const year = (x.release_date || x.first_air_date || "").slice(0, 4);
         const meta = makeMetaItem({
-          id: `cinebymom_${x.id}`,
+          id: imdbId || `cinebymom_${x.id}`,
           type,
           name: title,
           poster,
@@ -753,9 +755,12 @@ function buildSources(options = {}) {
           logo: LOGOS.cinebymom,
           website: `https://cineby.mom/${tmdbPath}/${x.id}`,
         });
-        if (meta) meta.background = bg;
+        if (meta) {
+          meta.background = bg;
+          if (imdbId) meta.imdb_id = imdbId;
+        }
         return meta;
-      }).filter(Boolean);
+      }))).filter(Boolean);
       return { ok: true, items, end: arr.length === 0 };
     },
   });

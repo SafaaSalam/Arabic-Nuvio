@@ -910,5 +910,24 @@
     "iconUrl": "https://www.google.com/s2/favicons?domain=cineby.mom&sz=128",
     "mainUrl": "https://cineby.mom",
     "url": "https://raw.githubusercontent.com/SafaaSalam/Arabic-Nuvio/main/providers/cinebymom.js"
+  },
+  {
+    "id": "egybeest",
+    "name": "EgyBeest | ايجي بيست",
+    "internalName": "EgyBeest | ايجي بيست",
+    "description": "EgyBeest — Arabic & Foreign Movies and Series",
+    "version": 2,
+    "authors": [
+      "SafaaSalam"
+    ],
+    "language": "ar",
+    "status": 1,
+    "tvTypes": [
+      "Movie",
+      "TvSeries"
+    ],
+    "iconUrl": "https://www.google.com/s2/favicons?domain=egybeest.com&sz=128",
+    "mainUrl": "https://egybeest.com",
+    "url": "https://raw.githubusercontent.com/SafaaSalam/Arabic-Nuvio/main/providers/egybeest.js"
   }
 ]

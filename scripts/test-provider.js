@@ -121,8 +121,8 @@ async function runTests() {
   const providerManifest = JSON.parse(fs.readFileSync(providerManifestPath, "utf8"));
   const pluginsList = JSON.parse(fs.readFileSync(pluginsPath, "utf8"));
   assert(providerManifest.name && providerManifest.version && Array.isArray(providerManifest.scrapers), "Invalid manifest.json structure");
-  assert(providerManifest.scrapers.length === 47, `Expected 47 providers in manifest.json, got ${providerManifest.scrapers.length}`);
-  assert(pluginsList.length === 47, `Expected 47 providers in plugins.json, got ${pluginsList.length}`);
+  assert(providerManifest.scrapers.length === 48, `Expected 48 providers in manifest.json, got ${providerManifest.scrapers.length}`);
+  assert(pluginsList.length === 48, `Expected 48 providers in plugins.json, got ${pluginsList.length}`);
 
   const expectedPriorityTop5 = ["cinemana", "cee", "3isk", "alooytv", "akwam"];
   const actualTop5 = providerManifest.scrapers.slice(0, 5).map(s => s.id);

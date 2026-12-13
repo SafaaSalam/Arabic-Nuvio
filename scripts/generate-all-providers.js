@@ -603,6 +603,18 @@ const PROVIDERS_CATALOG = [
     tvTypes: ["Movie", "TvSeries"],
     searchPath: "/movies?q={query}",
   },
+  {
+    id: "egybeest",
+    preserveFile: true,
+    name: "EgyBeest | ايجي بيست",
+    description: "EgyBeest — Arabic & Foreign Movies and Series",
+    version: "1.0.0",
+    mainUrl: "https://egybeest.com",
+    logo: "https://www.google.com/s2/favicons?domain=egybeest.com&sz=128",
+    supportedTypes: ["movie", "tv"],
+    tvTypes: ["Movie", "TvSeries"],
+    searchPath: "/?s={query}",
+  },
 ];
 
 const EPISODE_HELPER = fs.readFileSync(path.join(__dirname, "templates", "episode-helper.js"), "utf8");

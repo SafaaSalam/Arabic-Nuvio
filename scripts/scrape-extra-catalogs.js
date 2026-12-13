@@ -22,7 +22,7 @@ const LOGOS = {
   vegamovies: fav("1vegamovies.shop"), bollyflix: fav("bollyflix.church"), moviesdrive: fav("moviesdrive.cyou"),
   aflamstream: fav("aflamstream.com"), egybet: fav("egibest.info"),
   tukcima: fav("tukcima.com"), faselhd2: fav("w.fasel-hd.net"), egydeadca: fav("egydead.ca"),
-  qdrama: fav("w3.q-drama.com"), myseed: fav("m.myseed.tv"), starzplay: fav("starzplay.com"), flixmomo: fav("flixmomo.city"), ramoflix: fav("ramoflix.org"), cinebymom: fav("cineby.mom"),
+  qdrama: fav("w3.q-drama.com"), myseed: fav("m.myseed.tv"), starzplay: fav("starzplay.com"), flixmomo: fav("flixmomo.city"), ramoflix: fav("ramoflix.org"), cinebymom: fav("cineby.mom"), egybeest: fav("egybeest.com"),
   cee: "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSNEnHalnMz2EfG48BZUI6iC86seq09uafFngG8gz1OWQ&s=10",
   "3isk": "https://3esk.onl/wp-content/uploads/2021/01/3isk-logo.png",
   alooytv: "https://fitnur.com/uploads/avatars/c5ae8dadf88bcea9549657ec451a1563.jpg",
@@ -760,6 +760,54 @@ function buildSources(options = {}) {
   });
   S.push(cinebymomSource("cinebymom_movies", "movie", "trending/movie/week", "سيني باي - أحدث الأفلام", "Cineby.mom Latest Movies", "🎬"));
   S.push(cinebymomSource("cinebymom_series", "series", "trending/tv/week", "سيني باي - أحدث المسلسلات", "Cineby.mom Latest Series", "📺"));
+
+  // ---- EgyBeest (https://egybeest.com)
+  const parseEgybeest = (html, base, type, arTitle) => {
+    const list = [];
+    if (!html) return list;
+    const seen = new Set();
+    const re = /<a[^>]*href=["']([^"']+)["'][^>]*class=["'][^"']*show-card[^"']*["'][^>]*>([\s\S]*?)<\/a>/gi;
+    let m;
+    while ((m = re.exec(html)) !== null) {
+      const website = fixUrl(m[1], base);
+      if (!website || seen.has(website)) continue;
+      seen.add(website);
+      const block = m[2];
+      const imgM = block.match(/<img[^>]*src=["']([^"']+)["']/i) || block.match(/data-src=["']([^"']+)["']/i);
+      const altM = block.match(/alt=["']([^"']+)["']/i);
+      if (!imgM || isPlaceholderImg(imgM[1]) || !altM) continue;
+      const poster = fixUrl(imgM[1], base);
+      const title = cleanHtmlText(altM[1]);
+      if (!title || !poster) continue;
+      const meta = makeMetaItem({
+        id: `egybeest_${slugOf(website)}`,
+        type,
+        name: title,
+        poster,
+        description: `${title} — ${arTitle}`,
+        logo: LOGOS.egybeest,
+        website,
+      });
+      if (meta) list.push(meta);
+    }
+    return list;
+  };
+  S.push({
+    id: "egybeest_movies", idPrefix: "egybeest", bases: ["https://egybeest.com"], type: "movie",
+    arTitle: "ايجي بيست - أحدث الأفلام", enTitle: "EgyBeest Latest Movies", emoji: "🎬",
+    providerKey: "egybeest", logo: LOGOS.egybeest,
+    fetchPage: (n) => htmlSource([
+      `https://egybeest.com/category/%D8%A7%D9%81%D9%84%D8%A7%D9%85-%D8%A7%D8%AC%D9%86%D8%A8%D9%8A${n > 1 ? `?page=${n}` : ""}`,
+    ], (h, o) => parseEgybeest(h, o, "movie", "ايجي بيست - أحدث الأفلام")),
+  });
+  S.push({
+    id: "egybeest_series", idPrefix: "egybeest", bases: ["https://egybeest.com"], type: "series",
+    arTitle: "ايجي بيست - أحدث المسلسلات", enTitle: "EgyBeest Latest Series", emoji: "📺",
+    providerKey: "egybeest", logo: LOGOS.egybeest,
+    fetchPage: (n) => htmlSource([
+      `https://egybeest.com/category/%D9%85%D8%B3%D9%84%D8%B3%D9%84%D8%A7%D8%AA-%D8%A7%D8%AC%D9%86%D8%A8%D9%8A${n > 1 ? `?page=${n}` : ""}`,
+    ], (h, o) => parseEgybeest(h, o, "series", "ايجي بيست - أحدث المسلسلات")),
+  });
 
   return S;
 }

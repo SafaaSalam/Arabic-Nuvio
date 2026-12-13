@@ -45,7 +45,8 @@
     "starzplay_",
     "flixmomo_",
     "ramoflix_",
-    "cinebymom_"
+    "cinebymom_",
+    "egybeest_"
   ],
   "resources": [
     "catalog",
@@ -90,7 +91,8 @@
         "starzplay_",
         "flixmomo_",
         "ramoflix_",
-        "cinebymom_"
+        "cinebymom_",
+        "egybeest_"
       ]
     },
     {
@@ -134,7 +136,8 @@
         "starzplay_",
         "flixmomo_",
         "ramoflix_",
-        "cinebymom_"
+        "cinebymom_",
+        "egybeest_"
       ]
     }
   ],
@@ -676,6 +679,32 @@
       "type": "series",
       "id": "src_cinebymom_series",
       "name": "Cineby.mom — Latest Series",
+      "pageSize": 50,
+      "extra": [
+        {
+          "name": "skip",
+          "isRequired": false
+        }
+      ],
+      "showInHome": true
+    },
+    {
+      "type": "movie",
+      "id": "src_egybeest_movies",
+      "name": "EgyBeest — Latest Movies",
+      "pageSize": 50,
+      "extra": [
+        {
+          "name": "skip",
+          "isRequired": false
+        }
+      ],
+      "showInHome": true
+    },
+    {
+      "type": "series",
+      "id": "src_egybeest_series",
+      "name": "EgyBeest — Latest Series",
       "pageSize": 50,
       "extra": [
         {

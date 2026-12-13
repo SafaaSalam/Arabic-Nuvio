@@ -373,6 +373,33 @@
         ]
       },
       {
+        "id": "folder-src_egybeest_movies",
+        "title": "EgyBeest — Movies",
+        "name": "EgyBeest — Movies",
+        "coverImageUrl": "https://egybeest.com/photos/shares/imdb/tt33481268.jpg",
+        "focusGifEnabled": true,
+        "coverEmoji": "🎬",
+        "tileShape": "POSTER",
+        "hideTitle": false,
+        "heroBackdropUrl": "https://egybeest.com/photos/shares/imdb/tt33481268.jpg",
+        "titleLogoUrl": "https://www.google.com/s2/favicons?domain=egybeest.com&sz=128",
+        "sources": [
+          {
+            "provider": "addon",
+            "addonId": "org.nuvio.arabic.cinemana",
+            "type": "movie",
+            "catalogId": "src_egybeest_movies"
+          }
+        ],
+        "catalogSources": [
+          {
+            "addonId": "org.nuvio.arabic.cinemana",
+            "type": "movie",
+            "catalogId": "src_egybeest_movies"
+          }
+        ]
+      },
+      {
         "id": "folder-src_tuniflix_movies",
         "title": "TuniFlix — Movies",
         "name": "TuniFlix — Movies",
@@ -469,12 +496,12 @@
         "id": "folder-src_5tv_series",
         "title": "5TV — Series",
         "name": "5TV — Series",
-        "coverImageUrl": "https://5tv.rest/wp-content/uploads/2026/12/rSAmgcoA74371rplbqM27yVsd3y-768x1152.jpg",
+        "coverImageUrl": "https://images.metahub.space/poster/small/tt2640044/img",
         "focusGifEnabled": true,
         "coverEmoji": "📺",
         "tileShape": "POSTER",
         "hideTitle": false,
-        "heroBackdropUrl": "https://5tv.rest/wp-content/uploads/2026/12/rSAmgcoA74371rplbqM27yVsd3y-768x1152.jpg",
+        "heroBackdropUrl": "https://images.metahub.space/background/medium/tt2640044/img",
         "titleLogoUrl": "https://raw.githubusercontent.com/SafaaSalam/Arabic-Nuvio/main/assets/icons/5tv.png",
         "sources": [
           {
@@ -707,6 +734,33 @@
             "catalogId": "src_cinebymom_series"
           }
         ]
+      },
+      {
+        "id": "folder-src_egybeest_series",
+        "title": "EgyBeest — Series",
+        "name": "EgyBeest — Series",
+        "coverImageUrl": "https://egybeest.com/photos/uploads/1797141987_d2d0d620_MV5BNDcxN2RhNWYtZmMwZC00ZDEzLWJiYmEtYmVhNmIzOTczMzAwXkEyXkFqcGc.webp",
+        "focusGifEnabled": true,
+        "coverEmoji": "📺",
+        "tileShape": "POSTER",
+        "hideTitle": false,
+        "heroBackdropUrl": "https://egybeest.com/photos/uploads/1797141987_d2d0d620_MV5BNDcxN2RhNWYtZmMwZC00ZDEzLWJiYmEtYmVhNmIzOTczMzAwXkEyXkFqcGc.webp",
+        "titleLogoUrl": "https://www.google.com/s2/favicons?domain=egybeest.com&sz=128",
+        "sources": [
+          {
+            "provider": "addon",
+            "addonId": "org.nuvio.arabic.cinemana",
+            "type": "series",
+            "catalogId": "src_egybeest_series"
+          }
+        ],
+        "catalogSources": [
+          {
+            "addonId": "org.nuvio.arabic.cinemana",
+            "type": "series",
+            "catalogId": "src_egybeest_series"
+          }
+        ]
       }
     ]
   },
@@ -888,7 +942,7 @@
     "id": "asian-drama-collection",
     "title": "Korean & Asian Drama",
     "name": "Korean & Asian Drama",
-    "backdropImageUrl": "https://ww1.asia2tv.pw/wp-content/uploads/2026/11/7r35Nr_3f-238x320.jpg",
+    "backdropImageUrl": "https://ww1.asia2tv.pw/wp-content/uploads/2026/11/ArBAPE_4f-238x320.jpg",
     "pinToTop": false,
     "focusGlowEnabled": true,
     "viewMode": "TABBED_GRID",
@@ -898,12 +952,12 @@
         "id": "folder-src_aia2tv_series",
         "title": "Asia2TV — Series",
         "name": "Asia2TV — Series",
-        "coverImageUrl": "https://ww1.asia2tv.pw/wp-content/uploads/2026/11/7r35Nr_3f-238x320.jpg",
+        "coverImageUrl": "https://ww1.asia2tv.pw/wp-content/uploads/2026/11/ArBAPE_4f-238x320.jpg",
         "focusGifEnabled": true,
         "coverEmoji": "📺",
         "tileShape": "POSTER",
         "hideTitle": false,
-        "heroBackdropUrl": "https://ww1.asia2tv.pw/wp-content/uploads/2026/11/7r35Nr_3f-238x320.jpg",
+        "heroBackdropUrl": "https://ww1.asia2tv.pw/wp-content/uploads/2026/11/ArBAPE_4f-238x320.jpg",
         "titleLogoUrl": "https://media.licdn.com/dms/image/v2/C4D0BAQEhyYSi351HRw/company-logo_200_200/company-logo_200_200/0/1630489719119?e=2147483647&v=beta&t=Br69OJ2AwT5vdJHgl-DTvliEqOmp6VQLYwUWcFqG4u4",
         "sources": [
           {
@@ -1101,7 +1155,7 @@
     "id": "bollywood-international-collection",
     "title": "Bollywood & International",
     "name": "Bollywood & International",
-    "backdropImageUrl": "https://bflixcdn.xyz/wp-content/uploads/2026/12/playing-with-dolls-2015-english-movie.jpg",
+    "backdropImageUrl": "https://images.metahub.space/background/medium/tt4145836/img",
     "pinToTop": false,
     "focusGlowEnabled": true,
     "viewMode": "TABBED_GRID",
@@ -1111,12 +1165,12 @@
         "id": "folder-src_bollyflix_movies",
         "title": "Bollyflix — Movies",
         "name": "Bollyflix — Movies",
-        "coverImageUrl": "https://bflixcdn.xyz/wp-content/uploads/2026/12/playing-with-dolls-2015-english-movie.jpg",
+        "coverImageUrl": "https://images.metahub.space/poster/small/tt4145836/img",
         "focusGifEnabled": true,
         "coverEmoji": "🎬",
         "tileShape": "POSTER",
         "hideTitle": false,
-        "heroBackdropUrl": "https://bflixcdn.xyz/wp-content/uploads/2026/12/playing-with-dolls-2015-english-movie.jpg",
+        "heroBackdropUrl": "https://images.metahub.space/background/medium/tt4145836/img",
         "titleLogoUrl": "https://www.google.com/s2/favicons?domain=bollyflix.church&sz=128",
         "sources": [
           {

@@ -37,7 +37,7 @@ assert.strictEqual(isEpisodeLevelMetaId("provider_watch-episodes-serie-show"), t
 assert.strictEqual(isEpisodeLevelMetaId("provider_watch__episodes__serie-show"), true);
 assert.strictEqual(isEpisodeLevelMetaId("provider_canonical-show"), false);
 assert.strictEqual(isEpisodeLevelMetaId("akwam_star-wars-episode-v"), false);
-assert.strictEqual(canonicalSourceId("faselhd2"), "fasselhd");
+assert.strictEqual(canonicalSourceId("faselhd2"), "faselhd2");
 assert.strictEqual(canonicalSourceId("tukcima"), "tukcima");
 
 assert.deepStrictEqual(extractEpisodeMetadata("مسلسل كذا الموسم 2 الحلقة 14"), {

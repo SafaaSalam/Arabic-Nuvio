@@ -59,7 +59,7 @@ const PROVIDER_NAMES = {
   "anime-phoenix": "Anime Phoenix", replaymatch: "FullMatchShows",
   vegamovies: "VegaMovies", bollyflix: "Bollyflix", moviesdrive: "MoviesDrive",
   aflamstream: "AflamStream", egybet: "EGYBET",
-  tukcima: "TukCima", fasselhd: "FasselHD", faselhd2: "FaselHD2", egydeadca: "EgyDead CA",
+  tukcima: "TukCima", faselhd2: "FaselHD2", egydeadca: "EgyDead CA",
   qdrama: "QDrama", myseed: "MySeed", starzplay: "Starzplay", flixmomo: "FlixMomo", ramoflix: "RamoFlix", cinebymom: "Cineby.mom"
 };
 const PROVIDER_SUBTITLES = {
@@ -69,7 +69,7 @@ const PROVIDER_SUBTITLES = {
   anime4up: "Anime", animerco: "Anime", witanime: "Anime", "anime-phoenix": "Anime", replaymatch: "Football Replays",
   vegamovies: "Hindi & English Movies", bollyflix: "Hindi & English Movies", moviesdrive: "Hindi & English Movies",
   aflamstream: "Translated Movies", egybet: "Movies & Series",
-  tukcima: "Movies & Series", fasselhd: "Movies & Series", faselhd2: "Movies & Series", egydeadca: "Movies & Series",
+  tukcima: "Movies & Series", faselhd2: "Movies & Series", egydeadca: "Movies & Series",
   qdrama: "Drama Series", myseed: "Movies & Series", starzplay: "Movies & Series", flixmomo: "Movies & Series", ramoflix: "Movies & Series", cinebymom: "Movies & Series"
 };
 
@@ -185,8 +185,7 @@ function normalizeCanonicalSlug(rawSlug) {
 }
 
 function canonicalSourceId(rawId) {
-  const clean = String(rawId || "").toLowerCase().trim();
-  return clean === "faselhd2" ? "fasselhd" : clean;
+  return String(rawId || "").toLowerCase().trim();
 }
 
 function isEpisodeLevelMetaId(id) {
@@ -1712,7 +1711,7 @@ async function main() {
     "anim3rb_", "anime4up_", "animerco_", "witanime_", "animephoenix_",
     "replaymatch_", "vegamovies_", "bollyflix_", "moviesdrive_",
     "aflamstream_", "egybet_", "tukcima_",
-    "fasselhd_", "faselhd2_", "egydeadca_", "qdrama_", "myseed_",
+    "faselhd2_", "egydeadca_", "qdrama_", "myseed_",
     "starzplay_", "flixmomo_", "ramoflix_", "cinebymom_"
   ];
   const addonManifest = {
@@ -1798,14 +1797,14 @@ async function main() {
       id: "arabic-movies-collection",
       title: "Arabic & Translated Movies",
       pinToTop: true,
-      providers: new Set(["akwam", "aflaam", "shahidwbas", "myseed", "egybet", "tuniflix", "aflamstream", "fasselhd", "faselhd2", "tuktukcima", "tukcima", "egydeadca", "flixmomo", "ramoflix", "cinebymom", "cinemana", "cee"]),
+      providers: new Set(["akwam", "aflaam", "shahidwbas", "myseed", "egybet", "tuniflix", "aflamstream", "faselhd2", "tuktukcima", "tukcima", "egydeadca", "flixmomo", "ramoflix", "cinebymom", "cinemana", "cee"]),
       types: new Set(["movie"])
     },
     {
       id: "arabic-series-collection",
       title: "Arabic & Translated Series",
       pinToTop: false,
-      providers: new Set(["akwam", "aflaam", "shahidwbas", "myseed", "egybet", "aflamstream", "fasselhd", "faselhd2", "5tv", "egydeadca", "flixmomo", "ramoflix", "cinebymom", "cinemana", "cee"]),
+      providers: new Set(["akwam", "aflaam", "shahidwbas", "myseed", "egybet", "aflamstream", "faselhd2", "5tv", "egydeadca", "flixmomo", "ramoflix", "cinebymom", "cinemana", "cee"]),
       types: new Set(["series"])
     },
     {

@@ -119,7 +119,6 @@ for (const prefix of manifest.idPrefixes || []) {
   const canonicalProvider = {
     alooy: "alooytv",
     animephoenix: "anime-phoenix",
-    faselhd2: "fasselhd",
   }[providerPrefix] || providerPrefix;
   const sourceKey = canonicalProvider.replace(/[^a-z0-9]/gi, "").toLowerCase();
   const collection = collections.find(col => col.id === `${canonicalProvider}-collection`);

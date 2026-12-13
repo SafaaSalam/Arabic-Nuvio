@@ -761,25 +761,6 @@
     "url": "https://raw.githubusercontent.com/SafaaSalam/Arabic-Nuvio/main/providers/tukcima.js"
   },
   {
-    "id": "fasselhd",
-    "name": "CVN-FasselHD",
-    "internalName": "CVN-FasselHD",
-    "description": "FasselHD — Movies and series",
-    "version": 2,
-    "authors": [
-      "SafaaSalam"
-    ],
-    "language": "ar",
-    "status": 1,
-    "tvTypes": [
-      "Movie",
-      "TvSeries"
-    ],
-    "iconUrl": "https://www.google.com/s2/favicons?domain=fasselhd.com&sz=128",
-    "mainUrl": "https://fasselhd.com",
-    "url": "https://raw.githubusercontent.com/SafaaSalam/Arabic-Nuvio/main/providers/fasselhd.js"
-  },
-  {
     "id": "faselhd2",
     "name": "CVN-FaselHD",
     "internalName": "CVN-FaselHD",

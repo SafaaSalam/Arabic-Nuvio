@@ -605,6 +605,8 @@ async function handleManifest(dataBase) {
     "src_moviesmod_series",
     "src_cimanow_movies",
     "src_cimanow_series",
+    "src_fasselhd_movies",
+    "src_fasselhd_series",
   ]);
 
   const liveCinebymom = [

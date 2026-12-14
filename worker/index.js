@@ -1011,10 +1011,11 @@ async function isStreamPlayable(stream, isLive = false) {
   if (!stream || !stream.url) return Boolean(stream && stream.externalUrl);
   if (isJunkMediaUrl(stream.url)) return false;
   const reqHeaders = (stream.behaviorHints && stream.behaviorHints.proxyHeaders && stream.behaviorHints.proxyHeaders.request) || { "User-Agent": UA };
+  const probeTimeout = isLive ? 1100 : 1800;
   try {
-    let res = await fetchWithTimeout(stream.url, { method: "HEAD", headers: reqHeaders, redirect: "follow" }, 1800);
+    let res = await fetchWithTimeout(stream.url, { method: "HEAD", headers: reqHeaders, redirect: "follow" }, probeTimeout);
     if (res.status === 405 || res.status === 501) {
-      res = await fetchWithTimeout(stream.url, { method: "GET", headers: { ...reqHeaders, Range: "bytes=0-511" }, redirect: "follow" }, 1800);
+      res = await fetchWithTimeout(stream.url, { method: "GET", headers: { ...reqHeaders, Range: "bytes=0-511" }, redirect: "follow" }, probeTimeout);
     }
     if (res.status === 404 || res.status === 410) return false;
     if (!isLive && !res.ok) return false;
@@ -1366,7 +1367,7 @@ async function handleStream(type, rawId, dataBase, request, ctx) {
         : null;
       if (v && v.episodeUrl) pageUrl = v.episodeUrl;
     }
-    const egyStreams = (await resolveLiveStreamsFromPage(pageUrl, "EGYBEEST")).filter((s) => s && s.url && !isJunkMediaUrl(s.url));
+    const egyStreams = await filterPlayableStreams(await resolveLiveStreamsFromPage(pageUrl, "EGYBEEST"), true);
     if (egyStreams.length > 0) return respondAndCache(egyStreams, 300);
   }
 
@@ -1452,8 +1453,8 @@ async function handleStream(type, rawId, dataBase, request, ctx) {
   const buckets = { source: [], cine: [], cee: [], vix: [] };
   const tasks = [];
   if (targetUrl) {
-    tasks.push(resolveLiveStreamsFromPage(targetUrl, providerLabel).then((r) => {
-      buckets.source = (r || []).filter((s) => s && s.url && !isJunkMediaUrl(s.url));
+    tasks.push(resolveLiveStreamsFromPage(targetUrl, providerLabel).then(async (r) => {
+      buckets.source = await filterPlayableStreams(r || [], true);
       return buckets.source;
     }));
   }

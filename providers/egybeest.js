@@ -45,16 +45,63 @@ function decodeIdSlug(slug) {
 
 function fetchWithTimeout(url, options, timeoutMs) {
   var opts = options || {};
-  if (typeof AbortController === "undefined") return fetch(url, opts);
+  var ms = timeoutMs || 4500;
+  if (typeof AbortController === "undefined") {
+    return Promise.race([
+      fetch(url, opts),
+      new Promise(function (_, reject) { setTimeout(function () { reject(new Error("Timeout")); }, ms); })
+    ]);
+  }
   var controller = new AbortController();
   var timer = setTimeout(function () {
     try { controller.abort(); } catch (e) {}
-  }, timeoutMs || 7000);
+  }, ms);
   var reqOpts = Object.assign({}, opts, { signal: controller.signal });
   return fetch(url, reqOpts).then(
     function (res) { clearTimeout(timer); return res; },
     function (err) { clearTimeout(timer); throw err; }
   );
+}
+
+function settleFast(promises, graceMs, maxMs) {
+  if (!promises || promises.length === 0) return Promise.resolve([]);
+  var gMs = graceMs || 1000;
+  var mMs = maxMs || 4200;
+  return new Promise(function (resolve) {
+    var results = new Array(promises.length);
+    var settled = 0;
+    var done = false;
+    var graceTimer = null;
+    function finish() {
+      if (done) return;
+      done = true;
+      if (graceTimer) clearTimeout(graceTimer);
+      clearTimeout(hardTimer);
+      var out = [];
+      for (var i = 0; i < results.length; i++) {
+        var r = results[i];
+        if (Array.isArray(r)) {
+          for (var j = 0; j < r.length; j++) out.push(r[j]);
+        } else if (r) {
+          out.push(r);
+        }
+      }
+      resolve(out);
+    }
+    var hardTimer = setTimeout(finish, mMs);
+    for (var i = 0; i < promises.length; i++) {
+      (function (idx) {
+        Promise.resolve(promises[idx]).then(function (val) {
+          results[idx] = val;
+          var hasData = Array.isArray(val) ? val.length > 0 : Boolean(val);
+          if (hasData && !graceTimer && !done) graceTimer = setTimeout(finish, gMs);
+        }).catch(function () {}).finally(function () {
+          settled++;
+          if (settled >= promises.length) finish();
+        });
+      })(i);
+    }
+  });
 }
 
 async function safeTextFetch(url, options) {
@@ -207,7 +254,7 @@ function pickSearchResult(html, baseUrl, mediaType, season, episode) {
 
 async function extractMediaFromEmbed(embUrl, referer, label) {
   var out = [];
-  var res = await safeTextFetch(embUrl, { headers: { Referer: referer }, timeoutMs: 6000 });
+  var res = await safeTextFetch(embUrl, { headers: { Referer: referer }, timeoutMs: 3500 });
   if (!res || !res.text) return out;
   var html = res.text.replace(/\\\//g, "/");
   var finalUrl = res.url || embUrl;
@@ -231,7 +278,7 @@ async function extractMediaFromEmbed(embUrl, referer, label) {
 }
 
 async function resolveWatchPage(watchUrl, referer, baseUrl) {
-  var wRes = await safeTextFetch(watchUrl, { headers: { Referer: referer } });
+  var wRes = await safeTextFetch(watchUrl, { headers: { Referer: referer }, timeoutMs: 4500 });
   if (!wRes || !wRes.text) return [];
   var wHtml = wRes.text;
   var finalWatch = wRes.url || watchUrl;
@@ -258,36 +305,27 @@ async function resolveWatchPage(watchUrl, referer, baseUrl) {
   };
   if (wRes.cookie) hdrs.Cookie = wRes.cookie;
 
-  var resolvedPages = await Promise.all(tokens.slice(0, 6).map(function (tok, idx) {
+  // Pipeline resolve -> mirror -> embed in one parallel wave with early settlement
+  return settleFast(tokens.slice(0, 6).map(function (tok, idx) {
     return safeJsonFetch(resolveEndpoint, {
       method: "POST",
       headers: hdrs,
       body: JSON.stringify({ key: keyM[1], token: tok }),
-      timeoutMs: 6000
+      timeoutMs: 3200
     }).then(function (j) {
-      if (!j || !j.url) return null;
+      if (!j || !j.url) return [];
       var mu = j.url.indexOf("http") === 0 ? j.url : (baseUrl + "/" + j.url.replace(/^\/+/, ""));
       return safeTextFetch(mu, {
         headers: wRes.cookie ? { Referer: finalWatch, Cookie: wRes.cookie } : { Referer: finalWatch },
-        timeoutMs: 6000
+        timeoutMs: 3200
       }).then(function (mr) {
-        if (!mr || !mr.text) return null;
+        if (!mr || !mr.text) return [];
         var ifrM = mr.text.match(/<iframe[^>]*src=["']([^"']+)["']/i);
-        return ifrM && ifrM[1] ? { url: ifrM[1], ref: mr.url || mu, label: "Server " + (idx + 1) } : null;
+        if (!ifrM || !ifrM[1]) return [];
+        return extractMediaFromEmbed(ifrM[1], mr.url || mu, "Server " + (idx + 1));
       });
-    }).catch(function () { return null; });
-  }));
-
-  var targets = resolvedPages.filter(Boolean);
-  if (targets.length === 0) return [];
-  var mediaLists = await Promise.all(targets.map(function (t) {
-    return extractMediaFromEmbed(t.url, t.ref, t.label);
-  }));
-  var flat = [];
-  for (var i = 0; i < mediaLists.length; i++) {
-    for (var j = 0; j < mediaLists[i].length; j++) flat.push(mediaLists[i][j]);
-  }
-  return flat;
+    }).catch(function () { return []; });
+  }), 1000, 4200);
 }
 
 async function getStreams(tmdbId, mediaType, season, episode) {
@@ -309,11 +347,14 @@ async function getStreams(tmdbId, mediaType, season, episode) {
         ? targetInfo.customSlug
         : (baseUrl + "/" + targetInfo.customSlug.replace(/^\/+/, ""));
     } else if (targetInfo.titles.length > 0) {
-      for (var i = 0; i < targetInfo.titles.length; i++) {
-        var sRes = await safeTextFetch(baseUrl + "/?s=" + encodeURIComponent(targetInfo.titles[i]));
-        if (!sRes || !sRes.text) continue;
-        pageUrl = pickSearchResult(sRes.text, baseUrl, mediaType, season, episode);
-        if (pageUrl) break;
+      var searchHits = await Promise.all(targetInfo.titles.slice(0, 3).map(function (q) {
+        return safeTextFetch(baseUrl + "/?s=" + encodeURIComponent(q), { timeoutMs: 4000 }).then(function (sRes) {
+          if (!sRes || !sRes.text) return null;
+          return pickSearchResult(sRes.text, baseUrl, mediaType, season, episode);
+        }).catch(function () { return null; });
+      }));
+      for (var i = 0; i < searchHits.length; i++) {
+        if (searchHits[i]) { pageUrl = searchHits[i]; break; }
       }
     }
 

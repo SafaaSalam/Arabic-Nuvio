@@ -75,7 +75,7 @@ function getMainUrl() {
 
 // QuickJS-compatible fetch timeout wrapper (AbortSignal.timeout is not in QuickJS 1.0.5).
 function fetchWithTimeout(url, options, timeoutMs) {
-  var ms = timeoutMs || 8000;
+  var ms = timeoutMs || 4500;
   return Promise.race([
     fetch(url, options),
     new Promise(function (_, reject) {
@@ -84,9 +84,49 @@ function fetchWithTimeout(url, options, timeoutMs) {
   ]);
 }
 
-// Resolves the working domain once per session: any HTTP answer (even a 403 challenge page)
-// proves the domain is alive, so a reachable domain wins over a dead one, and 2xx/3xx domains
-// are preferred over blocked ones. The last known good domain is cached for the session.
+// Resolves early once at least one fast server returns streams (with a short grace window).
+function settleFast(promises, graceMs, maxMs) {
+  if (!promises || promises.length === 0) return Promise.resolve([]);
+  var gMs = graceMs || 1100;
+  var mMs = maxMs || 4200;
+  return new Promise(function (resolve) {
+    var results = new Array(promises.length);
+    var settled = 0;
+    var done = false;
+    var graceTimer = null;
+    function finish() {
+      if (done) return;
+      done = true;
+      if (graceTimer) clearTimeout(graceTimer);
+      clearTimeout(hardTimer);
+      var out = [];
+      for (var i = 0; i < results.length; i++) {
+        var r = results[i];
+        if (Array.isArray(r)) {
+          for (var j = 0; j < r.length; j++) out.push(r[j]);
+        } else if (r) {
+          out.push(r);
+        }
+      }
+      resolve(out);
+    }
+    var hardTimer = setTimeout(finish, mMs);
+    for (var i = 0; i < promises.length; i++) {
+      (function (idx) {
+        Promise.resolve(promises[idx]).then(function (val) {
+          results[idx] = val;
+          var hasData = Array.isArray(val) ? val.length > 0 : Boolean(val);
+          if (hasData && !graceTimer && !done) graceTimer = setTimeout(finish, gMs);
+        }).catch(function () {}).finally(function () {
+          settled++;
+          if (settled >= promises.length) finish();
+        });
+      })(i);
+    }
+  });
+}
+
+// Resolves the working domain once per session in parallel (fast 2s timeout).
 async function resolveMainUrl() {
   var s = getSettings();
   if (s.domain && String(s.domain).trim()) return String(s.domain).trim().replace(/\/+$/, "");
@@ -95,19 +135,24 @@ async function resolveMainUrl() {
   DOMAIN_PROBED = true;
   if (typeof fetch !== "function") return DEFAULT_MAIN_URL.replace(/\/+$/, "");
   var candidates = candidateUrls();
-  var accepted = null;
-  for (var i = 0; i < candidates.length; i++) {
-    try {
-      var res = await fetchWithTimeout(candidates[i], { method: "HEAD", headers: safeHeaders({ "User-Agent": USER_AGENT }) }, 3500);
-      if (!res || res.status >= 500) continue;
-      if (res.status >= 200 && res.status < 400) {
-        DOMAIN_CACHE = candidates[i].replace(/\/+$/, "");
-        return DOMAIN_CACHE;
-      }
-      if (!accepted) accepted = candidates[i];
-    } catch (e) { /* unreachable: try the next domain */ }
+  if (candidates.length === 1) {
+    DOMAIN_CACHE = candidates[0].replace(/\/+$/, "");
+    return DOMAIN_CACHE;
   }
-  var picked = accepted || DEFAULT_MAIN_URL;
+  var checks = await Promise.all(candidates.map(function (c) {
+    return fetchWithTimeout(c, { method: "HEAD", headers: safeHeaders({ "User-Agent": USER_AGENT }) }, 2000)
+      .then(function (res) {
+        if (!res || res.status >= 500) return { url: c, rank: 0 };
+        return { url: c, rank: (res.status >= 200 && res.status < 400) ? 2 : 1 };
+      })
+      .catch(function () { return { url: c, rank: 0 }; });
+  }));
+  var best = null;
+  for (var i = 0; i < checks.length; i++) {
+    if (checks[i].rank === 2) { best = checks[i].url; break; }
+    if (checks[i].rank === 1 && !best) best = checks[i].url;
+  }
+  var picked = best || DEFAULT_MAIN_URL;
   DOMAIN_CACHE = picked.replace(/\/+$/, "");
   return DOMAIN_CACHE;
 }
@@ -130,7 +175,7 @@ async function safeTextFetch(url, options) {
       method: opts.method || "GET",
       headers: headers,
       body: opts.body
-    }, opts.timeoutMs || 8000);
+    }, opts.timeoutMs || 4500);
     if (!res || !res.ok || res.status === 0) return null;
     var text = await res.text();
     return { text: text, url: res.url || url };
@@ -150,7 +195,7 @@ async function safeJsonFetch(url, options) {
       method: opts.method || "GET",
       headers: headers,
       body: opts.body
-    }, opts.timeoutMs || 8000);
+    }, opts.timeoutMs || 4500);
     if (!res || !res.ok || res.status === 0) return null;
     return await res.json();
   } catch (e) {
@@ -354,22 +399,28 @@ function moveSlugToDomain(slug, baseUrl) {
   return base + (slash === -1 ? "" : rest.slice(slash));
 }
 
-// Search every title variant (Arabic / English / original) in parallel instead of one after another.
-// Each domain is tried with every known search path, because sites that change domain often
-// change their search URL too (WordPress /?s= vs /search.php?keywords= vs /search/{q}).
+// Search every title variant in parallel; try primary path first, then top fallback paths in parallel.
 async function searchTargetUrl(baseUrl, targetInfo) {
   var searchTitles = (targetInfo && targetInfo.titles ? targetInfo.titles : []).slice(0, 3);
-  for (var pi = 0; pi < SEARCH_PATHS.length; pi++) {
-    var path = SEARCH_PATHS[pi];
-    var found = await Promise.all(searchTitles.map(function (q) {
+  if (searchTitles.length === 0) return null;
+  var runPath = function (path) {
+    return Promise.all(searchTitles.map(function (q) {
       var cleanQ = String(q || "").replace(/[:\-–—]/g, " ").replace(/\s+/g, " ").trim();
       var sUrl = baseUrl + path.replace("{query}", encodeURIComponent(cleanQ));
-      return safeTextFetch(sUrl, { headers: { Referer: baseUrl + "/" } }).then(function (sRes) {
+      return safeTextFetch(sUrl, { headers: { Referer: baseUrl + "/" }, timeoutMs: 3800 }).then(function (sRes) {
         if (!sRes || !sRes.text) return null;
         return pickBestSearchResult(sRes.text, sRes.url || baseUrl, targetInfo.titles);
       }).catch(function () { return null; });
     }));
-    for (var fi = 0; fi < found.length; fi++) { if (found[fi]) return found[fi]; }
+  };
+  var first = await runPath(SEARCH_PATHS[0]);
+  for (var fi = 0; fi < first.length; fi++) { if (first[fi]) return first[fi]; }
+  var fallbacks = SEARCH_PATHS.slice(1, 3);
+  if (fallbacks.length > 0) {
+    var more = await Promise.all(fallbacks.map(runPath));
+    for (var mi = 0; mi < more.length; mi++) {
+      for (var mj = 0; mj < more[mi].length; mj++) { if (more[mi][mj]) return more[mi][mj]; }
+    }
   }
   return null;
 }
@@ -565,7 +616,7 @@ async function expandHlsQualities(masterUrl, referer, labelPrefix) {
       "Referer": referer,
       "Accept": "application/vnd.apple.mpegurl,application/x-mpegURL,*/*"
     },
-    timeoutMs: 4500
+    timeoutMs: 2200
   });
   if (!res || !res.text || res.text.indexOf("#EXT-X-STREAM-INF") === -1) {
     out.push({ url: masterUrl, quality: detectQuality(masterUrl, ""), referer: referer, label: labelPrefix || "HLS" });
@@ -676,7 +727,7 @@ function collectCandidateEmbeds(html, pageUrl, baseUrl) {
 
 async function resolveOneEmbedPage(emb, refererUrl, idxLabel, allowHop) {
   var out = [];
-  var eRes = await safeTextFetch(emb, { headers: { Referer: refererUrl }, timeoutMs: 5500 });
+  var eRes = await safeTextFetch(emb, { headers: { Referer: refererUrl }, timeoutMs: 3200 });
   if (!eRes || !eRes.text) return out;
   var eHtml = eRes.text.replace(/\\\//g, "/");
   var finalEmb = eRes.url || emb;
@@ -686,7 +737,7 @@ async function resolveOneEmbedPage(emb, refererUrl, idxLabel, allowHop) {
   if (doodM) {
     var origM = finalEmb.match(/^(https?:\/\/[^/]+)/i);
     if (origM) {
-      var dBase = await safeTextFetch(origM[1] + doodM[0], { headers: { Referer: finalEmb }, timeoutMs: 5000 });
+      var dBase = await safeTextFetch(origM[1] + doodM[0], { headers: { Referer: finalEmb }, timeoutMs: 3000 });
       if (dBase && dBase.text && /^https?:\/\//.test(dBase.text.trim())) {
         var chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
         var rnd = ""; for (var ri = 0; ri < 10; ri++) rnd += chars.charAt(Math.floor(Math.random() * chars.length));
@@ -699,7 +750,7 @@ async function resolveOneEmbedPage(emb, refererUrl, idxLabel, allowHop) {
 
   var pbMatch = eHtml.match(/https?:\/\/[^"'\s]+\/api\/videos\/[^"'\s]+\/playback[^"'\s]*/i);
   if (pbMatch) {
-    var pbJson = await safeJsonFetch(pbMatch[0], { headers: { Referer: finalEmb }, timeoutMs: 5000 });
+    var pbJson = await safeJsonFetch(pbMatch[0], { headers: { Referer: finalEmb }, timeoutMs: 3000 });
     if (pbJson && pbJson.url && !isJunkMediaUrl(pbJson.url)) {
       out.push({ url: pbJson.url, quality: detectQuality(pbJson.url, ""), referer: finalEmb, label: idxLabel });
     }
@@ -725,15 +776,17 @@ async function resolveOneEmbedPage(emb, refererUrl, idxLabel, allowHop) {
     }
   }
 
-  // 1-hop wrapper fallback
+  // 1-hop wrapper fallback (parallel)
   if (out.length === 0 && allowHop) {
     var origM2 = finalEmb.match(/^(https?:\/\/[^/]+)/i);
-    var innerList = collectCandidateEmbeds(eHtml, finalEmb, origM2 ? origM2[1] : finalEmb).slice(0, 2);
-    for (var ii = 0; ii < innerList.length; ii++) {
-      if (innerList[ii] === finalEmb) continue;
-      var innerOut = await resolveOneEmbedPage(innerList[ii], finalEmb, idxLabel, false);
-      for (var io = 0; io < innerOut.length; io++) out.push(innerOut[io]);
-      if (out.length > 0) break;
+    var innerList = collectCandidateEmbeds(eHtml, finalEmb, origM2 ? origM2[1] : finalEmb)
+      .filter(function (u) { return u !== finalEmb; })
+      .slice(0, 2);
+    if (innerList.length > 0) {
+      var hopRes = await settleFast(innerList.map(function (u) {
+        return resolveOneEmbedPage(u, finalEmb, idxLabel, false);
+      }), 600, 3000);
+      for (var io = 0; io < hopRes.length; io++) out.push(hopRes[io]);
     }
   }
   return out;
@@ -792,33 +845,40 @@ async function extractMediaFromHtml(htmlRaw, pageUrl, baseUrl) {
     }
   }
 
-  // 4. Iframes / data-* / Qesen ?post= / loadIframe / base64 embeds (up to 7 embeds in parallel)
-  var embedUrls = collectCandidateEmbeds(html, pageUrl, baseUrl);
-  var embedTargets = embedUrls.slice(0, 7);
-  var embedResults = await Promise.all(embedTargets.map(async function (emb, idx) {
-    return await resolveOneEmbedPage(emb, pageUrl, "Server " + (idx + 1), true);
-  }));
-
-  for (var er = 0; er < embedResults.length; er++) {
-    for (var ei = 0; ei < embedResults[er].length; ei++) {
-      results.push(embedResults[er][ei]);
+  // 4. Iframes / data-* / Qesen ?post= / loadIframe / base64 embeds (parallel with early settlement)
+  if (results.length < 2) {
+    var embedUrls = collectCandidateEmbeds(html, pageUrl, baseUrl);
+    var embedTargets = embedUrls.slice(0, 6);
+    var embedResults = await settleFast(embedTargets.map(function (emb, idx) {
+      return resolveOneEmbedPage(emb, pageUrl, "Server " + (idx + 1), true);
+    }), 1100, 4200);
+    for (var er = 0; er < embedResults.length; er++) {
+      results.push(embedResults[er]);
     }
   }
 
-  // 5. Expand HLS master playlists (#EXT-X-STREAM-INF) into all available quality options
-  var expanded = [];
+  // 5. Expand top HLS master playlists in PARALLEL (eliminates sequential HLS waterfall)
+  var dedup = [];
   var seenRaw = {};
   for (var ri = 0; ri < results.length; ri++) {
     var rItem = results[ri];
     if (!rItem || !rItem.url || seenRaw[rItem.url]) continue;
     seenRaw[rItem.url] = true;
-    if (rItem.url.indexOf(".m3u8") !== -1) {
-      var variants = await expandHlsQualities(rItem.url, rItem.referer || pageUrl, rItem.label || "HLS");
-      for (var vi = 0; vi < variants.length; vi++) expanded.push(variants[vi]);
-    } else {
-      expanded.push(rItem);
-    }
+    dedup.push(rItem);
   }
+  var toExpand = dedup.slice(0, 4);
+  var rest = dedup.slice(4, 10);
+  var expandedLists = await Promise.all(toExpand.map(function (item) {
+    if (item.url.indexOf(".m3u8") !== -1) {
+      return expandHlsQualities(item.url, item.referer || pageUrl, item.label || "HLS");
+    }
+    return Promise.resolve([item]);
+  }));
+  var expanded = [];
+  for (var el = 0; el < expandedLists.length; el++) {
+    for (var vi = 0; vi < expandedLists[el].length; vi++) expanded.push(expandedLists[el][vi]);
+  }
+  for (var rk = 0; rk < rest.length; rk++) expanded.push(rest[rk]);
   return expanded;
 }
 

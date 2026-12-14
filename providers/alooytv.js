@@ -34,6 +34,17 @@ function decodeIdSlug(slug) {
   try { return decodeURIComponent(pct); } catch (e) { return pct; }
 }
 
+
+function fetchWithTimeout(url, options, timeoutMs) {
+  var ms = timeoutMs || 4500;
+  return Promise.race([
+    fetch(url, options),
+    new Promise(function (_, reject) {
+      setTimeout(function () { reject(new Error("Timeout")); }, ms);
+    })
+  ]);
+}
+
 async function safeTextFetch(url, options) {
   try {
     var opts = options || {};
@@ -41,11 +52,11 @@ async function safeTextFetch(url, options) {
       "User-Agent": USER_AGENT,
       "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
     }, opts.headers || {}));
-    var res = await fetch(url, {
+    var res = await fetchWithTimeout(url, {
       method: opts.method || "GET",
       headers: headers,
       body: opts.body
-    });
+    }, (typeof opts !== "undefined" && opts && opts.timeoutMs) ? opts.timeoutMs : 4500);
     if (!res || !res.ok || res.status === 0) return null;
     var text = await res.text();
     return { text: text, url: res.url || url };
@@ -56,10 +67,10 @@ async function safeTextFetch(url, options) {
 
 async function safeJsonFetch(url) {
   try {
-    var res = await fetch(url, {
+    var res = await fetchWithTimeout(url, {
       method: "GET",
       headers: safeHeaders({ "User-Agent": USER_AGENT, "Accept": "application/json" })
-    });
+    }, (typeof opts !== "undefined" && opts && opts.timeoutMs) ? opts.timeoutMs : 4500);
     if (!res || !res.ok || res.status === 0) return null;
     return await res.json();
   } catch (e) {
@@ -121,7 +132,7 @@ async function resolveMainUrl() {
   var accepted = null;
   for (var i = 0; i < candidates.length; i++) {
     try {
-      var res = await fetch(candidates[i], { method: "HEAD", headers: safeHeaders({ "User-Agent": USER_AGENT }) });
+      var res = await fetchWithTimeout(candidates[i], { method: "HEAD", headers: safeHeaders({ "User-Agent": USER_AGENT }, 2000) });
       if (!res || res.status >= 500) continue;
       if (res.status >= 200 && res.status < 400) {
         DOMAIN_CACHE = candidates[i].replace(/\/+$/, "");

@@ -54,7 +54,7 @@ function safeHeaders(extraHeaders) {
 }
 
 function fetchWithTimeout(url, options, timeoutMs) {
-  var ms = timeoutMs || 8000;
+  var ms = timeoutMs || 4500;
   return Promise.race([
     fetch(url, options),
     new Promise(function (_, reject) {
@@ -106,7 +106,7 @@ async function safeTextFetch(url, options) {
       method: opts.method || "GET",
       headers: headers,
       body: opts.body
-    }, opts.timeoutMs || 8000);
+    }, opts.timeoutMs || 4500);
     if (!res || !res.ok || res.status === 0) return null;
     return { text: await res.text(), url: res.url || url };
   } catch (e) {
@@ -125,7 +125,7 @@ async function safeJsonFetch(url, options) {
       method: opts.method || "GET",
       headers: headers,
       body: opts.body
-    }, opts.timeoutMs || 8000);
+    }, opts.timeoutMs || 4500);
     if (!res || !res.ok || res.status === 0) return null;
     return await res.json();
   } catch (e) {

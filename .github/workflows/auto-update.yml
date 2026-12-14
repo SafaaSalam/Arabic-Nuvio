@@ -11,6 +11,7 @@ on:
     paths:
       - "scripts/**"
       - "providers/**"
+      - "worker/**"
       - ".github/workflows/auto-update.yml"
 
 permissions:

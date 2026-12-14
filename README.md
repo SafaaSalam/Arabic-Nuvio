@@ -6,7 +6,7 @@
 
 Official **Arabic Streaming Providers**, **IMDb-Linked Catalog Addon**, and **Collections** for **[Nuvio](https://nuvio.tv)** (`NuvioTV` & `NuvioMobile`).
 
-The architecture separates **content discovery** (Catalog Add-on with standardized `tt...` IMDb IDs and Cinemeta metadata/posters) from **stream playback** (56 JS Stream Providers matched by `imdbId` and `imdbId:season:episode`).
+The architecture separates **content discovery** (Catalog Add-on with standardized `tt...` IMDb IDs and Cinemeta metadata/posters) from **stream playback** (48 JS Stream Providers matched by `imdbId` and `imdbId:season:episode`).
 
 ---
 
@@ -14,8 +14,8 @@ The architecture separates **content discovery** (Catalog Add-on with standardiz
 
 Copy and paste these URLs directly into the **Nuvio** app. One paste per section — no other configuration is needed, and every provider already tries its backup domains on its own.
 
-### 1. Streaming Providers (Nuvio JS Plugins — 56 Sequenced Providers)
-Direct multi-quality MP4 and HLS streams (`240p` up to `4K 2160p`) with Arabic and English subtitles across 56 prioritized Arabic, Turkish, Asian, Hindi/English, anime, and live sports providers (including **Shabakaty Cinemana**, **CEE**, and 13 additional **Arabic Nuvio** providers).
+### 1. Streaming Providers (Nuvio JS Plugins — 48 Sequenced Providers)
+Direct multi-quality MP4 and HLS streams (`240p` up to `4K 2160p`) with Arabic and English subtitles across 48 prioritized Arabic, Turkish, Asian, Hindi/English, anime, and live sports providers (including **Shabakaty Cinemana**, **CEE**, **EgyBeest**, **RamoFlix**, **Cineby.mom**, and **Arabic Nuvio** providers).
 
 - **In Nuvio:** Go to **Settings → Plugins → Add Repository**
 - **Repository URL:**
@@ -81,17 +81,20 @@ npx wrangler deploy
 
 ---
 
-## 🩹 Resilience & Recent Fixes
+## 🩹 Resilience, Speed & Recent Fixes
 
+- **Fast concurrent stream resolution with early settlement (`settleFast`).** Across the Cloudflare Worker and all 48 JS providers, domain probes (`2s`), search variants, embed servers (`3.2s`), and HLS master playlists (`2.2s`) run concurrently and return as soon as fast servers respond — eliminating stalls caused by slow or dead hosts.
+- **Direct source resolution & Edge stream caching.** The Cloudflare Worker resolves `egybeest_*`, `cinebymom_*`, `cine_*`, and `cee_*` directly without waiting on redundant lookups, prioritizes the opened source first, filters broken HTML/404 links with fast `1.1s` live probes, and caches live `/stream/` responses at the Cloudflare Edge for 5 minutes.
+- **Edge-cached poster proxy (`/img?u=...`) for EgyBeest.** Fixes missing EgyBeest posters caused by Cloudflare `403` blocks on Android/OkHttp image loaders by proxying `egybeest.*` poster URLs through the Worker with browser headers, 7-day edge caching, and automatic `images.metahub.space` / `wsrv.nl` fallbacks.
 - **Arabic `Referer` headers no longer break playback.** Every URL sent as an HTTP header (and every header handed to the player) is percent-encoded, which fixes the Nuvio error `Unexpected char 0x627` that stopped many episodes — most visibly on **Akwam** (Issue #4), and the same pattern in 3isk, AlooyTv, CEE, Cinemana, FlixMomo and the generated providers.
-- **Backup domains per provider.** Each provider carries a `FALLBACK_URLS` list: it probes the primary domain, then the backups, keeps the first live one for the session, and rebuilds captured episode links on whichever domain is currently answering. `FALLBACK_DOMAINS` in `scripts/generate-all-providers.js` is the single place to add a new domain.
-- **Search-path fallbacks.** If a site's own search URL changes (`/?s=` → `/search.php?keywords=` → `/search/{q}`), providers try the common CMS paths instead of returning nothing.
+- **Backup domains per provider.** Each provider carries a `FALLBACK_URLS` list: it probes the primary domain and backups in parallel, keeps the first live one for the session, and rebuilds captured episode links on whichever domain is currently answering. `FALLBACK_DOMAINS` in `scripts/generate-all-providers.js` is the single place to add a new domain.
+- **Search-path fallbacks.** If a site's own search URL changes (`/?s=` → `/search.php?keywords=` → `/search/{q}`), providers try the common CMS paths in parallel instead of returning nothing.
 - **Rotating subdomains are treated as the same site** (`w.fasel-hd.net` ≡ `fasel-hd.net`), so search results on a redirected host are no longer discarded.
-- **Verified live domains (2026-12).** `akwam.ss`, `akwam.live`, `fasel-hd.net`, `mycima.tours`, `shahied-4u.net`, `wecima.cloud`, `5tv.rest`, `3iskk.xyz`, `anime-rift.com`, `krmzy.cam`, `cimalight.co`, `egibest.be`. Blocked/geo-fenced: `cinemana.shabakaty.cc` (Iraq only), `cee.buzz`, EgyDead and several anime sites (Cloudflare).
+- **Verified live domains (2026-12).** `egybeest.com`, `cineby.mom`, `ramoflix.org`, `akwam.ss`, `akwam.live`, `fasel-hd.net`, `mycima.tours`, `shahied-4u.net`, `5tv.rest`, `3iskk.xyz`, `krmzy.cam`, `egibest.be`. Blocked/geo-fenced: `cinemana.shabakaty.cc` (Iraq only), `cee.buzz`, EgyDead and several anime sites (Cloudflare).
 
 ---
 
-## 🏆 Priority-Sequenced Providers (`56` Providers)
+## 🏆 Priority-Sequenced Providers (`48` Providers)
 
 ### Top 5 Priority Providers
 | Priority | Provider | ID | Supported Types | Quality / Features |
@@ -102,72 +105,64 @@ npx wrangler deploy
 | **4** | **AlooyTv** | `alooytv` | Gulf, Arabic & Turkish Series | Direct `1080p`/`720p` MP4 Streams |
 | **5** | **Akwam \| أكوام** | `akwam` | Movies, TV Series, Shows | Direct Multi-Quality MP4 (`1080p` / `720p` / `480p`) |
 
-### Arabic Movies, Series & Drama Providers (`6–28`)
+### Arabic Movies, Series & Drama Providers (`6–24`)
 | # | Provider | ID | Category |
 | :---: | :--- | :--- | :--- |
 | 6 | **FaselHD \| فاصل إعلاني** | `faselhd` | Movies, TV Series, Asian Drama & Anime |
 | 7 | **MyCima \| ماي سيما** | `mycima` | Movies & TV Series |
 | 8 | **Shahid4U \| شاهد فور يو** | `shahid4u` | Movies & TV Series |
 | 9 | **TopCinema \| توب سينما** | `topcinema` | Movies & TV Series |
-| 10 | **WeCima \| وي سيما** | `wecima` | Movies & TV Series |
-| 11 | **EgyDead \| ايجي ديد** | `egydead` | Movies & TV Series |
-| 12 | **EgyBest \| ايجي بست** | `egy` | Movies & TV Series |
-| 13 | **TukTukcima \| توك توك سيما** | `tuktukcima` | Movies & TV Series |
-| 14 | **CimaClub \| سيما كلوب** | `cimaclub` | Movies & TV Series |
-| 15 | **CimaLight \| سيما لايت** | `cimalight` | Movies, Turkish & Asian Series |
-| 16 | **CimaTN \| سيما تونس** | `cimatn` | Movies & TV Series |
-| 17 | **LodyNet \| لودي نت** | `lodynet` | Turkish, Indian & Asian Series |
-| 18 | **Krmzy \| قرمزي** | `krmzy` | Turkish Series |
-| 19 | **Eseek \| عشق** | `eseek` | Turkish Series |
-| 20 | **Asia2TV \| آسيا تو تي في** | `aia2tv` | Korean, Japanese & Chinese Drama |
-| 21 | **5TV** | `5tv` | Movies & TV Series |
-| 22 | **Aflaam \| أفلام** | `aflaam` | Arabic Movies & Series |
-| 23 | **OscarTV \| أوسكار تي في** | `oscartv` | Arabic & Turkish Series |
-| 24 | **Viu** | `viu` | Arabic, Turkish & Asian Series |
-| 25 | **ShahidWBas \| شاهد وبس** | `shahidwbas` | Arabic & Ramadan Series |
-| 26 | **TuniFlix** | `tuniflix` | Movies & TV Series |
-| 27 | **TuniFlix Blog** | `tuniflexblog` | Movies & TV Series |
-| 28 | **Elif \| إليف** | `elif` | Turkish Series |
+| 10 | **EgyDead \| ايجي ديد** | `egydead` | Movies & TV Series |
+| 11 | **EgyWatch** | `egy` | Movies, TV Series, Anime & Live |
+| 12 | **TukTukcima \| توك توك سيما** | `tuktukcima` | Movies & TV Series |
+| 13 | **CimaClub \| سيما كلوب** | `cimaclub` | Movies & TV Series |
+| 14 | **CimaTN \| سيما تونس** | `cimatn` | Movies & TV Series |
+| 15 | **LodyNet \| لودي نت** | `lodynet` | Turkish, Indian & Asian Series |
+| 16 | **Krmzy \| قرمزي** | `krmzy` | Turkish Series |
+| 17 | **Eseek \| عشق 2** | `eseek` | Turkish Series |
+| 18 | **Asia2TV \| آسيا تو تي في** | `aia2tv` | Korean, Japanese & Chinese Drama |
+| 19 | **5TV** | `5tv` | Movies & TV Series |
+| 20 | **Aflaam \| أفلام** | `aflaam` | Arabic Movies & Series |
+| 21 | **OscarTV \| أوسكار تي في** | `oscartv` | Arabic & Turkish Series |
+| 22 | **Viu MENA** | `viu` | Arabic, Turkish & Asian Series |
+| 23 | **ShahidWBas \| شاهد وبس** | `shahidwbas` | Arabic & Ramadan Series |
+| 24 | **TuniFlix** | `tuniflix` | Movies & TV Series |
 
-### Arabic Anime & Cartoon Providers (`29–37`)
+### Arabic Anime & Cartoon Providers (`25–31`)
 | # | Provider | ID | Category |
 | :---: | :--- | :--- | :--- |
-| 29 | **Anime3rb \| أنمي عرب** | `anim3rb` | Subtitled Anime Series & Movies |
-| 30 | **Anime4Up \| أنمي فور أب** | `anime4up` | Subtitled Anime Series & Movies |
-| 31 | **Animerco \| أنميركو** | `animerco` | Anime Series & Movies |
-| 32 | **AnimeWitcher \| أنمي ويتشر** | `animewitcher` | Anime Series & Movies |
-| 33 | **WitAnime \| ويت أنمي** | `witanime` | Anime Series & Movies |
-| 34 | **Anime Phoenix \| أنمي فينيكس** | `anime-phoenix` | Anime Series & Movies |
-| 35 | **AnimeRift \| أنمي ريفت** | `animerift` | Anime Series & Movies |
-| 36 | **II1I (Bristege)** | `bristege` | Dubbed & Subtitled Cartoons & Series |
-| 37 | **DimaToon \| ديما تون** | `dima-toon` | Arabic Cartoons |
+| 25 | **Anime3rb \| أنمي عرب** | `anim3rb` | Subtitled Anime Series & Movies |
+| 26 | **Anime4Up \| أنمي فور أب** | `anime4up` | Subtitled Anime Series & Movies |
+| 27 | **Animerco \| أنميركو** | `animerco` | Anime Series & Movies |
+| 28 | **AnimeWitcher \| أنمي ويتشر** | `animewitcher` | Anime Series & Movies |
+| 29 | **WitAnime \| ويت أنمي** | `witanime` | Anime Series & Movies |
+| 30 | **Anime Phoenix \| أنمي فينيكس** | `anime-phoenix` | Anime Series & Movies |
+| 31 | **DimaToon \| ديما تون** | `dima-toon` | Arabic Cartoons |
 
-### Live TV, Sports & Video Providers (`38–42`)
+### Live TV, Sports & Video Providers (`32–33`)
 | # | Provider | ID | Category |
 | :---: | :--- | :--- | :--- |
-| 40 | **FullMatchShows** | `replaymatch` | Full Football Match Replays & Shows |
-| 42 | **YouTube** | `youtube` | YouTube Streams & Trailers |
+| 32 | **FullMatchShows** | `replaymatch` | Full Football Match Replays & Shows |
+| 33 | **YouTube Arabic** | `youtube` | YouTube Streams & Channels |
 
-### Hindi, English & Arabic Nuvio Providers (`40–56`)
+### Hindi, English & Arabic Cinema Hub Providers (`34–48`)
 | Provider | ID | Category |
 | :--- | :--- | :--- |
-| **Moviesmod** | `moviesmod` | Hindi & English Movies & Series |
 | **VegaMovies** | `vegamovies` | Hindi & English Movies & Series |
 | **Bollyflix** | `bollyflix` | Bollywood & Hollywood Movies & Series |
 | **MoviesDrive** | `moviesdrive` | High Quality Movies & TV Shows |
-| **CVN-CimaNow** | `cimanow` | Arabic Movies & Series |
 | **CVN-AflamStream** | `aflamstream` | Translated Movies |
-| **CVN-QFilm** | `qfilm` | Movies & Series |
 | **CVN-EGYBET** | `egybet` | Movies & Series |
 | **CVN-TukCima** | `tukcima` | Movies & Series |
-| **CVN-FasselHD** | `fasselhd` | Movies & Series |
 | **CVN-FaselHD** | `faselhd2` | Alternative FaselHD Source |
 | **CVN-EgyDead CA** | `egydeadca` | Alternative EgyDead Domain |
 | **CVN-QDrama** | `qdrama` | Drama Series |
 | **CVN-MySeed** | `myseed` | Movies & Series |
-| **CVN-AhwakTV** | `ahwaktv` | TV Series |
 | **CVN-Starzplay** | `starzplay` | Movies & Series |
 | **CVN-FlixMomo** | `flixmomo` | Movies & Series |
+| **RamoFlix** | `ramoflix` | Movies & TV Shows |
+| **Cineby.mom** | `cinebymom` | Movies & TV Shows |
+| **EgyBeest \| ايجي بيست** | `egybeest` | Arabic & Foreign Movies & Series |
 
 ---
 
@@ -204,8 +199,8 @@ npm test
 npm run test:store
 npm run verify
 
-# Episode-list extraction and provider stream-lookup tests
-node scripts/test-episodes.js && node scripts/test-episode-streams.js
+# Episode-list extraction, provider stream-lookup, and Cloudflare Worker tests
+node scripts/test-episodes.js && node scripts/test-episode-streams.js && node scripts/test-worker.js
 
 # Start local CORS development server (http://localhost:3000)
 npm run serve

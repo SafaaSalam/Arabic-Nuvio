@@ -106,12 +106,12 @@
         "id": "folder-src_akwam_movies",
         "title": "Akwam — Movies",
         "name": "Akwam — Movies",
-        "coverImageUrl": "https://images.metahub.space/poster/small/tt10009030/img",
+        "coverImageUrl": "https://live.metahub.space/poster/small/tt39460608/img",
         "focusGifEnabled": true,
         "coverEmoji": "🎬",
         "tileShape": "POSTER",
         "hideTitle": false,
-        "heroBackdropUrl": "https://images.metahub.space/background/medium/tt10009030/img",
+        "heroBackdropUrl": "https://live.metahub.space/background/medium/tt39460608/img",
         "titleLogoUrl": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQ2vuGLv4zY3XpoN2jza2unCQ95xFfypfe-h3k3xteMbGxl7taw-ziXyNg&s=10",
         "sources": [
           {
@@ -376,12 +376,12 @@
         "id": "folder-src_egybeest_movies",
         "title": "EgyBeest — Movies",
         "name": "EgyBeest — Movies",
-        "coverImageUrl": "https://live.metahub.space/poster/small/tt33481268/img",
+        "coverImageUrl": "https://live.metahub.space/poster/small/tt36119435/img",
         "focusGifEnabled": true,
         "coverEmoji": "🎬",
         "tileShape": "POSTER",
         "hideTitle": false,
-        "heroBackdropUrl": "https://live.metahub.space/background/medium/tt33481268/img",
+        "heroBackdropUrl": "https://live.metahub.space/background/medium/tt36119435/img",
         "titleLogoUrl": "https://www.google.com/s2/favicons?domain=egybeest.com&sz=128",
         "sources": [
           {
@@ -832,12 +832,12 @@
         "id": "folder-src_alooytv_series",
         "title": "AlooyTv — Series",
         "name": "AlooyTv — Series",
-        "coverImageUrl": "https://h.alooytv19.xyz/uploads/video_thumb/1954.jpg",
+        "coverImageUrl": "https://i.alooytv19.xyz/uploads/video_thumb/1954.jpg",
         "focusGifEnabled": true,
         "coverEmoji": "📺",
         "tileShape": "POSTER",
         "hideTitle": false,
-        "heroBackdropUrl": "https://h.alooytv19.xyz/uploads/video_thumb/1954.jpg",
+        "heroBackdropUrl": "https://i.alooytv19.xyz/uploads/video_thumb/1954.jpg",
         "titleLogoUrl": "https://fitnur.com/uploads/avatars/c5ae8dadf88bcea9549657ec451a1563.jpg",
         "sources": [
           {

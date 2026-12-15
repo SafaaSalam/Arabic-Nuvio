@@ -134,15 +134,44 @@ function stripNonContentBlocks(html) {
     .replace(/<header\b[^>]*>[\s\S]*?<\/header>/gi, " ");
 }
 
+// Season containers such as <div class="tab-content" id="season_season_2"> or <div data-season="2">.
+// Episode links inside them usually carry no season number ("الحلقة 1"), so the closest preceding
+// container decides the season. Tab buttons (li/a/button) are ignored: they precede the content panes
+// and would otherwise label every episode with the last tab.
+const SEASON_MARKER_RE = /<([a-z][a-z0-9]*)\b[^>]*?\b(id|data-season|data-season-id|data-season-number)=["']([^"']{1,80})["'][^>]*>/gi;
+const TAB_TAGS = new Set(["li", "a", "button", "option", "input", "label", "select"]);
+function collectSeasonMarkers(html) {
+  const markers = [];
+  let m;
+  SEASON_MARKER_RE.lastIndex = 0;
+  while ((m = SEASON_MARKER_RE.exec(html)) !== null) {
+    if (TAB_TAGS.has(m[1].toLowerCase())) continue;
+    const attr = m[2].toLowerCase();
+    const val = normalizeDigits(safeDecode(m[3]));
+    let n = null;
+    if (attr !== "id" && /^\s*0*\d{1,2}\s*$/.test(val)) n = parseInt(val, 10);
+    if (n == null) {
+      const sm = val.match(/(?:season|seasons|sezon|موسم|الموسم)[^0-9a-z]{0,12}0*(\d{1,2})(?!\d)/i);
+      if (sm) n = parseInt(sm[1], 10);
+    }
+    if (n != null && n >= 1 && n <= 50) markers.push({ pos: m.index, season: n });
+  }
+  return new Set(markers.map((x) => x.season)).size >= 2 ? markers : [];
+}
+
 function scanEpisodeLinks(html, baseUrl, opts = {}) {
   const host = (() => { try { return new URL(baseUrl).hostname.replace(/^www\./, ""); } catch (_) { return ""; } })();
   const selfPath = opts.selfUrl ? safeDecode(String(opts.selfUrl)).replace(/\/+$/, "") : null;
   const titleTokens = extractTitleTokens(opts.seriesTitle || "");
   const defaultSeason = opts.defaultSeason || parseSeasonNumber(opts.seriesTitle) || parseSeasonNumber(selfPath) || 1;
   const found = new Map();
+  const markers = collectSeasonMarkers(html);
+  let markerIdx = -1;
   const re = /<a\b[^>]*?href=["']([^"'#]+)["'][^>]*>([\s\S]*?)<\/a>/gi;
   let m;
   while ((m = re.exec(html)) !== null) {
+    while (markerIdx + 1 < markers.length && markers[markerIdx + 1].pos < m.index) markerIdx++;
+    const containerSeason = markerIdx >= 0 ? markers[markerIdx].season : null;
     const rawHref = m[1];
     if (/^(?:javascript|mailto|tel):/i.test(rawHref)) continue;
     const url = absUrl(rawHref, baseUrl);
@@ -175,7 +204,7 @@ function scanEpisodeLinks(html, baseUrl, opts = {}) {
     if (!matchesSeriesTitle(text, pathOnly, titleTokens)) continue;
 
     if (season == null) {
-      season = parseSeasonNumber(pathOnly) || parseSeasonNumber(text) || defaultSeason;
+      season = parseSeasonNumber(pathOnly) || parseSeasonNumber(text) || containerSeason || defaultSeason;
     }
     if (season < 0 || season > 50) season = defaultSeason;
     const key = `${season}:${ep}`;

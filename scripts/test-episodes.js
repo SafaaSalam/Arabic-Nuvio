@@ -91,4 +91,32 @@ assert.deepStrictEqual(
   "extracts AlooyTv multi-season Ep#N links in order and ignores unrelated series"
 );
 
+// QDrama SeasonsTabs with id="season_season_1" and id="season_season_2"
+const seasonTabsHtml = `
+<div class="SeasonsTabs">
+  <ul class="tabs">
+    <li data-season="season_season_1" class="tab">الموسم 1</li>
+    <li data-season="season_season_2" class="tab active">الموسم 2</li>
+  </ul>
+  <div class="tabs-content">
+    <div class="tab-content" id="season_season_1">
+      <a href="https://hd.q-drama.com/watch.php?vid=s1e2"><span>الحلقة</span><em>2</em></a>
+      <a href="https://hd.q-drama.com/watch.php?vid=s1e1"><span>الحلقة</span><em>1</em></a>
+    </div>
+    <div class="tab-content active" id="season_season_2">
+      <a href="https://hd.q-drama.com/watch.php?vid=s2e10"><span>الحلقة</span><em>10</em></a>
+      <a href="https://hd.q-drama.com/watch.php?vid=s2e1"><span>الحلقة</span><em>1</em></a>
+    </div>
+  </div>
+</div>`;
+const tabEps = extractEpisodes(seasonTabsHtml, "https://hd.q-drama.com", {
+  selfUrl: "https://hd.q-drama.com/watch.php?vid=s2e10",
+  seriesTitle: "مسلسل بيت بابا 2",
+});
+assert.deepStrictEqual(
+  tabEps.map((e) => `${e.season}x${e.episode}`),
+  ["1x1", "1x2", "2x1", "2x10"],
+  "extracts all seasons from tab containers in strict sequential order"
+);
+
 console.log("✅ episode extraction tests passed");

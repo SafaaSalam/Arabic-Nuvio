@@ -15,6 +15,92 @@
 const DEFAULT_DATA_BASE = "https://raw.githubusercontent.com/SafaaSalam/Arabic-Nuvio/data";
 const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 
+import episodesLib from "../scripts/lib/episodes.js";
+const { extractEpisodes, nextEpisodesPage } = episodesLib;
+
+// Parser version written by the sync; metas scraped with an older parser (or never scraped) get their
+// episode list rebuilt live from the source page so every season and episode shows up in order.
+const EP_PARSER_VERSION = 5;
+const LIVE_EPISODES_TTL_MS = 20 * 60 * 1000;
+const liveEpisodesCache = new Map();
+
+function isHomepageUrl(u) {
+  try {
+    return /^\/(?:main|home|index\.(?:php|html?))?\/?$/i.test(new URL(String(u)).pathname);
+  } catch (_) {
+    return true;
+  }
+}
+
+function needsLiveEpisodes(meta, id) {
+  if (!meta) return false;
+  if (/^tt\d+$/i.test(String(id || "")) || /^(?:cine|cee|cinebymom|egybeest)_/i.test(String(id || ""))) return false;
+  const vids = Array.isArray(meta.videos) ? meta.videos : [];
+  if (vids.length <= 1) return true;
+  if (!vids.some((v) => v && v.episodeUrl)) return true;
+  if (meta.website && isHomepageUrl(meta.website)) return true;
+  return !meta.episodesScraped || !(Number(meta.epParserV) >= EP_PARSER_VERSION);
+}
+
+async function resolveSeriesPageUrl(meta, id) {
+  if (meta && meta.website && /^https?:\/\//i.test(meta.website) && !isHomepageUrl(meta.website)) {
+    return meta.website;
+  }
+  const sId = String(id || "");
+  if (sId.startsWith("qdrama_")) {
+    const slugTitle = decodeIdSlug(sId.slice(7)).replace(/[-_]+/g, " ").trim();
+    const qTitles = (meta && meta.name) ? [meta.name, slugTitle] : [slugTitle];
+    return await resolveQdramaPageUrl(qTitles, null);
+  }
+  return reconstructTargetUrl(sId);
+}
+
+async function scrapeLiveEpisodes(pageUrl, seriesTitle) {
+  if (!pageUrl || isHomepageUrl(pageUrl)) return [];
+  const hit = liveEpisodesCache.get(pageUrl);
+  if (hit && Date.now() - hit.t < LIVE_EPISODES_TTL_MS) return hit.eps;
+  let eps = [];
+  const page = await fetchTextSafe(pageUrl, null, 6000);
+  if (page && page.text && !isHomepageUrl(page.url)) {
+    const origin = new URL(page.url).origin;
+    const opts = { selfUrl: page.url, seriesTitle };
+    let allHtml = page.text;
+    let next = nextEpisodesPage(page.text, origin);
+    for (let guard = 0; next && guard < 4; guard++) {
+      const more = await fetchTextSafe(next, page.url, 5000);
+      if (!more || !more.text) break;
+      allHtml += "\n" + more.text;
+      next = nextEpisodesPage(more.text, origin);
+    }
+    eps = extractEpisodes(allHtml, origin, opts);
+  }
+  liveEpisodesCache.set(pageUrl, { t: Date.now(), eps });
+  if (liveEpisodesCache.size > 300) liveEpisodesCache.delete(liveEpisodesCache.keys().next().value);
+  return eps;
+}
+
+// Rebuilds meta.videos from the live source page when the stored list is missing, partial or unordered.
+async function enrichMetaEpisodes(meta, id) {
+  if (!needsLiveEpisodes(meta, id)) return meta;
+  const pageUrl = await resolveSeriesPageUrl(meta, id);
+  if (!pageUrl) return meta;
+  const eps = await scrapeLiveEpisodes(pageUrl, meta.name);
+  const current = Array.isArray(meta.videos) ? meta.videos.filter((v) => v && v.episodeUrl) : [];
+  if (eps.length === 0 || (current.length > 1 && eps.length < current.length)) return meta;
+  const thumb = meta.poster;
+  meta.website = pageUrl;
+  meta.videos = eps.map((e) => ({
+    id: `${id}:${e.season}:${e.episode}`,
+    title: e.title,
+    season: e.season,
+    episode: e.episode,
+    thumbnail: thumb,
+    episodeUrl: e.url,
+  }));
+  meta.episodesScraped = true;
+  return meta;
+}
+
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET, HEAD, OPTIONS",
@@ -1405,7 +1491,16 @@ async function handleStream(type, rawId, dataBase, request, ctx) {
       const v = meta.videos.find((x) => Number(x.episode) === episode && (Number(x.season) || 1) === (season || 1));
       if (v && v.episodeUrl) targetUrl = v.episodeUrl;
     }
-    if (!targetUrl && meta.website) targetUrl = meta.website;
+    if (!targetUrl && type === "series" && episode != null) {
+      const seriesUrl = await resolveSeriesPageUrl(meta, baseId);
+      if (seriesUrl) {
+        const liveEps = await scrapeLiveEpisodes(seriesUrl, meta.name);
+        const match = liveEps.find((e) => e.episode === episode && e.season === (season || 1))
+          || liveEps.find((e) => e.episode === episode);
+        if (match && match.url) targetUrl = match.url;
+      }
+    }
+    if (!targetUrl && meta.website && !isHomepageUrl(meta.website)) targetUrl = meta.website;
   }
   if (!targetUrl && baseId.startsWith("qdrama_")) {
     const slugTitle = decodeURIComponent(baseId.slice(7).replace(/~([0-9a-fA-F]{2})/g, "%$1")).replace(/[-_]+/g, " ").trim();
@@ -1690,6 +1785,9 @@ export default {
             },
           };
         }
+      }
+      if (data && data.meta && type === "series") {
+        await enrichMetaEpisodes(data.meta, decodedId);
       }
       if (data && data.meta && Array.isArray(data.meta.videos) && data.meta.videos.length > 0) {
         let scrapedHome = false;

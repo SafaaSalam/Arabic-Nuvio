@@ -1106,7 +1106,7 @@ async function main() {
         try { return /^\/(?:main|home|index\.(?:php|html?))?\/?$/i.test(new URL(scrapedWebsite).pathname); } catch (_) { return false; }
       })();
       const scraped = !scrapedFromHome && existing && existing.episodesScraped && Array.isArray(existing.videos) && existing.videos.length > 0;
-      const epParserCurrent = existing && existing.epParserV >= 4;
+      const epParserCurrent = existing && existing.epParserV >= 5;
       if (m.type === "series") {
         const hasListedEpisodes = Array.isArray(m.videos) && m.videos.length > 0;
         const combined = [
@@ -1118,7 +1118,7 @@ async function main() {
           ? sortedVideos
           : [{ id: `${m.id}_s1e1`, title: "Episode 1", season: 1, episode: 1, thumbnail: m.poster }];
         if (scraped) { metaObj.episodesScraped = true; metaObj.website = existing.website; if (existing.epParserV) metaObj.epParserV = existing.epParserV; }
-        if (hasListedEpisodes) { metaObj.episodesScraped = true; metaObj.epParserV = 4; }
+        if (hasListedEpisodes) { metaObj.episodesScraped = true; metaObj.epParserV = 5; }
         const epPriority = (scraped && !epParserCurrent) ? 0 : (!scraped ? 1 : 2);
         if (cat.idPrefix && !cat.noResolve && !hasListedEpisodes && (!scraped || !epParserCurrent || idx < PAGE_SIZE)) epJobs.push({ m, cat, metaPath, metaObj, scraped: scraped && epParserCurrent, epPriority });
       }
@@ -1296,7 +1296,7 @@ async function main() {
         const metaObj = Object.assign({}, job.metaObj, {
           website: page.url,
           episodesScraped: true,
-          epParserV: 4,
+          epParserV: 5,
           videos: sortAndDedupeVideos(episodes.map(e => ({ id: `${m.id}:${e.season}:${e.episode}`, title: e.title, season: e.season, episode: e.episode, thumbnail: m.poster, episodeUrl: e.url })))
         });
         if (writeJson(job.metaPath, { meta: metaObj }, false)) scrapedNow++;

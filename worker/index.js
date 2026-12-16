@@ -350,9 +350,84 @@ async function handleImageProxy(request, targetUrl, ctx) {
   return resp;
 }
 
+// In-isolate LRU cache, singleflight request coalescing, and dead-host circuit breaker
+const JSON_MEM_CACHE = new Map();
+const IN_FLIGHT_JSON = new Map();
+const HOST_HEALTH = new Map(); // host -> { fails: number, openUntil: number }
+const STREAM_MEM_CACHE = new Map();
+const STREAM_IN_FLIGHT = new Map(); // stream request key -> Promise<{ streams, ttlSec }>
+
+function cacheGet(map, key) {
+  const hit = map.get(key);
+  if (!hit) return undefined;
+  if (Date.now() > hit.exp) {
+    map.delete(key);
+    return undefined;
+  }
+  return hit.val;
+}
+
+function cacheSet(map, key, val, ttlMs, maxEntries = 400) {
+  if (map.size >= maxEntries) {
+    const oldest = map.keys().next().value;
+    if (oldest !== undefined) map.delete(oldest);
+  }
+  map.set(key, { val, exp: Date.now() + ttlMs });
+}
+
+function getHostKey(url) {
+  try {
+    return new URL(String(url)).hostname.toLowerCase();
+  } catch (_) {
+    return "";
+  }
+}
+
+function isHostCircuitOpen(url) {
+  const host = getHostKey(url);
+  if (!host) return false;
+  const h = HOST_HEALTH.get(host);
+  if (!h) return false;
+  if (h.openUntil && Date.now() < h.openUntil) return true;
+  if (h.openUntil && Date.now() >= h.openUntil) {
+    h.openUntil = 0;
+    h.fails = Math.max(0, h.fails - 1);
+  }
+  return false;
+}
+
+function recordHostOutcome(url, ok) {
+  const host = getHostKey(url);
+  if (!host) return;
+  if (ok) {
+    HOST_HEALTH.delete(host);
+    return;
+  }
+  const h = HOST_HEALTH.get(host) || { fails: 0, openUntil: 0 };
+  h.fails += 1;
+  // Open circuit for 90s after 3 consecutive failures/timeouts on the same embed host
+  if (h.fails >= 3) h.openUntil = Date.now() + 90 * 1000;
+  if (HOST_HEALTH.size > 300) HOST_HEALTH.delete(HOST_HEALTH.keys().next().value);
+  HOST_HEALTH.set(host, h);
+}
+
+async function withEdgeCache(request, ctx, ttlSec, producer) {
+  const cache = typeof caches !== "undefined" ? caches.default : null;
+  const cacheKey = request ? new Request(request.url, { method: "GET" }) : null;
+  if (cache && cacheKey) {
+    const cached = await cache.match(cacheKey);
+    if (cached) return cached;
+  }
+  const resp = await producer();
+  if (cache && cacheKey && resp && resp.status === 200 && ttlSec > 0 && ctx && typeof ctx.waitUntil === "function") {
+    ctx.waitUntil(cache.put(cacheKey, resp.clone()));
+  }
+  return resp;
+}
+
 // Runs promises in parallel and resolves early once at least one non-empty result arrives
 // (after a short grace window for other fast servers), never stalling on dead/hanging hosts.
-function settleFast(promises, { graceMs = 1100, maxMs = 4500 } = {}) {
+function settleFast(promises, { graceMs = 800, maxMs = 3600 } = {}) {
   if (!Array.isArray(promises) || promises.length === 0) return Promise.resolve([]);
   return new Promise((resolve) => {
     const results = new Array(promises.length);
@@ -404,7 +479,7 @@ async function fetchWithTimeout(url, options = {}, timeoutMs = 4500) {
   }
 }
 
-async function fetchJsonSafe(url, timeoutMs = 4500) {
+async function fetchJsonSafe(url, timeoutMs = 4000) {
   try {
     const res = await fetchWithTimeout(url, { headers: { "User-Agent": UA, Accept: "application/json" } }, timeoutMs);
     if (!res.ok) return null;
@@ -412,6 +487,23 @@ async function fetchJsonSafe(url, timeoutMs = 4500) {
   } catch (_) {
     return null;
   }
+}
+
+async function fetchJsonCached(url, ttlMs = 300000, timeoutMs = 3500) {
+  const hit = cacheGet(JSON_MEM_CACHE, url);
+  if (hit !== undefined) return hit;
+  if (IN_FLIGHT_JSON.has(url)) return IN_FLIGHT_JSON.get(url);
+  const p = fetchJsonSafe(url, timeoutMs)
+    .then((data) => {
+      // Negative-cache 404/null briefly (30s) so repeated misses don't hammer upstream
+      cacheSet(JSON_MEM_CACHE, url, data, data != null ? ttlMs : Math.min(ttlMs, 30000), 500);
+      return data;
+    })
+    .finally(() => {
+      IN_FLIGHT_JSON.delete(url);
+    });
+  IN_FLIGHT_JSON.set(url, p);
+  return p;
 }
 
 function extractCookieHeader(headers) {
@@ -563,8 +655,13 @@ function extractMediaUrls(html, pageUrl, qualityOverride) {
 }
 
 async function resolveEmbedPage(embUrl, referer, label, qualityOverride, allowHop = true) {
-  const ePage = await fetchTextSafe(embUrl, referer, 3500);
-  if (!ePage || !ePage.text) return [];
+  if (isHostCircuitOpen(embUrl)) return [];
+  const ePage = await fetchTextSafe(embUrl, referer, 2800);
+  if (!ePage || !ePage.text) {
+    recordHostOutcome(embUrl, false);
+    return [];
+  }
+  recordHostOutcome(embUrl, true);
   const finalUrl = ePage.url;
 
   // DoodStream /pass_md5/
@@ -604,8 +701,11 @@ async function resolveEmbedPage(embUrl, referer, label, qualityOverride, allowHo
 
 async function expandHlsMaster(item) {
   if (!item || !item.url || !item.url.toLowerCase().includes(".m3u8")) return [item];
-  const res = await fetchTextSafe(item.url, item.referer, 2200);
-  if (!res || !res.text || !res.text.includes("#EXT-X-STREAM-INF")) return [item];
+  const res = await fetchTextSafe(item.url, item.referer, 1500);
+  if (!res || !res.text) return [item];
+  if (!res.text.includes("#EXT-X-STREAM-INF")) {
+    return res.text.includes("#EXTM3U") ? [{ ...item, _verified: true }] : [item];
+  }
   const lines = res.text.split(/\r?\n/);
   const variants = [];
   const seenQ = new Set();
@@ -631,10 +731,10 @@ async function expandHlsMaster(item) {
     const absUri = absUrl(nextUri, res.url || item.url);
     if (!absUri || seenQ.has(q)) continue;
     seenQ.add(q);
-    variants.push({ url: absUri, quality: q, referer: item.referer, label: `${item.label} (${q})` });
+    variants.push({ url: absUri, quality: q, referer: item.referer, label: `${item.label} (${q})`, _verified: true });
   }
-  if (variants.length > 1) variants.push({ ...item, quality: "Auto", label: `${item.label} (Auto)` });
-  return variants.length > 0 ? variants : [item];
+  if (variants.length > 1) variants.push({ ...item, quality: "Auto", label: `${item.label} (Auto)`, _verified: true });
+  return variants.length > 0 ? variants : [{ ...item, _verified: true }];
 }
 
 async function resolveMySeedStreams(watchHtml, watchUrl) {
@@ -805,7 +905,7 @@ async function resolveEgybeestStreams(html, watchUrl, initialCookie = "") {
 }
 
 async function resolveLiveStreamsFromPage(pageUrl, labelPrefix) {
-  const page = await fetchTextSafe(pageUrl, null, 4500);
+  const page = await fetchTextSafe(pageUrl, null, 3500);
   if (!page || !page.text) return [];
   let html = page.text;
   let finalUrl = page.url;
@@ -828,7 +928,7 @@ async function resolveLiveStreamsFromPage(pageUrl, labelPrefix) {
     if (watchLinkM && watchLinkM[1]) {
       const wUrl = absUrl(watchLinkM[1], finalUrl);
       if (wUrl && wUrl !== finalUrl) {
-        const wPage = await fetchTextSafe(wUrl, finalUrl, 4500);
+        const wPage = await fetchTextSafe(wUrl, finalUrl, 3500);
         if (wPage && wPage.text) {
           if (wPage.text.includes("watchResolveKey") && wPage.text.includes("data-token=")) {
             found = await resolveEgybeestStreams(wPage.text, wPage.url, wPage.cookie || pageCookie);
@@ -851,7 +951,7 @@ async function resolveLiveStreamsFromPage(pageUrl, labelPrefix) {
       const embeds = collectCandidateEmbeds(html, finalUrl);
       found = await settleFast(
         embeds.slice(0, 6).map((emb, idx) => resolveEmbedPage(emb, finalUrl, `Server ${idx + 1}`, null, true)),
-        { graceMs: 1100, maxMs: 4200 }
+        { graceMs: 700, maxMs: 3200 }
       );
     }
   }
@@ -866,8 +966,8 @@ async function resolveLiveStreamsFromPage(pageUrl, labelPrefix) {
     seenRaw.add(item.url);
     dedupFound.push(item);
   }
-  const toExpand = dedupFound.slice(0, 4);
-  const restItems = dedupFound.slice(4, 8);
+  const toExpand = dedupFound.slice(0, 3);
+  const restItems = dedupFound.slice(3, 8);
   const hlsExpanded = await Promise.all(toExpand.map((item) => expandHlsMaster(item)));
   for (const list of hlsExpanded) {
     for (const item of list) {
@@ -896,6 +996,7 @@ async function resolveLiveStreamsFromPage(pageUrl, labelPrefix) {
       name: `${labelPrefix} - ${item.quality}`,
       title: `${labelPrefix} • ${item.label} (${isHls ? "HLS" : "MP4"} Live)`,
       url: item.url,
+      ...(item._verified ? { _verified: true } : {}),
       behaviorHints: {
         notWebReady: true,
         bingeGroup: `arabic-nuvio-live-${labelPrefix.toLowerCase()}`,
@@ -906,7 +1007,7 @@ async function resolveLiveStreamsFromPage(pageUrl, labelPrefix) {
 }
 
 async function handleManifest(dataBase) {
-  const base = await fetchJsonSafe(`${dataBase}/addon/manifest.json`, 7000);
+  const base = await fetchJsonCached(`${dataBase}/addon/manifest.json`, 300000, 5000);
   if (!base) return jsonResponse({ error: "Upstream manifest unavailable" }, 502, 0);
 
   const searchCatalogs = [
@@ -1069,7 +1170,7 @@ async function handleSearch(type, query, dataBase, workerOrigin) {
   const pool = SEARCH_CATALOG_POOL[type] || SEARCH_CATALOG_POOL.movie;
 
   const pages = await Promise.all(
-    pool.map((catId) => fetchJsonSafe(`${dataBase}/addon/catalog/${type}/${catId}.json`, 4000))
+    pool.map((catId) => fetchJsonCached(`${dataBase}/addon/catalog/${type}/${catId}.json`, 300000, 3200))
   );
 
   const seen = new Set();
@@ -1095,9 +1196,10 @@ async function handleSearch(type, query, dataBase, workerOrigin) {
 
 async function isStreamPlayable(stream, isLive = false) {
   if (!stream || !stream.url) return Boolean(stream && stream.externalUrl);
+  if (stream._verified) return true;
   if (isJunkMediaUrl(stream.url)) return false;
   const reqHeaders = (stream.behaviorHints && stream.behaviorHints.proxyHeaders && stream.behaviorHints.proxyHeaders.request) || { "User-Agent": UA };
-  const probeTimeout = isLive ? 1100 : 1800;
+  const probeTimeout = isLive ? 850 : 1400;
   try {
     let res = await fetchWithTimeout(stream.url, { method: "HEAD", headers: reqHeaders, redirect: "follow" }, probeTimeout);
     if (res.status === 405 || res.status === 501) {
@@ -1113,9 +1215,15 @@ async function isStreamPlayable(stream, isLive = false) {
   }
 }
 
+function stripInternalFields(stream) {
+  if (!stream || !stream._verified) return stream;
+  const { _verified, ...clean } = stream;
+  return clean;
+}
+
 async function filterPlayableStreams(streams, isLive = false) {
   if (!Array.isArray(streams) || streams.length === 0) return [];
-  const checks = await Promise.all(streams.slice(0, 20).map(async (s) => ((await isStreamPlayable(s, isLive)) ? s : null)));
+  const checks = await Promise.all(streams.slice(0, 20).map(async (s) => ((await isStreamPlayable(s, isLive)) ? stripInternalFields(s) : null)));
   return checks.filter(Boolean);
 }
 
@@ -1158,7 +1266,7 @@ async function resolveShabakatyStreams(baseUrl, labelPrefix, providerId, opts = 
       let bestScore = 59;
       const queryResults = await Promise.all(queries.map(async (q) => {
         const searchUrl = `${apiV2}/AdvancedSearch?level=0&videoTitle=${encodeURIComponent(q)}&staffTitle=${encodeURIComponent(q)}&year=${yearRange}&page=0&type=${searchType}&itemsPerPage=12`;
-        return { q, results: await fetchJsonSafe(searchUrl, 2800) };
+        return { q, results: await fetchJsonCached(searchUrl, 180000, 2400) };
       }));
       for (const { q, results } of queryResults) {
         if (!Array.isArray(results)) continue;
@@ -1186,7 +1294,7 @@ async function resolveShabakatyStreams(baseUrl, labelPrefix, providerId, opts = 
 
     let videoNb = baseNb;
     if (!isMovie && opts.episode != null) {
-      const eps = await fetchJsonSafe(`${apiV2}/videoSeason/id/${baseNb}`, 3000);
+      const eps = await fetchJsonCached(`${apiV2}/videoSeason/id/${baseNb}`, 600000, 2500);
       if (!Array.isArray(eps) || eps.length === 0) return [];
       const wantS = opts.season != null ? Number(opts.season) : 1;
       const wantE = Number(opts.episode);
@@ -1242,7 +1350,7 @@ async function resolveShabakatyStreams(baseUrl, labelPrefix, providerId, opts = 
 
 async function resolveTmdbSearchInfo(imdbId, type) {
   const normType = type === "movie" ? "movie" : "tv";
-  const find = await fetchJsonSafe(`https://api.themoviedb.org/3/find/${imdbId}?api_key=${TMDB_API_KEY}&external_source=imdb_id`, 4000);
+  const find = await fetchJsonCached(`https://api.themoviedb.org/3/find/${imdbId}?api_key=${TMDB_API_KEY}&external_source=imdb_id`, 1800000, 3000);
   const list = find && (normType === "movie" ? find.movie_results : find.tv_results);
   const hit = list && list[0];
   if (!hit) return { imdbId, tmdbId: null, titles: [], year: null };
@@ -1394,10 +1502,18 @@ async function handleStream(type, rawId, dataBase, request, ctx) {
     if (cached) return cached;
   }
 
+  const memKey = `${type}:${rawId}`;
+  const memHit = cacheGet(STREAM_MEM_CACHE, memKey);
+  if (memHit !== undefined) {
+    return jsonResponse({ streams: memHit }, 200, memHit.length > 0 ? 120 : 0);
+  }
+
   const respondAndCache = (streams, ttlSec = 300) => {
-    const resp = jsonResponse({ streams }, 200, streams.length > 0 ? Math.min(ttlSec, 120) : 0);
-    if (cache && cacheKey && streams.length > 0 && ctx && typeof ctx.waitUntil === "function") {
-      const toCache = new Response(JSON.stringify({ streams }), {
+    const cleanStreams = (streams || []).map(stripInternalFields);
+    cacheSet(STREAM_MEM_CACHE, memKey, cleanStreams, cleanStreams.length > 0 ? Math.min(ttlSec, 180) * 1000 : 20000, 300);
+    const resp = jsonResponse({ streams: cleanStreams }, 200, cleanStreams.length > 0 ? Math.min(ttlSec, 120) : 0);
+    if (cache && cacheKey && cleanStreams.length > 0 && ctx && typeof ctx.waitUntil === "function") {
+      const toCache = new Response(JSON.stringify({ streams: cleanStreams }), {
         status: 200,
         headers: {
           ...CORS_HEADERS,
@@ -1409,6 +1525,36 @@ async function handleStream(type, rawId, dataBase, request, ctx) {
     }
     return resp;
   };
+
+  if (STREAM_IN_FLIGHT.has(memKey)) {
+    const shared = await STREAM_IN_FLIGHT.get(memKey);
+    return jsonResponse({ streams: shared }, 200, shared.length > 0 ? 120 : 0);
+  }
+
+  let resolveInFlight;
+  let resolved = false;
+  STREAM_IN_FLIGHT.set(memKey, new Promise((r) => { resolveInFlight = r; }));
+  const finish = (streams, ttlSec = 300) => {
+    const cleanStreams = (streams || []).map(stripInternalFields);
+    if (!resolved) {
+      resolved = true;
+      resolveInFlight(cleanStreams);
+      STREAM_IN_FLIGHT.delete(memKey);
+    }
+    return respondAndCache(cleanStreams, ttlSec);
+  };
+  try {
+    return await handleStreamInner(type, rawId, dataBase, finish);
+  } finally {
+    if (!resolved) {
+      resolved = true;
+      resolveInFlight([]);
+      STREAM_IN_FLIGHT.delete(memKey);
+    }
+  }
+}
+
+async function handleStreamInner(type, rawId, dataBase, respondAndCache) {
 
   const id = decodeURIComponent(rawId);
   let baseId = id;
@@ -1471,16 +1617,16 @@ async function handleStream(type, rawId, dataBase, request, ctx) {
       const fallback = await settleFast([
         resolveShabakatyStreams("https://cinemana.shabakaty.cc", "Cinemana 🇮🇶", "cinemana", shOpts),
         resolveShabakatyStreams("https://cee.buzz", "CEE 🇮🇶", "cee", shOpts),
-      ], { graceMs: 1000, maxMs: 3500 });
+      ], { graceMs: 800, maxMs: 3000 });
       if (fallback.length > 0) return respondAndCache(fallback, 300);
     }
-    return jsonResponse({ streams: [] }, 200, 0);
+    return respondAndCache([], 0);
   }
 
   // 1. Lookup addon/meta + TMDB info in PARALLEL (eliminates sequential waterfall)
   const isRawImdb = /^tt\d+$/i.test(baseId);
   const [metaJson, tmdbInfoEarly] = await Promise.all([
-    fetchJsonSafe(`${dataBase}/addon/meta/${type}/${encodeURIComponent(baseId)}.json`, 2500),
+    fetchJsonCached(`${dataBase}/addon/meta/${type}/${encodeURIComponent(baseId)}.json`, 300000, 2200),
     isRawImdb ? resolveTmdbSearchInfo(baseId, type) : Promise.resolve(null),
   ]);
 
@@ -1512,7 +1658,7 @@ async function handleStream(type, rawId, dataBase, request, ctx) {
   }
 
   const directImdb = isRawImdb ? baseId : (meta && meta.imdb_id ? meta.imdb_id : null);
-  let shabakatyOpts = {
+  const shabakatyOpts = {
     imdbId: directImdb,
     tmdbId: tmdbInfoEarly && tmdbInfoEarly.tmdbId ? tmdbInfoEarly.tmdbId : null,
     titles: meta && meta.name
@@ -1524,27 +1670,14 @@ async function handleStream(type, rawId, dataBase, request, ctx) {
     season,
     episode,
   };
-  if (directImdb && !shabakatyOpts.tmdbId && !tmdbInfoEarly) {
-    const tmdbInfo = await resolveTmdbSearchInfo(directImdb, type);
-    shabakatyOpts = {
-      ...shabakatyOpts,
-      tmdbId: tmdbInfo.tmdbId || null,
-      titles: shabakatyOpts.titles.length ? shabakatyOpts.titles : tmdbInfo.titles,
-      year: shabakatyOpts.year || tmdbInfo.year,
-    };
-  }
-  const directTmdb = /^\d+$/.test(baseId)
+  const immediateTmdb = /^\d+$/.test(baseId)
     ? baseId
     : (baseId.startsWith("tmdb:") ? baseId.slice(5) : shabakatyOpts.tmdbId);
-  if (directTmdb && !shabakatyOpts.imdbId) {
-    const ext = await fetchJsonSafe(`https://api.themoviedb.org/3/${type === "movie" ? "movie" : "tv"}/${directTmdb}/external_ids?api_key=${TMDB_API_KEY}`, 2500);
-    if (ext && ext.imdb_id) shabakatyOpts.imdbId = ext.imdb_id;
-  }
 
   const sourceProvider = detectSourceProvider(baseId, meta, targetUrl);
   const providerLabel = sourceProvider ? sourceProvider.toUpperCase() : "Arabic Nuvio";
 
-  // Race all active stream resolvers with a soft deadline so a single slow source never stalls playback
+  // Race all active stream resolvers in parallel without blocking on extra TMDB round-trips
   const buckets = { source: [], cine: [], cee: [], vix: [] };
   const tasks = [];
   if (targetUrl) {
@@ -1562,15 +1695,39 @@ async function handleStream(type, rawId, dataBase, request, ctx) {
       buckets.cee = r || [];
       return buckets.cee;
     }));
+  } else if (immediateTmdb) {
+    // Only fetch external_ids for Shabakaty in parallel when we have a bare TMDB ID without IMDb/title
+    tasks.push(
+      fetchJsonCached(`https://api.themoviedb.org/3/${type === "movie" ? "movie" : "tv"}/${immediateTmdb}/external_ids?api_key=${TMDB_API_KEY}`, 1800000, 2200)
+        .then((ext) => {
+          if (!ext || !ext.imdb_id) return [];
+          const opts = { ...shabakatyOpts, imdbId: ext.imdb_id };
+          return settleFast([
+            resolveShabakatyStreams("https://cinemana.shabakaty.cc", "Cinemana 🇮🇶", "cinemana", opts).then((r) => { buckets.cine = r || []; return buckets.cine; }),
+            resolveShabakatyStreams("https://cee.buzz", "CEE 🇮🇶", "cee", opts).then((r) => { buckets.cee = r || []; return buckets.cee; }),
+          ], { graceMs: 800, maxMs: 2800 });
+        })
+    );
   }
-  if (directTmdb) {
-    tasks.push(resolveVixSrcStreams(directTmdb, type, season, episode, providerLabel).then((r) => {
+  if (immediateTmdb) {
+    tasks.push(resolveVixSrcStreams(immediateTmdb, type, season, episode, providerLabel).then((r) => {
       buckets.vix = r || [];
       return buckets.vix;
     }));
+  } else if (directImdb && !tmdbInfoEarly) {
+    // Resolve TMDB ID -> VixSrc in parallel instead of blocking source & Shabakaty resolvers
+    tasks.push(
+      resolveTmdbSearchInfo(directImdb, type).then((ti) => {
+        if (!ti || !ti.tmdbId) return [];
+        return resolveVixSrcStreams(ti.tmdbId, type, season, episode, providerLabel).then((r) => {
+          buckets.vix = r || [];
+          return buckets.vix;
+        });
+      })
+    );
   }
 
-  await settleFast(tasks, { graceMs: 1600, maxMs: 5200 });
+  await settleFast(tasks, { graceMs: 900, maxMs: 3800 });
 
   let combined;
   if (sourceProvider === "cinemana") {
@@ -1589,9 +1746,9 @@ async function handleStream(type, rawId, dataBase, request, ctx) {
   }
 
   // 2. Fallback to static addon/stream from `data` branch (filtering out expired / HTML error links)
-  const staticJson = await fetchJsonSafe(`${dataBase}/addon/stream/${type}/${encodeURIComponent(id)}.json`, 3000);
+  const staticJson = await fetchJsonCached(`${dataBase}/addon/stream/${type}/${encodeURIComponent(id)}.json`, 120000, 2600);
   const validStatic = await filterPlayableStreams((staticJson && staticJson.streams) || []);
-  return jsonResponse({ streams: validStatic }, 200, 60);
+  return respondAndCache(validStatic, 60);
 }
 
 export default {
@@ -1610,7 +1767,7 @@ export default {
     }
 
     if (pathname === "/" || pathname === "/manifest.json") {
-      return handleManifest(dataBase);
+      return withEdgeCache(request, ctx, 300, () => handleManifest(dataBase));
     }
 
     // /catalog/:type/:id.json or /catalog/:type/:id/:extra.json
@@ -1620,203 +1777,207 @@ export default {
       const params = new URLSearchParams(extraStr ? decodeURIComponent(extraStr) : "");
       const searchQ = params.get("search");
       if (searchQ) {
-        return handleSearch(type, searchQ, dataBase, workerOrigin);
+        return withEdgeCache(request, ctx, 120, () => handleSearch(type, searchQ, dataBase, workerOrigin));
       }
       const skip = params.get("skip");
-      if (catId === "src_egybeest_movies" || catId === "src_egybeest_series") {
-        const page = Math.floor(Number(skip || 0) / 50) + 1;
-        const catPath = type === "movie"
-          ? "/category/%D8%A7%D9%81%D9%84%D8%A7%D9%85-%D8%A7%D8%AC%D9%86%D8%A8%D9%8A"
-          : "/category/%D9%85%D8%B3%D9%84%D8%B3%D9%84%D8%A7%D8%AA-%D8%A7%D8%AC%D9%86%D8%A8%D9%8A";
-        let r = await fetchTextSafe(`https://egybeest.com${catPath}${page > 1 ? `?page=${page}` : ""}`, "https://egybeest.com/", 3500);
-        if (!r || !r.text) {
-          r = await fetchTextSafe(`https://egybeest.cam${catPath}${page > 1 ? `?page=${page}` : ""}`, "https://egybeest.cam/", 2500);
-        }
-        if (r && r.text) {
-          const baseOrigin = new URL(r.url || "https://egybeest.com").origin;
-          const metas = [];
-          const seen = new Set();
-          for (const m of r.text.matchAll(/<a[^>]*href=["']([^"']+)["'][^>]*class=["'][^"']*show-card[^"']*["'][^>]*>([\s\S]*?)<\/a>/gi)) {
-            const website = absUrl(m[1], baseOrigin);
-            if (!website || seen.has(website)) continue;
-            seen.add(website);
-            const block = m[2];
-            const imgM = block.match(/<img[^>]*\b(?:data-src|data-lazy-src|src)=["']([^"']+)["']/i) ||
-                         block.match(/\b(?:data-src|data-lazy-src)=["']([^"']+)["']/i);
-            const altM = block.match(/\balt=["']([^"']+)["']/i) ||
-                         block.match(/<h[2-5][^>]*>([\s\S]*?)<\/h[2-5]>/i);
-            const rawImg = imgM && imgM[1] && !/^data:/i.test(imgM[1]) ? imgM[1] : null;
-            const rawTitle = altM && altM[1] ? altM[1].replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim() : null;
-            if (!rawImg || !rawTitle) continue;
-            const absPoster = absUrl(rawImg, baseOrigin);
-            let rawPath = new URL(website).pathname;
-            try { rawPath = decodeURIComponent(rawPath); } catch (_) {}
-            const slug = rawPath.replace(/^\/+|\/+$/g, "").replace(/\//g, "__");
-            const enc = slug.replace(/[^A-Za-z0-9._-]/g, (ch) => encodeURIComponent(ch).replace(/%/g, "~"));
-            metas.push({
-              id: `egybeest_${enc}`,
-              type,
-              name: rawTitle,
-              poster: rewritePosterUrl(absPoster, workerOrigin),
-              posterShape: "poster",
-              website,
-            });
+      return withEdgeCache(request, ctx, 300, async () => {
+        if (catId === "src_egybeest_movies" || catId === "src_egybeest_series") {
+          const page = Math.floor(Number(skip || 0) / 50) + 1;
+          const catPath = type === "movie"
+            ? "/category/%D8%A7%D9%81%D9%84%D8%A7%D9%85-%D8%A7%D8%AC%D9%86%D8%A8%D9%8A"
+            : "/category/%D9%85%D8%B3%D9%84%D8%B3%D9%84%D8%A7%D8%AA-%D8%A7%D8%AC%D9%86%D8%A8%D9%8A";
+          let r = await fetchTextSafe(`https://egybeest.com${catPath}${page > 1 ? `?page=${page}` : ""}`, "https://egybeest.com/", 3200);
+          if (!r || !r.text) {
+            r = await fetchTextSafe(`https://egybeest.cam${catPath}${page > 1 ? `?page=${page}` : ""}`, "https://egybeest.cam/", 2400);
           }
+          if (r && r.text) {
+            const baseOrigin = new URL(r.url || "https://egybeest.com").origin;
+            const metas = [];
+            const seen = new Set();
+            for (const m of r.text.matchAll(/<a[^>]*href=["']([^"']+)["'][^>]*class=["'][^"']*show-card[^"']*["'][^>]*>([\s\S]*?)<\/a>/gi)) {
+              const website = absUrl(m[1], baseOrigin);
+              if (!website || seen.has(website)) continue;
+              seen.add(website);
+              const block = m[2];
+              const imgM = block.match(/<img[^>]*\b(?:data-src|data-lazy-src|src)=["']([^"']+)["']/i) ||
+                           block.match(/\b(?:data-src|data-lazy-src)=["']([^"']+)["']/i);
+              const altM = block.match(/\balt=["']([^"']+)["']/i) ||
+                           block.match(/<h[2-5][^>]*>([\s\S]*?)<\/h[2-5]>/i);
+              const rawImg = imgM && imgM[1] && !/^data:/i.test(imgM[1]) ? imgM[1] : null;
+              const rawTitle = altM && altM[1] ? altM[1].replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim() : null;
+              if (!rawImg || !rawTitle) continue;
+              const absPoster = absUrl(rawImg, baseOrigin);
+              let rawPath = new URL(website).pathname;
+              try { rawPath = decodeURIComponent(rawPath); } catch (_) {}
+              const slug = rawPath.replace(/^\/+|\/+$/g, "").replace(/\//g, "__");
+              const enc = slug.replace(/[^A-Za-z0-9._-]/g, (ch) => encodeURIComponent(ch).replace(/%/g, "~"));
+              metas.push({
+                id: `egybeest_${enc}`,
+                type,
+                name: rawTitle,
+                poster: rewritePosterUrl(absPoster, workerOrigin),
+                posterShape: "poster",
+                website,
+              });
+            }
+            if (metas.length > 0) return jsonResponse({ metas }, 200, 300);
+          }
+        }
+        if (catId === "src_cinebymom_movies" || catId === "src_cinebymom_series") {
+          const tmdbType = type === "movie" ? "movie" : "tv";
+          const page = Math.floor(Number(skip || 0) / 20) + 1;
+          const tmdb = await fetchJsonCached(`https://api.themoviedb.org/3/trending/${tmdbType}/week?api_key=${TMDB_API_KEY}&page=${page}`, 300000, 3500);
+          const metas = ((tmdb && tmdb.results) || []).filter((x) => x && x.id && x.poster_path).map((x) => {
+            const title = x.title || x.name || x.original_title || x.original_name;
+            const poster = `https://image.tmdb.org/t/p/w500${x.poster_path}`;
+            const bg = x.backdrop_path ? `https://image.tmdb.org/t/p/original${x.backdrop_path}` : poster;
+            const year = (x.release_date || x.first_air_date || "").slice(0, 4);
+            return {
+              id: `cinebymom_${x.id}`,
+              type,
+              name: title,
+              poster,
+              posterShape: "poster",
+              background: bg,
+              description: x.overview || title,
+              releaseInfo: year || undefined,
+              imdbRating: x.vote_average ? Number(x.vote_average).toFixed(1) : undefined,
+              website: `https://cineby.mom/${tmdbType}/${x.id}`,
+            };
+          });
           if (metas.length > 0) return jsonResponse({ metas }, 200, 300);
         }
-      }
-      if (catId === "src_cinebymom_movies" || catId === "src_cinebymom_series") {
-        const tmdbType = type === "movie" ? "movie" : "tv";
-        const page = Math.floor(Number(skip || 0) / 20) + 1;
-        const tmdb = await fetchJsonSafe(`https://api.themoviedb.org/3/trending/${tmdbType}/week?api_key=${TMDB_API_KEY}&page=${page}`, 5000);
-        const metas = ((tmdb && tmdb.results) || []).filter((x) => x && x.id && x.poster_path).map((x) => {
-          const title = x.title || x.name || x.original_title || x.original_name;
-          const poster = `https://image.tmdb.org/t/p/w500${x.poster_path}`;
-          const bg = x.backdrop_path ? `https://image.tmdb.org/t/p/original${x.backdrop_path}` : poster;
-          const year = (x.release_date || x.first_air_date || "").slice(0, 4);
-          return {
-            id: `cinebymom_${x.id}`,
-            type,
-            name: title,
-            poster,
-            posterShape: "poster",
-            background: bg,
-            description: x.overview || title,
-            releaseInfo: year || undefined,
-            imdbRating: x.vote_average ? Number(x.vote_average).toFixed(1) : undefined,
-            website: `https://cineby.mom/${tmdbType}/${x.id}`,
-          };
-        });
-        if (metas.length > 0) return jsonResponse({ metas }, 200, 300);
-      }
-      const upstream = skip && Number(skip) > 0
-        ? `${dataBase}/addon/catalog/${type}/${catId}/skip=${Number(skip)}.json`
-        : `${dataBase}/addon/catalog/${type}/${catId}.json`;
-      const data = await fetchJsonSafe(upstream, 5000);
-      return jsonResponse(rewritePayloadPosters(data || { metas: [] }, workerOrigin), 200, 300);
+        const upstream = skip && Number(skip) > 0
+          ? `${dataBase}/addon/catalog/${type}/${catId}/skip=${Number(skip)}.json`
+          : `${dataBase}/addon/catalog/${type}/${catId}.json`;
+        const data = await fetchJsonCached(upstream, 300000, 3500);
+        return jsonResponse(rewritePayloadPosters(data || { metas: [] }, workerOrigin), 200, 300);
+      });
     }
 
     // /meta/:type/:id.json
     const metaMatch = pathname.match(/^\/meta\/(movie|series)\/(.+)\.json$/);
     if (metaMatch) {
       const [, type, rawId] = metaMatch;
-      const decodedId = decodeURIComponent(rawId);
-      let data = await fetchJsonSafe(`${dataBase}/addon/meta/${type}/${encodeURIComponent(decodedId)}.json`, 4500);
-      if (!data && /^egybeest_/i.test(decodedId)) {
-        const slug = decodeURIComponent(decodedId.slice(9).replace(/~([0-9a-fA-F]{2})/g, "%$1")).replace(/__/g, "/").replace(/^\/+/, "");
-        const pageUrl = slug.startsWith("http") ? slug : `https://egybeest.com/${slug}`;
-        const pr = await fetchTextSafe(pageUrl, "https://egybeest.com/", 5000);
-        if (pr && pr.text) {
-          const baseOrigin = new URL(pr.url || "https://egybeest.com").origin;
-          const title = (pr.text.match(/<h1[^>]*>([\s\S]*?)<\/h1>/i)?.[1] || pr.text.match(/<title>([\s\S]*?)<\/title>/i)?.[1] || slug).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
-          const rawPoster =
-            pr.text.match(/<meta[^>]*property=["']og:image["'][^>]*content=["']([^"']+)["']/i)?.[1] ||
-            pr.text.match(/<meta[^>]*content=["']([^"']+)["'][^>]*property=["']og:image["']/i)?.[1] ||
-            pr.text.match(/<img[^>]*src=["']([^"']*\/photos\/[^"']+)["']/i)?.[1];
-          const poster = rawPoster ? rewritePosterUrl(absUrl(rawPoster, baseOrigin), workerOrigin) : undefined;
-          let videos;
-          if (type === "series") {
-            const epMatches = [...pr.text.matchAll(/<a[^>]*href=["'](https?:\/\/[^"']*\/episode\/[^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi)];
+      return withEdgeCache(request, ctx, 300, async () => {
+        const decodedId = decodeURIComponent(rawId);
+        let data = await fetchJsonCached(`${dataBase}/addon/meta/${type}/${encodeURIComponent(decodedId)}.json`, 300000, 3200);
+        if (!data && /^egybeest_/i.test(decodedId)) {
+          const slug = decodeURIComponent(decodedId.slice(9).replace(/~([0-9a-fA-F]{2})/g, "%$1")).replace(/__/g, "/").replace(/^\/+/, "");
+          const pageUrl = slug.startsWith("http") ? slug : `https://egybeest.com/${slug}`;
+          const pr = await fetchTextSafe(pageUrl, "https://egybeest.com/", 4000);
+          if (pr && pr.text) {
+            const baseOrigin = new URL(pr.url || "https://egybeest.com").origin;
+            const title = (pr.text.match(/<h1[^>]*>([\s\S]*?)<\/h1>/i)?.[1] || pr.text.match(/<title>([\s\S]*?)<\/title>/i)?.[1] || slug).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+            const rawPoster =
+              pr.text.match(/<meta[^>]*property=["']og:image["'][^>]*content=["']([^"']+)["']/i)?.[1] ||
+              pr.text.match(/<meta[^>]*content=["']([^"']+)["'][^>]*property=["']og:image["']/i)?.[1] ||
+              pr.text.match(/<img[^>]*src=["']([^"']*\/photos\/[^"']+)["']/i)?.[1];
+            const poster = rawPoster ? rewritePosterUrl(absUrl(rawPoster, baseOrigin), workerOrigin) : undefined;
+            let videos;
+            if (type === "series") {
+              const epMatches = [...pr.text.matchAll(/<a[^>]*href=["'](https?:\/\/[^"']*\/episode\/[^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi)];
+              const byKey = new Map();
+              for (const em of epMatches) {
+                const epText = decodeURIComponent(em[1]) + " " + em[2].replace(/<[^>]+>/g, " ");
+                const epM = epText.match(/(?:الحلقة|حلقة|ep(?:isode)?)[-\s:]*(\d+)/i);
+                const sM = epText.match(/(?:الموسم|season)[-\s:]*(\d+)/i);
+                const epNum = epM ? parseInt(epM[1], 10) : (byKey.size + 1);
+                const sNum = sM ? parseInt(sM[1], 10) : 1;
+                const k = `${sNum}:${epNum}`;
+                if (!byKey.has(k)) {
+                  byKey.set(k, { id: `${decodedId}:${sNum}:${epNum}`, title: `Episode ${epNum}`, season: sNum, episode: epNum, episodeUrl: em[1] });
+                }
+              }
+              if (!byKey.size && /\/episode\//i.test(pageUrl)) {
+                const epM = decodeURIComponent(pageUrl).match(/(?:الحلقة|حلقة|ep(?:isode)?)[-\s:]*(\d+)/i);
+                const epNum = epM ? parseInt(epM[1], 10) : 1;
+                byKey.set(`1:${epNum}`, { id: `${decodedId}:1:${epNum}`, title: `Episode ${epNum}`, season: 1, episode: epNum, episodeUrl: pageUrl });
+              }
+              videos = [...byKey.values()].sort((a, b) => (a.season - b.season) || (a.episode - b.episode));
+            }
+            data = { meta: { id: decodedId, type, name: title, poster, posterShape: "poster", website: pageUrl, ...(videos ? { videos } : {}) } };
+          }
+        }
+        if (!data && /^cinebymom_(\d+)$/i.test(decodedId)) {
+          const tid = decodedId.match(/^cinebymom_(\d+)$/i)[1];
+          const tmdbType = type === "movie" ? "movie" : "tv";
+          const details = await fetchJsonCached(`https://api.themoviedb.org/3/${tmdbType}/${tid}?api_key=${TMDB_API_KEY}&append_to_response=external_ids`, 600000, 3500);
+          if (details && details.id) {
+            const poster = details.poster_path ? `https://image.tmdb.org/t/p/w500${details.poster_path}` : undefined;
+            const bg = details.backdrop_path ? `https://image.tmdb.org/t/p/original${details.backdrop_path}` : poster;
+            const year = (details.release_date || details.first_air_date || "").slice(0, 4);
+            let videos;
+            if (type === "series" && Array.isArray(details.seasons)) {
+              const seasonLists = await Promise.all(
+                details.seasons.filter((s) => s && s.season_number > 0).slice(0, 8).map((s) =>
+                  fetchJsonCached(`https://api.themoviedb.org/3/tv/${tid}/season/${s.season_number}?api_key=${TMDB_API_KEY}`, 600000, 3200)
+                )
+              );
+              videos = [];
+              for (const sl of seasonLists) {
+                for (const ep of (sl && sl.episodes) || []) {
+                  videos.push({
+                    id: `${decodedId}:${ep.season_number}:${ep.episode_number}`,
+                    title: ep.name || `Episode ${ep.episode_number}`,
+                    season: ep.season_number,
+                    episode: ep.episode_number,
+                    released: ep.air_date ? `${ep.air_date}T00:00:00.000Z` : undefined,
+                    thumbnail: ep.still_path ? `https://image.tmdb.org/t/p/w500${ep.still_path}` : poster,
+                  });
+                }
+              }
+            }
+            data = {
+              meta: {
+                id: decodedId,
+                type,
+                name: details.title || details.name,
+                poster,
+                posterShape: "poster",
+                background: bg,
+                description: details.overview || "",
+                releaseInfo: year || undefined,
+                imdbRating: details.vote_average ? Number(details.vote_average).toFixed(1) : undefined,
+                imdb_id: details.external_ids && details.external_ids.imdb_id ? details.external_ids.imdb_id : undefined,
+                website: `https://cineby.mom/${tmdbType}/${tid}`,
+                ...(videos ? { videos } : {}),
+              },
+            };
+          }
+        }
+        if (data && data.meta && type === "series") {
+          await enrichMetaEpisodes(data.meta, decodedId);
+        }
+        if (data && data.meta && Array.isArray(data.meta.videos) && data.meta.videos.length > 0) {
+          let scrapedHome = false;
+          if (data.meta.episodesScraped && data.meta.website) {
+            try {
+              scrapedHome = /^\/(?:main|home|index\.(?:php|html?))?\/?$/i.test(new URL(data.meta.website).pathname);
+            } catch (_) {}
+          }
+          if (scrapedHome) {
+            data.meta.videos = [];
+          } else {
             const byKey = new Map();
-            for (const em of epMatches) {
-              const epText = decodeURIComponent(em[1]) + " " + em[2].replace(/<[^>]+>/g, " ");
-              const epM = epText.match(/(?:الحلقة|حلقة|ep(?:isode)?)[-\s:]*(\d+)/i);
-              const sM = epText.match(/(?:الموسم|season)[-\s:]*(\d+)/i);
-              const epNum = epM ? parseInt(epM[1], 10) : (byKey.size + 1);
-              const sNum = sM ? parseInt(sM[1], 10) : 1;
-              const k = `${sNum}:${epNum}`;
-              if (!byKey.has(k)) {
-                byKey.set(k, { id: `${decodedId}:${sNum}:${epNum}`, title: `Episode ${epNum}`, season: sNum, episode: epNum, episodeUrl: em[1] });
+            for (const v of data.meta.videos) {
+              if (!v) continue;
+              const rawS = Number(v.season);
+              const rawE = Number(v.episode);
+              const season = Number.isFinite(rawS) && rawS >= 0 ? rawS : 1;
+              const episode = Number.isFinite(rawE) && rawE >= 0 ? rawE : 1;
+              const key = `${season}:${episode}`;
+              const prev = byKey.get(key);
+              const norm = { ...v, season, episode };
+              if (!prev || (!prev.episodeUrl && norm.episodeUrl) || (!prev.streams && norm.streams)) {
+                byKey.set(key, norm);
               }
             }
-            if (!byKey.size && /\/episode\//i.test(pageUrl)) {
-              const epM = decodeURIComponent(pageUrl).match(/(?:الحلقة|حلقة|ep(?:isode)?)[-\s:]*(\d+)/i);
-              const epNum = epM ? parseInt(epM[1], 10) : 1;
-              byKey.set(`1:${epNum}`, { id: `${decodedId}:1:${epNum}`, title: `Episode ${epNum}`, season: 1, episode: epNum, episodeUrl: pageUrl });
-            }
-            videos = [...byKey.values()].sort((a, b) => (a.season - b.season) || (a.episode - b.episode));
+            data.meta.videos = [...byKey.values()].sort((a, b) => (a.season - b.season) || (a.episode - b.episode));
           }
-          data = { meta: { id: decodedId, type, name: title, poster, posterShape: "poster", website: pageUrl, ...(videos ? { videos } : {}) } };
         }
-      }
-      if (!data && /^cinebymom_(\d+)$/i.test(decodedId)) {
-        const tid = decodedId.match(/^cinebymom_(\d+)$/i)[1];
-        const tmdbType = type === "movie" ? "movie" : "tv";
-        const details = await fetchJsonSafe(`https://api.themoviedb.org/3/${tmdbType}/${tid}?api_key=${TMDB_API_KEY}&append_to_response=external_ids`, 5000);
-        if (details && details.id) {
-          const poster = details.poster_path ? `https://image.tmdb.org/t/p/w500${details.poster_path}` : undefined;
-          const bg = details.backdrop_path ? `https://image.tmdb.org/t/p/original${details.backdrop_path}` : poster;
-          const year = (details.release_date || details.first_air_date || "").slice(0, 4);
-          let videos;
-          if (type === "series" && Array.isArray(details.seasons)) {
-            const seasonLists = await Promise.all(
-              details.seasons.filter((s) => s && s.season_number > 0).slice(0, 8).map((s) =>
-                fetchJsonSafe(`https://api.themoviedb.org/3/tv/${tid}/season/${s.season_number}?api_key=${TMDB_API_KEY}`, 4500)
-              )
-            );
-            videos = [];
-            for (const sl of seasonLists) {
-              for (const ep of (sl && sl.episodes) || []) {
-                videos.push({
-                  id: `${decodedId}:${ep.season_number}:${ep.episode_number}`,
-                  title: ep.name || `Episode ${ep.episode_number}`,
-                  season: ep.season_number,
-                  episode: ep.episode_number,
-                  released: ep.air_date ? `${ep.air_date}T00:00:00.000Z` : undefined,
-                  thumbnail: ep.still_path ? `https://image.tmdb.org/t/p/w500${ep.still_path}` : poster,
-                });
-              }
-            }
-          }
-          data = {
-            meta: {
-              id: decodedId,
-              type,
-              name: details.title || details.name,
-              poster,
-              posterShape: "poster",
-              background: bg,
-              description: details.overview || "",
-              releaseInfo: year || undefined,
-              imdbRating: details.vote_average ? Number(details.vote_average).toFixed(1) : undefined,
-              imdb_id: details.external_ids && details.external_ids.imdb_id ? details.external_ids.imdb_id : undefined,
-              website: `https://cineby.mom/${tmdbType}/${tid}`,
-              ...(videos ? { videos } : {}),
-            },
-          };
-        }
-      }
-      if (data && data.meta && type === "series") {
-        await enrichMetaEpisodes(data.meta, decodedId);
-      }
-      if (data && data.meta && Array.isArray(data.meta.videos) && data.meta.videos.length > 0) {
-        let scrapedHome = false;
-        if (data.meta.episodesScraped && data.meta.website) {
-          try {
-            scrapedHome = /^\/(?:main|home|index\.(?:php|html?))?\/?$/i.test(new URL(data.meta.website).pathname);
-          } catch (_) {}
-        }
-        if (scrapedHome) {
-          data.meta.videos = [];
-        } else {
-          const byKey = new Map();
-          for (const v of data.meta.videos) {
-            if (!v) continue;
-            const rawS = Number(v.season);
-            const rawE = Number(v.episode);
-            const season = Number.isFinite(rawS) && rawS >= 0 ? rawS : 1;
-            const episode = Number.isFinite(rawE) && rawE >= 0 ? rawE : 1;
-            const key = `${season}:${episode}`;
-            const prev = byKey.get(key);
-            const norm = { ...v, season, episode };
-            if (!prev || (!prev.episodeUrl && norm.episodeUrl) || (!prev.streams && norm.streams)) {
-              byKey.set(key, norm);
-            }
-          }
-          data.meta.videos = [...byKey.values()].sort((a, b) => (a.season - b.season) || (a.episode - b.episode));
-        }
-      }
-      return jsonResponse(rewritePayloadPosters(data || { meta: null }, workerOrigin), data ? 200 : 404, 300);
+        return jsonResponse(rewritePayloadPosters(data || { meta: null }, workerOrigin), data ? 200 : 404, 300);
+      });
     }
 
     // /stream/:type/:id.json

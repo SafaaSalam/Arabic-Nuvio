@@ -13,6 +13,8 @@ var DEFAULT_TMDB_API_KEY = "8265bd1679663a7ea12ac168da84d2e8";
 var PROVIDER_ID = "cinebymom";
 var PROVIDER_NAME = "Cineby.mom";
 var CUSTOM_PREFIX = "cinebymom_";
+var TMDB_ID_CACHE = {};
+var STREAM_CACHE = {};
 var USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 
 function getTmdbKey() {
@@ -40,7 +42,7 @@ function fetchWithTimeout(url, options, timeoutMs) {
   var controller = new AbortController();
   var timer = setTimeout(function () {
     try { controller.abort(); } catch (e) {}
-  }, timeoutMs || 6500);
+  }, timeoutMs || 4000);
   var reqOpts = Object.assign({}, opts, { signal: controller.signal });
   return fetch(url, reqOpts).then(
     function (res) { clearTimeout(timer); return res; },
@@ -90,14 +92,20 @@ async function resolveTmdbId(rawId, mediaType) {
     .trim();
   if (/^\d+$/.test(clean)) return clean;
 
+  var cacheKey = (isMovie ? "m:" : "t:") + clean;
+  if (TMDB_ID_CACHE[cacheKey]) return TMDB_ID_CACHE[cacheKey];
+
   var tmdbKey = getTmdbKey();
   if (/^tt\d+$/i.test(clean)) {
-    var found = await safeJsonFetch("https://api.themoviedb.org/3/find/" + clean + "?api_key=" + tmdbKey + "&external_source=imdb_id");
+    var found = await safeJsonFetch("https://api.themoviedb.org/3/find/" + clean + "?api_key=" + tmdbKey + "&external_source=imdb_id", { timeoutMs: 3000 });
     if (found) {
       var list = isMovie
         ? (found.movie_results && found.movie_results.length ? found.movie_results : found.tv_results)
         : (found.tv_results && found.tv_results.length ? found.tv_results : found.movie_results);
-      if (list && list.length) return String(list[0].id);
+      if (list && list.length) {
+        TMDB_ID_CACHE[cacheKey] = String(list[0].id);
+        return TMDB_ID_CACHE[cacheKey];
+      }
     }
   }
 
@@ -123,16 +131,20 @@ async function getStreams(tmdbId, mediaType, season, episode) {
       if (episode == null) episode = parseInt(epTail[3], 10);
     }
 
+    var cacheKey = String(tmdbId || "") + "|" + String(mediaType || "") + "|" + String(season || "") + "|" + String(episode || "");
+    var cached = STREAM_CACHE[cacheKey];
+    if (cached && Date.now() < cached.exp) return cached.val;
+
     var resolvedId = await resolveTmdbId(tmdbId, mediaType);
     if (!resolvedId) return [];
 
     var isMovie = String(mediaType || "movie").toLowerCase() === "movie";
     var base = "https://vixsrc.to";
     var apiPath = isMovie ? "movie/" + resolvedId : "tv/" + resolvedId + "/" + (season || 1) + "/" + (episode || 1);
-    var api = await safeJsonFetch(base + "/api/" + apiPath, { headers: safeHeaders({ Referer: base + "/" }) });
+    var api = await safeJsonFetch(base + "/api/" + apiPath, { headers: safeHeaders({ Referer: base + "/" }), timeoutMs: 4000 });
     if (!api || !api.src) return [];
 
-    var embed = await safeTextFetch(base + api.src, { headers: safeHeaders({ Referer: base + "/" }) });
+    var embed = await safeTextFetch(base + api.src, { headers: safeHeaders({ Referer: base + "/" }), timeoutMs: 4000 });
     if (!embed || !embed.text) return [];
 
     var token = embed.text.match(/'token':\s*'([^']+)'/);
@@ -142,7 +154,7 @@ async function getStreams(tmdbId, mediaType, season, episode) {
 
     var sep = pl[1].indexOf("?") !== -1 ? "&" : "?";
     var master = pl[1] + sep + "token=" + token[1] + "&expires=" + expires[1];
-    return [{
+    var out = [{
       name: PROVIDER_NAME + " - VixSrc",
       title: PROVIDER_NAME + " \u2022 VixSrc (HLS, multi-audio + subtitles)",
       url: master,
@@ -153,6 +165,8 @@ async function getStreams(tmdbId, mediaType, season, episode) {
       headers: safeHeaders({ "User-Agent": USER_AGENT, "Referer": base + "/", "Origin": base }),
       subtitles: []
     }];
+    STREAM_CACHE[cacheKey] = { val: out, exp: Date.now() + 180000 };
+    return out;
   } catch (err) {
     console.error("[Cineby.mom] getStreams error: " + (err && err.message ? err.message : err));
     return [];

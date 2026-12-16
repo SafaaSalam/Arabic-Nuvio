@@ -77,13 +77,16 @@ function candidateUrls() {
 // page (4xx) is only used when nothing better answered, and the result is cached.
 
 function fetchWithTimeout(url, options, timeoutMs) {
-  var ms = timeoutMs || 4500;
-  return Promise.race([
-    fetch(url, options),
-    new Promise(function (_, reject) {
-      setTimeout(function () { reject(new Error("Timeout")); }, ms);
-    })
-  ]);
+  var ms = timeoutMs || 3800;
+  return new Promise(function (resolve, reject) {
+    var settled = false;
+    var timer = setTimeout(function () { if (!settled) { settled = true; reject(new Error("Timeout")); } }, ms);
+    Promise.resolve(fetch(url, options)).then(function (res) {
+      if (!settled) { settled = true; clearTimeout(timer); resolve(res); }
+    }).catch(function (err) {
+      if (!settled) { settled = true; clearTimeout(timer); reject(err); }
+    });
+  });
 }
 
 async function resolveMainUrl() {
@@ -94,19 +97,27 @@ async function resolveMainUrl() {
   DOMAIN_PROBED = true;
   if (typeof fetch !== "function") return DEFAULT_MAIN_URL.replace(/\/+$/, "");
   var candidates = candidateUrls();
-  var accepted = null;
-  for (var i = 0; i < candidates.length; i++) {
-    try {
-      var res = await fetchWithTimeout(candidates[i], { method: "HEAD", headers: safeHeaders({ "User-Agent": USER_AGENT }, 2000) });
-      if (!res || res.status >= 500) continue;
-      if (res.status >= 200 && res.status < 400) {
-        DOMAIN_CACHE = candidates[i].replace(/\/+$/, "");
-        return DOMAIN_CACHE;
-      }
-      if (!accepted) accepted = candidates[i];
-    } catch (e) { /* unreachable: try the next domain */ }
-  }
-  DOMAIN_CACHE = (accepted || DEFAULT_MAIN_URL).replace(/\/+$/, "");
+  if (candidates.length === 1) { DOMAIN_CACHE = candidates[0].replace(/\/+$/, ""); return DOMAIN_CACHE; }
+  var picked = await new Promise(function (resolve) {
+    var fallback = null, settled = 0, done = false;
+    var timer = setTimeout(function () { if (!done) { done = true; resolve(fallback || DEFAULT_MAIN_URL); } }, 1600);
+    for (var i = 0; i < candidates.length; i++) {
+      (function (c) {
+        fetchWithTimeout(c, { method: "HEAD", headers: safeHeaders({ "User-Agent": USER_AGENT }) }, 1500)
+          .then(function (res) {
+            if (!res || res.status >= 500) return;
+            if (res.status >= 200 && res.status < 400 && !done) { done = true; clearTimeout(timer); resolve(c); }
+            else if (!fallback) fallback = c;
+          })
+          .catch(function () {})
+          .finally(function () {
+            settled++;
+            if (settled >= candidates.length && !done) { done = true; clearTimeout(timer); resolve(fallback || DEFAULT_MAIN_URL); }
+          });
+      })(candidates[i]);
+    }
+  });
+  DOMAIN_CACHE = String(picked || DEFAULT_MAIN_URL).replace(/\/+$/, "");
   return DOMAIN_CACHE;
 }
 

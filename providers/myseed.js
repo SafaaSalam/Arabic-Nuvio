@@ -73,20 +73,21 @@ function getMainUrl() {
   return domain.replace(/\/+$/, "");
 }
 
-// QuickJS-compatible fetch timeout wrapper (AbortSignal.timeout is not in QuickJS 1.0.5).
+// QuickJS-compatible fetch timeout wrapper with timer cleanup.
 function fetchWithTimeout(url, options, timeoutMs) {
-  var ms = timeoutMs || 4500;
-  return Promise.race([
-    fetch(url, options),
-    new Promise(function (_, reject) {
-      setTimeout(function () { reject(new Error("Timeout")); }, ms);
-    })
-  ]);
+  var ms = timeoutMs || 3800;
+  return new Promise(function (resolve, reject) {
+    var settled = false;
+    var timer = setTimeout(function () { if (!settled) { settled = true; reject(new Error("Timeout")); } }, ms);
+    Promise.resolve(fetch(url, options)).then(function (res) {
+      if (!settled) { settled = true; clearTimeout(timer); resolve(res); }
+    }).catch(function (err) {
+      if (!settled) { settled = true; clearTimeout(timer); reject(err); }
+    });
+  });
 }
 
-// Resolves the working domain once per session: any HTTP answer (even a 403 challenge page)
-// proves the domain is alive, so a reachable domain wins over a dead one, and 2xx/3xx domains
-// are preferred over blocked ones. The last known good domain is cached for the session.
+// Resolves the working domain once per session: first 2xx/3xx wins immediately (1.5s cap).
 async function resolveMainUrl() {
   var s = getSettings();
   if (s.domain && String(s.domain).trim()) return String(s.domain).trim().replace(/\/+$/, "");
@@ -95,20 +96,27 @@ async function resolveMainUrl() {
   DOMAIN_PROBED = true;
   if (typeof fetch !== "function") return DEFAULT_MAIN_URL.replace(/\/+$/, "");
   var candidates = candidateUrls();
-  var accepted = null;
-  for (var i = 0; i < candidates.length; i++) {
-    try {
-      var res = await fetchWithTimeout(candidates[i], { method: "HEAD", headers: safeHeaders({ "User-Agent": USER_AGENT }) }, 3500);
-      if (!res || res.status >= 500) continue;
-      if (res.status >= 200 && res.status < 400) {
-        DOMAIN_CACHE = candidates[i].replace(/\/+$/, "");
-        return DOMAIN_CACHE;
-      }
-      if (!accepted) accepted = candidates[i];
-    } catch (e) { /* unreachable: try the next domain */ }
-  }
-  var picked = accepted || DEFAULT_MAIN_URL;
-  DOMAIN_CACHE = picked.replace(/\/+$/, "");
+  if (candidates.length === 1) { DOMAIN_CACHE = candidates[0].replace(/\/+$/, ""); return DOMAIN_CACHE; }
+  var picked = await new Promise(function (resolve) {
+    var fallback = null, settled = 0, done = false;
+    var timer = setTimeout(function () { if (!done) { done = true; resolve(fallback || DEFAULT_MAIN_URL); } }, 1600);
+    for (var i = 0; i < candidates.length; i++) {
+      (function (c) {
+        fetchWithTimeout(c, { method: "HEAD", headers: safeHeaders({ "User-Agent": USER_AGENT }) }, 1500)
+          .then(function (res) {
+            if (!res || res.status >= 500) return;
+            if (res.status >= 200 && res.status < 400 && !done) { done = true; clearTimeout(timer); resolve(c); }
+            else if (!fallback) fallback = c;
+          })
+          .catch(function () {})
+          .finally(function () {
+            settled++;
+            if (settled >= candidates.length && !done) { done = true; clearTimeout(timer); resolve(fallback || DEFAULT_MAIN_URL); }
+          });
+      })(candidates[i]);
+    }
+  });
+  DOMAIN_CACHE = String(picked || DEFAULT_MAIN_URL).replace(/\/+$/, "");
   return DOMAIN_CACHE;
 }
 

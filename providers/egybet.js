@@ -11,6 +11,10 @@ var DEFAULT_MAIN_URL = "https://egibest.info";
 var FALLBACK_URLS = ["https://egybest.be"];
 var DOMAIN_CACHE = null;
 var DOMAIN_PROBED = false;
+var TARGET_INFO_CACHE = {};
+var STREAM_CACHE = {};
+var HOST_FAIL_COUNTS = {};
+var HOST_FAIL_UNTIL = {};
 var DEFAULT_TMDB_API_KEY = "8265bd1679663a7ea12ac168da84d2e8";
 var PROVIDER_ID = "egybet";
 var PROVIDER_NAME = "CVN-EGYBET";
@@ -73,22 +77,96 @@ function getMainUrl() {
   return domain.replace(/\/+$/, "");
 }
 
-// QuickJS-compatible fetch timeout wrapper (AbortSignal.timeout is not in QuickJS 1.0.5).
+// QuickJS-compatible fetch timeout wrapper with timer cleanup.
 function fetchWithTimeout(url, options, timeoutMs) {
-  var ms = timeoutMs || 4500;
-  return Promise.race([
-    fetch(url, options),
-    new Promise(function (_, reject) {
-      setTimeout(function () { reject(new Error("Timeout")); }, ms);
-    })
-  ]);
+  var ms = timeoutMs || 3800;
+  return new Promise(function (resolve, reject) {
+    var settled = false;
+    var timer = setTimeout(function () {
+      if (!settled) {
+        settled = true;
+        reject(new Error("Timeout"));
+      }
+    }, ms);
+    Promise.resolve(fetch(url, options)).then(function (res) {
+      if (!settled) {
+        settled = true;
+        clearTimeout(timer);
+        resolve(res);
+      }
+    }).catch(function (err) {
+      if (!settled) {
+        settled = true;
+        clearTimeout(timer);
+        reject(err);
+      }
+    });
+  });
+}
+
+// Resolves as soon as the first promise produces a truthy value (never stalls on slow peers).
+function firstTruthy(promises, maxMs) {
+  if (!promises || promises.length === 0) return Promise.resolve(null);
+  return new Promise(function (resolve) {
+    var settled = 0;
+    var done = false;
+    var timer = setTimeout(function () {
+      if (!done) { done = true; resolve(null); }
+    }, maxMs || 3000);
+    for (var i = 0; i < promises.length; i++) {
+      Promise.resolve(promises[i]).then(function (val) {
+        if (val && !done) {
+          done = true;
+          clearTimeout(timer);
+          resolve(val);
+        }
+      }).catch(function () {}).finally(function () {
+        settled++;
+        if (settled >= promises.length && !done) {
+          done = true;
+          clearTimeout(timer);
+          resolve(null);
+        }
+      });
+    }
+  });
+}
+
+function getHostFromUrl(u) {
+  var m = String(u || "").match(/^https?:\/\/([^/:]+)/i);
+  return m ? m[1].toLowerCase() : "";
+}
+
+function isHostCircuitOpen(u) {
+  var h = getHostFromUrl(u);
+  if (!h) return false;
+  var until = HOST_FAIL_UNTIL[h] || 0;
+  if (until && Date.now() < until) return true;
+  if (until && Date.now() >= until) {
+    HOST_FAIL_UNTIL[h] = 0;
+    HOST_FAIL_COUNTS[h] = 0;
+  }
+  return false;
+}
+
+function recordHostOutcome(u, ok) {
+  var h = getHostFromUrl(u);
+  if (!h) return;
+  if (ok) {
+    HOST_FAIL_COUNTS[h] = 0;
+    HOST_FAIL_UNTIL[h] = 0;
+    return;
+  }
+  var c = (HOST_FAIL_COUNTS[h] || 0) + 1;
+  HOST_FAIL_COUNTS[h] = c;
+  if (c >= 2) HOST_FAIL_UNTIL[h] = Date.now() + 90000;
 }
 
 // Resolves early once at least one fast server returns streams (with a short grace window).
 function settleFast(promises, graceMs, maxMs) {
   if (!promises || promises.length === 0) return Promise.resolve([]);
-  var gMs = graceMs || 1100;
-  var mMs = maxMs || 4200;
+  var gMs = graceMs || 700;
+  var mMs = maxMs || 3200;
   return new Promise(function (resolve) {
     var results = new Array(promises.length);
     var settled = 0;
@@ -126,7 +204,7 @@ function settleFast(promises, graceMs, maxMs) {
   });
 }
 
-// Resolves the working domain once per session in parallel (fast 2s timeout).
+// Resolves the working domain once per session: first 2xx/3xx wins immediately (1.5s cap).
 async function resolveMainUrl() {
   var s = getSettings();
   if (s.domain && String(s.domain).trim()) return String(s.domain).trim().replace(/\/+$/, "");
@@ -139,21 +217,39 @@ async function resolveMainUrl() {
     DOMAIN_CACHE = candidates[0].replace(/\/+$/, "");
     return DOMAIN_CACHE;
   }
-  var checks = await Promise.all(candidates.map(function (c) {
-    return fetchWithTimeout(c, { method: "HEAD", headers: safeHeaders({ "User-Agent": USER_AGENT }) }, 2000)
-      .then(function (res) {
-        if (!res || res.status >= 500) return { url: c, rank: 0 };
-        return { url: c, rank: (res.status >= 200 && res.status < 400) ? 2 : 1 };
-      })
-      .catch(function () { return { url: c, rank: 0 }; });
-  }));
-  var best = null;
-  for (var i = 0; i < checks.length; i++) {
-    if (checks[i].rank === 2) { best = checks[i].url; break; }
-    if (checks[i].rank === 1 && !best) best = checks[i].url;
-  }
-  var picked = best || DEFAULT_MAIN_URL;
-  DOMAIN_CACHE = picked.replace(/\/+$/, "");
+  var picked = await new Promise(function (resolve) {
+    var fallback = null;
+    var settled = 0;
+    var done = false;
+    var timer = setTimeout(function () {
+      if (!done) { done = true; resolve(fallback || DEFAULT_MAIN_URL); }
+    }, 1600);
+    for (var i = 0; i < candidates.length; i++) {
+      (function (c) {
+        fetchWithTimeout(c, { method: "HEAD", headers: safeHeaders({ "User-Agent": USER_AGENT }) }, 1500)
+          .then(function (res) {
+            if (!res || res.status >= 500) return;
+            if (res.status >= 200 && res.status < 400 && !done) {
+              done = true;
+              clearTimeout(timer);
+              resolve(c);
+            } else if (!fallback) {
+              fallback = c;
+            }
+          })
+          .catch(function () {})
+          .finally(function () {
+            settled++;
+            if (settled >= candidates.length && !done) {
+              done = true;
+              clearTimeout(timer);
+              resolve(fallback || DEFAULT_MAIN_URL);
+            }
+          });
+      })(candidates[i]);
+    }
+  });
+  DOMAIN_CACHE = String(picked || DEFAULT_MAIN_URL).replace(/\/+$/, "");
   return DOMAIN_CACHE;
 }
 
@@ -399,28 +495,25 @@ function moveSlugToDomain(slug, baseUrl) {
   return base + (slash === -1 ? "" : rest.slice(slash));
 }
 
-// Search every title variant in parallel; try primary path first, then top fallback paths in parallel.
+// Search every title variant in parallel; first valid match wins immediately.
 async function searchTargetUrl(baseUrl, targetInfo) {
   var searchTitles = (targetInfo && targetInfo.titles ? targetInfo.titles : []).slice(0, 3);
   if (searchTitles.length === 0) return null;
   var runPath = function (path) {
-    return Promise.all(searchTitles.map(function (q) {
+    return firstTruthy(searchTitles.map(function (q) {
       var cleanQ = String(q || "").replace(/[:\-–—]/g, " ").replace(/\s+/g, " ").trim();
       var sUrl = baseUrl + path.replace("{query}", encodeURIComponent(cleanQ));
-      return safeTextFetch(sUrl, { headers: { Referer: baseUrl + "/" }, timeoutMs: 3800 }).then(function (sRes) {
+      return safeTextFetch(sUrl, { headers: { Referer: baseUrl + "/" }, timeoutMs: 3000 }).then(function (sRes) {
         if (!sRes || !sRes.text) return null;
         return pickBestSearchResult(sRes.text, sRes.url || baseUrl, targetInfo.titles);
       }).catch(function () { return null; });
-    }));
+    }), 3200);
   };
   var first = await runPath(SEARCH_PATHS[0]);
-  for (var fi = 0; fi < first.length; fi++) { if (first[fi]) return first[fi]; }
+  if (first) return first;
   var fallbacks = SEARCH_PATHS.slice(1, 3);
   if (fallbacks.length > 0) {
-    var more = await Promise.all(fallbacks.map(runPath));
-    for (var mi = 0; mi < more.length; mi++) {
-      for (var mj = 0; mj < more[mi].length; mj++) { if (more[mi][mj]) return more[mi][mj]; }
-    }
+    return await firstTruthy(fallbacks.map(runPath), 3200);
   }
   return null;
 }
@@ -469,6 +562,16 @@ async function resolveTargetInfo(rawId, mediaType) {
   }
 
   var normalizedType = (String(mediaType || "movie").toLowerCase() === "movie") ? "movie" : "tv";
+  var cacheKey = normalizedType + ":" + idStr.split(":")[0];
+  var cachedInfo = TARGET_INFO_CACHE[cacheKey];
+  if (cachedInfo && Date.now() < cachedInfo.exp) {
+    return cachedInfo.val;
+  }
+
+  var storeAndReturn = function (val) {
+    TARGET_INFO_CACHE[cacheKey] = { val: val, exp: Date.now() + (val && val.titles && val.titles.length ? 1800000 : 60000) };
+    return val;
+  };
 
   var malMatch = idStr.match(/^mal:(\d+)(?::(\d+))?$/i);
   if (malMatch) {
@@ -479,7 +582,8 @@ async function resolveTargetInfo(rawId, mediaType) {
       body: JSON.stringify({
         query: "query($idMal: Int){Media(idMal: $idMal, type: ANIME){title{romaji english}}}",
         variables: { idMal: parseInt(malId, 10) }
-      })
+      }),
+      timeoutMs: 2800
     });
     var media = aniRes && aniRes.data && aniRes.data.Media ? aniRes.data.Media : null;
     var malTitles = [];
@@ -487,20 +591,27 @@ async function resolveTargetInfo(rawId, mediaType) {
       if (media.title.english) malTitles.push(media.title.english);
       if (media.title.romaji && malTitles.indexOf(media.title.romaji) === -1) malTitles.push(media.title.romaji);
     }
-    return { titles: malTitles };
+    return storeAndReturn({ titles: malTitles });
   }
 
   var tmdbKey = getTmdbKey();
   var cleanId = idStr.replace(/^(?:tmdb:|movie:|series:|tv:)/i, "").split(":")[0].trim();
   var tmdbId = null;
+  var fallbackTitles = [];
 
   if (/^tt\d+$/i.test(cleanId)) {
-    var findData = await safeJsonFetch("https://api.themoviedb.org/3/find/" + cleanId + "?api_key=" + tmdbKey + "&external_source=imdb_id");
+    var findData = await safeJsonFetch("https://api.themoviedb.org/3/find/" + cleanId + "?api_key=" + tmdbKey + "&external_source=imdb_id", { timeoutMs: 2600 });
     if (findData) {
       var list = (normalizedType === "movie")
         ? (findData.movie_results && findData.movie_results.length ? findData.movie_results : findData.tv_results)
         : (findData.tv_results && findData.tv_results.length ? findData.tv_results : findData.movie_results);
-      if (list && list.length > 0) tmdbId = String(list[0].id);
+      if (list && list.length > 0) {
+        tmdbId = String(list[0].id);
+        var fEn = list[0].title || list[0].name;
+        var fOrig = list[0].original_title || list[0].original_name;
+        if (fEn) fallbackTitles.push(fEn);
+        if (fOrig && fallbackTitles.indexOf(fOrig) === -1) fallbackTitles.push(fOrig);
+      }
     }
   } else if (/^\d+$/.test(cleanId)) {
     tmdbId = cleanId;
@@ -509,16 +620,16 @@ async function resolveTargetInfo(rawId, mediaType) {
   if (!tmdbId) {
     if (/^tt\d+$/i.test(cleanId)) {
       var cmType = normalizedType === "movie" ? "movie" : "series";
-      var cmData = await safeJsonFetch("https://v3-cinemeta.strem.io/meta/" + cmType + "/" + cleanId.toLowerCase() + ".json");
+      var cmData = await safeJsonFetch("https://v3-cinemeta.strem.io/meta/" + cmType + "/" + cleanId.toLowerCase() + ".json", { timeoutMs: 2400 });
       if (cmData && cmData.meta && cmData.meta.name) {
-        return { titles: [cmData.meta.name] };
+        return storeAndReturn({ titles: [cmData.meta.name] });
       }
     }
-    return { titles: [] };
+    return storeAndReturn({ titles: [] });
   }
 
-  var details = await safeJsonFetch("https://api.themoviedb.org/3/" + normalizedType + "/" + tmdbId + "?api_key=" + tmdbKey + "&append_to_response=translations");
-  if (!details) return { titles: [] };
+  var details = await safeJsonFetch("https://api.themoviedb.org/3/" + normalizedType + "/" + tmdbId + "?api_key=" + tmdbKey + "&append_to_response=translations", { timeoutMs: 2400 });
+  if (!details) return storeAndReturn({ titles: fallbackTitles });
 
   var titles = [];
   var en = details.title || details.name;
@@ -537,7 +648,7 @@ async function resolveTargetInfo(rawId, mediaType) {
       }
     }
   }
-  return { titles: titles };
+  return storeAndReturn({ titles: titles.length ? titles : fallbackTitles });
 }
 
 function isJunkMediaUrl(u) {
@@ -616,7 +727,7 @@ async function expandHlsQualities(masterUrl, referer, labelPrefix) {
       "Referer": referer,
       "Accept": "application/vnd.apple.mpegurl,application/x-mpegURL,*/*"
     },
-    timeoutMs: 2200
+    timeoutMs: 1500
   });
   if (!res || !res.text || res.text.indexOf("#EXT-X-STREAM-INF") === -1) {
     out.push({ url: masterUrl, quality: detectQuality(masterUrl, ""), referer: referer, label: labelPrefix || "HLS" });
@@ -727,8 +838,13 @@ function collectCandidateEmbeds(html, pageUrl, baseUrl) {
 
 async function resolveOneEmbedPage(emb, refererUrl, idxLabel, allowHop) {
   var out = [];
-  var eRes = await safeTextFetch(emb, { headers: { Referer: refererUrl }, timeoutMs: 3200 });
-  if (!eRes || !eRes.text) return out;
+  if (isHostCircuitOpen(emb)) return out;
+  var eRes = await safeTextFetch(emb, { headers: { Referer: refererUrl }, timeoutMs: 2600 });
+  if (!eRes || !eRes.text) {
+    recordHostOutcome(emb, false);
+    return out;
+  }
+  recordHostOutcome(emb, true);
   var eHtml = eRes.text.replace(/\\\//g, "/");
   var finalEmb = eRes.url || emb;
 
@@ -851,7 +967,7 @@ async function extractMediaFromHtml(htmlRaw, pageUrl, baseUrl) {
     var embedTargets = embedUrls.slice(0, 6);
     var embedResults = await settleFast(embedTargets.map(function (emb, idx) {
       return resolveOneEmbedPage(emb, pageUrl, "Server " + (idx + 1), true);
-    }), 1100, 4200);
+    }), 700, 3200);
     for (var er = 0; er < embedResults.length; er++) {
       results.push(embedResults[er]);
     }
@@ -866,8 +982,8 @@ async function extractMediaFromHtml(htmlRaw, pageUrl, baseUrl) {
     seenRaw[rItem.url] = true;
     dedup.push(rItem);
   }
-  var toExpand = dedup.slice(0, 4);
-  var rest = dedup.slice(4, 10);
+  var toExpand = dedup.slice(0, 3);
+  var rest = dedup.slice(3, 10);
   var expandedLists = await Promise.all(toExpand.map(function (item) {
     if (item.url.indexOf(".m3u8") !== -1) {
       return expandHlsQualities(item.url, item.referer || pageUrl, item.label || "HLS");
@@ -884,11 +1000,16 @@ async function extractMediaFromHtml(htmlRaw, pageUrl, baseUrl) {
 
 async function getStreams(tmdbId, mediaType, season, episode) {
   try {
-    var mainUrl = await resolveMainUrl();
     var idParts = String(tmdbId || "").split(":");
     if (idParts.length >= 3 && (season == null || episode == null)) {
       if (season == null && /^\d+$/.test(idParts[1])) season = parseInt(idParts[1], 10);
       if (episode == null && /^\d+$/.test(idParts[2])) episode = parseInt(idParts[2], 10);
+    }
+
+    var streamCacheKey = String(tmdbId || "") + "|" + String(mediaType || "") + "|" + String(season || "") + "|" + String(episode || "");
+    var cachedStreams = STREAM_CACHE[streamCacheKey];
+    if (cachedStreams && Date.now() < cachedStreams.exp) {
+      return cachedStreams.val;
     }
 
     // Special handler for TVgarden (Famelack Live Channels JSON)
@@ -915,10 +1036,17 @@ async function getStreams(tmdbId, mediaType, season, episode) {
           if (out.length >= 5) break;
         }
       }
+      STREAM_CACHE[streamCacheKey] = { val: out, exp: Date.now() + (out.length ? 180000 : 20000) };
       return out;
     }
 
-    var targetInfo = await resolveTargetInfo(tmdbId, mediaType);
+    // Run domain probe and target metadata resolution in PARALLEL
+    var boot = await Promise.all([
+      resolveMainUrl(),
+      resolveTargetInfo(tmdbId, mediaType)
+    ]);
+    var mainUrl = boot[0];
+    var targetInfo = boot[1];
     var capturedSlug = targetInfo.customSlug || null;
     var episodeResolved = false;
     var pageRes = null;
@@ -1016,6 +1144,7 @@ async function getStreams(tmdbId, mediaType, season, episode) {
       return qualityRank(b.quality) - qualityRank(a.quality);
     });
 
+    STREAM_CACHE[streamCacheKey] = { val: streams, exp: Date.now() + (streams.length ? 180000 : 20000) };
     return streams;
   } catch (err) {
     console.error("[" + PROVIDER_NAME + "] getStreams error: " + (err && err.message ? err.message : err));

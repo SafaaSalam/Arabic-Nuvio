@@ -129,35 +129,48 @@ async function resolveMainUrl() {
   DOMAIN_PROBED = true;
   if (typeof fetch !== "function") return DEFAULT_MAIN_URL.replace(/\/+$/, "");
   var candidates = candidateUrls();
-  var accepted = null;
-  for (var i = 0; i < candidates.length; i++) {
-    try {
-      var res = await fetchWithTimeout(candidates[i], { method: "HEAD", headers: safeHeaders({ "User-Agent": USER_AGENT }, 2000) });
-      if (!res || res.status >= 500) continue;
-      if (res.status >= 200 && res.status < 400) {
-        DOMAIN_CACHE = candidates[i].replace(/\/+$/, "");
-        return DOMAIN_CACHE;
-      }
-      if (!accepted) accepted = candidates[i];
-    } catch (e) { /* unreachable: try the next domain */ }
-  }
-  DOMAIN_CACHE = (accepted || DEFAULT_MAIN_URL).replace(/\/+$/, "");
+  if (candidates.length === 1) { DOMAIN_CACHE = candidates[0].replace(/\/+$/, ""); return DOMAIN_CACHE; }
+  var picked = await new Promise(function (resolve) {
+    var fallback = null, settled = 0, done = false;
+    var timer = setTimeout(function () { if (!done) { done = true; resolve(fallback || DEFAULT_MAIN_URL); } }, 1600);
+    for (var i = 0; i < candidates.length; i++) {
+      (function (c) {
+        fetchWithTimeout(c, { method: "HEAD", headers: safeHeaders({ "User-Agent": USER_AGENT }) }, 1500)
+          .then(function (res) {
+            if (!res || res.status >= 500) return;
+            if (res.status >= 200 && res.status < 400 && !done) { done = true; clearTimeout(timer); resolve(c); }
+            else if (!fallback) fallback = c;
+          })
+          .catch(function () {})
+          .finally(function () {
+            settled++;
+            if (settled >= candidates.length && !done) { done = true; clearTimeout(timer); resolve(fallback || DEFAULT_MAIN_URL); }
+          });
+      })(candidates[i]);
+    }
+  });
+  DOMAIN_CACHE = String(picked || DEFAULT_MAIN_URL).replace(/\/+$/, "");
   return DOMAIN_CACHE;
 }
+
+var ACTIVE_DOMAIN_CACHE = null;
 
 async function resolveActiveDomain() {
   var s = getSettings();
   if (s.domain && String(s.domain).trim()) {
     return String(s.domain).trim().replace(/\/+$/, "");
   }
-  var gate = await safeTextFetch(GATEWAY_URL);
+  if (ACTIVE_DOMAIN_CACHE) return ACTIVE_DOMAIN_CACHE;
+  var gate = await safeTextFetch(GATEWAY_URL, { timeoutMs: 2800 });
   if (gate && gate.text) {
     var m = gate.text.match(/href=["'](https?:\/\/[^"']*alooy-?tv[^"']*\.xyz)[^"']*["']/i);
     if (m && m[1]) {
-      return m[1].replace(/\/+$/, "");
+      ACTIVE_DOMAIN_CACHE = m[1].replace(/\/+$/, "");
+      return ACTIVE_DOMAIN_CACHE;
     }
   }
-  return FALLBACK_DOMAIN;
+  ACTIVE_DOMAIN_CACHE = FALLBACK_DOMAIN;
+  return ACTIVE_DOMAIN_CACHE;
 }
 
 async function resolveTargetInfo(rawId, mediaType) {
@@ -213,26 +226,34 @@ async function getStreams(tmdbId, mediaType, season, episode) {
       if (episode == null && /^\d+$/.test(idParts[2])) episode = parseInt(idParts[2], 10);
       tmdbId = idParts[0];
     }
-    var domain = await resolveActiveDomain();
-    var targetInfo = await resolveTargetInfo(tmdbId, mediaType);
+    var boot = await Promise.all([
+      resolveActiveDomain(),
+      resolveTargetInfo(tmdbId, mediaType)
+    ]);
+    var domain = boot[0];
+    var targetInfo = boot[1];
     var watchUrl = null;
 
     if (targetInfo.customSlug) {
       watchUrl = targetInfo.customSlug.indexOf("http") === 0
         ? targetInfo.customSlug
         : (domain + "/watch/" + targetInfo.customSlug.replace(/^\/+|\/+$/g, "") + (targetInfo.customSlug.indexOf(".html") !== -1 ? "" : ".html"));
-    } else {
-      for (var i = 0; i < targetInfo.titles.length; i++) {
-        var q = targetInfo.titles[i];
-        var sRes = await safeTextFetch(domain + "/search?q=" + encodeURIComponent(q), {
-          headers: safeHeaders({ Referer: domain + "/" })
+    } else if (targetInfo.titles && targetInfo.titles.length > 0) {
+      var searchHits = await Promise.all(targetInfo.titles.slice(0, 3).map(function (q) {
+        return safeTextFetch(domain + "/search?q=" + encodeURIComponent(q), {
+          headers: safeHeaders({ Referer: domain + "/" }),
+          timeoutMs: 3000
+        }).then(function (sRes) {
+          if (!sRes || !sRes.text) return null;
+          var m = sRes.text.match(/<div[^>]*class=["'][^"']*movie-title[^"']*["'][^>]*>[\s\S]*?<a[^>]*href=["']([^"']+)["']/i);
+          if (m && m[1]) {
+            return m[1].indexOf("http") === 0 ? m[1] : (domain + "/" + m[1].replace(/^\/+/, ""));
+          }
+          return null;
         });
-        if (!sRes || !sRes.text) continue;
-        var m = sRes.text.match(/<div[^>]*class=["'][^"']*movie-title[^"']*["'][^>]*>[\s\S]*?<a[^>]*href=["']([^"']+)["']/i);
-        if (m && m[1]) {
-          watchUrl = m[1].indexOf("http") === 0 ? m[1] : (domain + "/" + m[1].replace(/^\/+/, ""));
-          break;
-        }
+      }));
+      for (var hi = 0; hi < searchHits.length; hi++) {
+        if (searchHits[hi]) { watchUrl = searchHits[hi]; break; }
       }
     }
 

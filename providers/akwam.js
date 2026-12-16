@@ -71,13 +71,16 @@ function candidateUrls() {
 // page (4xx) is only used when nothing better answered, and the result is cached.
 
 function fetchWithTimeout(url, options, timeoutMs) {
-  var ms = timeoutMs || 4500;
-  return Promise.race([
-    fetch(url, options),
-    new Promise(function (_, reject) {
-      setTimeout(function () { reject(new Error("Timeout")); }, ms);
-    })
-  ]);
+  var ms = timeoutMs || 3800;
+  return new Promise(function (resolve, reject) {
+    var settled = false;
+    var timer = setTimeout(function () { if (!settled) { settled = true; reject(new Error("Timeout")); } }, ms);
+    Promise.resolve(fetch(url, options)).then(function (res) {
+      if (!settled) { settled = true; clearTimeout(timer); resolve(res); }
+    }).catch(function (err) {
+      if (!settled) { settled = true; clearTimeout(timer); reject(err); }
+    });
+  });
 }
 
 async function resolveMainUrl() {
@@ -88,19 +91,27 @@ async function resolveMainUrl() {
   DOMAIN_PROBED = true;
   if (typeof fetch !== "function") return DEFAULT_MAIN_URL.replace(/\/+$/, "");
   var candidates = candidateUrls();
-  var accepted = null;
-  for (var i = 0; i < candidates.length; i++) {
-    try {
-      var res = await fetchWithTimeout(candidates[i], { method: "HEAD", headers: safeHeaders({ "User-Agent": USER_AGENT }, 2000) });
-      if (!res || res.status >= 500) continue;
-      if (res.status >= 200 && res.status < 400) {
-        DOMAIN_CACHE = candidates[i].replace(/\/+$/, "");
-        return DOMAIN_CACHE;
-      }
-      if (!accepted) accepted = candidates[i];
-    } catch (e) { /* unreachable: try the next domain */ }
-  }
-  DOMAIN_CACHE = (accepted || DEFAULT_MAIN_URL).replace(/\/+$/, "");
+  if (candidates.length === 1) { DOMAIN_CACHE = candidates[0].replace(/\/+$/, ""); return DOMAIN_CACHE; }
+  var picked = await new Promise(function (resolve) {
+    var fallback = null, settled = 0, done = false;
+    var timer = setTimeout(function () { if (!done) { done = true; resolve(fallback || DEFAULT_MAIN_URL); } }, 1600);
+    for (var i = 0; i < candidates.length; i++) {
+      (function (c) {
+        fetchWithTimeout(c, { method: "HEAD", headers: safeHeaders({ "User-Agent": USER_AGENT }) }, 1500)
+          .then(function (res) {
+            if (!res || res.status >= 500) return;
+            if (res.status >= 200 && res.status < 400 && !done) { done = true; clearTimeout(timer); resolve(c); }
+            else if (!fallback) fallback = c;
+          })
+          .catch(function () {})
+          .finally(function () {
+            settled++;
+            if (settled >= candidates.length && !done) { done = true; clearTimeout(timer); resolve(fallback || DEFAULT_MAIN_URL); }
+          });
+      })(candidates[i]);
+    }
+  });
+  DOMAIN_CACHE = String(picked || DEFAULT_MAIN_URL).replace(/\/+$/, "");
   return DOMAIN_CACHE;
 }
 
@@ -208,50 +219,56 @@ async function getStreams(tmdbId, mediaType, season, episode) {
       if (episode == null && /^\d+$/.test(idParts[2])) episode = parseInt(idParts[2], 10);
       tmdbId = idParts[0];
     }
-    var mainUrl = await resolveMainUrl();
     var normalizedType = (String(mediaType || "movie").toLowerCase() === "movie") ? "movie" : "tv";
-    var targetInfo = await resolveTargetInfo(tmdbId, normalizedType);
+    var boot = await Promise.all([
+      resolveMainUrl(),
+      resolveTargetInfo(tmdbId, normalizedType)
+    ]);
+    var mainUrl = boot[0];
+    var targetInfo = boot[1];
     var itemUrl = null;
 
     if (targetInfo.customSlug) {
       itemUrl = targetInfo.customSlug.indexOf("http") === 0
         ? targetInfo.customSlug
         : (mainUrl + "/" + targetInfo.customSlug.replace(/^\/+/, ""));
-    } else {
-      for (var i = 0; i < targetInfo.titles.length; i++) {
-        var q = String(targetInfo.titles[i] || "").replace(/[:\-–—]/g, " ").replace(/\s+/g, " ").trim();
-        if (!q) continue;
+    } else if (targetInfo.titles && targetInfo.titles.length > 0) {
+      var searchHits = await Promise.all(targetInfo.titles.slice(0, 3).map(function (rawTitle) {
+        var q = String(rawTitle || "").replace(/[:\-–—]/g, " ").replace(/\s+/g, " ").trim();
+        if (!q) return Promise.resolve(null);
         var searchUrl = mainUrl + "/search?q=" + encodeURIComponent(q) + (normalizedType === "movie" ? "&section=movie" : "&section=series");
-        var sRes = await safeTextFetch(searchUrl);
-        if (!sRes || !sRes.text) continue;
-
-        var normQ = q.toLowerCase();
-        var qWords = normQ.split(/\s+/).filter(function (w) { return w.length >= 2; });
-        var entryRegex = /<h3[^>]*class=["'][^"']*entry-title[^"']*["'][^>]*>\s*<a[^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi;
-        var em;
-        var bestHref = null;
-        var bestScore = -1;
-        while ((em = entryRegex.exec(sRes.text)) !== null) {
-          var href = em[1];
-          if (normalizedType === "movie" && href.indexOf("/movie/") === -1) continue;
-          if (normalizedType !== "movie" && href.indexOf("/series/") === -1 && href.indexOf("/shows/") === -1) continue;
-          var titleText = em[2].replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().toLowerCase();
-          var hay = titleText + " " + href.toLowerCase();
-          var score = 0;
-          if (hay.indexOf(normQ) !== -1) score += 100;
-          for (var wi = 0; wi < qWords.length; wi++) {
-            if (hay.indexOf(qWords[wi]) !== -1) score += 10;
+        return safeTextFetch(searchUrl, { timeoutMs: 3200 }).then(function (sRes) {
+          if (!sRes || !sRes.text) return null;
+          var normQ = q.toLowerCase();
+          var qWords = normQ.split(/\s+/).filter(function (w) { return w.length >= 2; });
+          var entryRegex = /<h3[^>]*class=["'][^"']*entry-title[^"']*["'][^>]*>\s*<a[^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi;
+          var em;
+          var bestHref = null;
+          var bestScore = -1;
+          while ((em = entryRegex.exec(sRes.text)) !== null) {
+            var href = em[1];
+            if (normalizedType === "movie" && href.indexOf("/movie/") === -1) continue;
+            if (normalizedType !== "movie" && href.indexOf("/series/") === -1 && href.indexOf("/shows/") === -1) continue;
+            var titleText = em[2].replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().toLowerCase();
+            var hay = titleText + " " + href.toLowerCase();
+            var score = 0;
+            if (hay.indexOf(normQ) !== -1) score += 100;
+            for (var wi = 0; wi < qWords.length; wi++) {
+              if (hay.indexOf(qWords[wi]) !== -1) score += 10;
+            }
+            if (score > bestScore) {
+              bestScore = score;
+              bestHref = href;
+            }
           }
-          if (score > bestScore) {
-            bestScore = score;
-            bestHref = href;
-          }
-        }
-        if (bestHref && bestScore >= 10) {
-          itemUrl = bestHref;
-          break;
-        }
+          return (bestHref && bestScore >= 10) ? { href: bestHref, score: bestScore } : null;
+        });
+      }));
+      var topHit = null;
+      for (var hi = 0; hi < searchHits.length; hi++) {
+        if (searchHits[hi] && (!topHit || searchHits[hi].score > topHit.score)) topHit = searchHits[hi];
       }
+      if (topHit) itemUrl = topHit.href;
     }
 
     if (!itemUrl) return [];
@@ -305,9 +322,14 @@ async function getStreams(tmdbId, mediaType, season, episode) {
     var streams = [];
     var seenMedia = {};
 
-    for (var wIdx = 0; wIdx < Math.min(watchUrls.length, 3); wIdx++) {
-      var wUrl = watchUrls[wIdx];
-      var wRes = await safeTextFetch(wUrl, { headers: safeHeaders({ Referer: itemRes.url }) });
+    var watchPages = await Promise.all(watchUrls.slice(0, 3).map(function (wUrl) {
+      return safeTextFetch(wUrl, { headers: safeHeaders({ Referer: itemRes.url }), timeoutMs: 3200 })
+        .then(function (wRes) { return { wUrl: wUrl, wRes: wRes }; });
+    }));
+
+    for (var wIdx = 0; wIdx < watchPages.length; wIdx++) {
+      var wUrl = watchPages[wIdx].wUrl;
+      var wRes = watchPages[wIdx].wRes;
       if (!wRes || !wRes.text) continue;
 
       var srcRegex = /<source[^>]*src=["']([^"']+)["'][^>]*>/gi;

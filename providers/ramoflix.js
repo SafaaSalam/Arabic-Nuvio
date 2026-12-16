@@ -54,13 +54,16 @@ function safeHeaders(extraHeaders) {
 }
 
 function fetchWithTimeout(url, options, timeoutMs) {
-  var ms = timeoutMs || 4500;
-  return Promise.race([
-    fetch(url, options),
-    new Promise(function (_, reject) {
-      setTimeout(function () { reject(new Error("Timeout")); }, ms);
-    })
-  ]);
+  var ms = timeoutMs || 3800;
+  return new Promise(function (resolve, reject) {
+    var settled = false;
+    var timer = setTimeout(function () { if (!settled) { settled = true; reject(new Error("Timeout")); } }, ms);
+    Promise.resolve(fetch(url, options)).then(function (res) {
+      if (!settled) { settled = true; clearTimeout(timer); resolve(res); }
+    }).catch(function (err) {
+      if (!settled) { settled = true; clearTimeout(timer); reject(err); }
+    });
+  });
 }
 
 async function resolveMainUrl() {
@@ -70,16 +73,25 @@ async function resolveMainUrl() {
   if (DOMAIN_PROBED) return DEFAULT_MAIN_URL;
   DOMAIN_PROBED = true;
   if (typeof fetch !== "function") return DEFAULT_MAIN_URL;
-  for (var i = 0; i < FALLBACK_URLS.length; i++) {
-    try {
-      var res = await fetchWithTimeout(FALLBACK_URLS[i], { method: "HEAD", headers: safeHeaders({ "User-Agent": USER_AGENT }) }, 3500);
-      if (res && res.status >= 200 && res.status < 400) {
-        DOMAIN_CACHE = FALLBACK_URLS[i].replace(/\/+$/, "");
-        return DOMAIN_CACHE;
-      }
-    } catch (e) {}
-  }
-  DOMAIN_CACHE = DEFAULT_MAIN_URL;
+  if (FALLBACK_URLS.length <= 1) { DOMAIN_CACHE = (FALLBACK_URLS[0] || DEFAULT_MAIN_URL).replace(/\/+$/, ""); return DOMAIN_CACHE; }
+  var picked = await new Promise(function (resolve) {
+    var settled = 0, done = false;
+    var timer = setTimeout(function () { if (!done) { done = true; resolve(DEFAULT_MAIN_URL); } }, 1600);
+    for (var i = 0; i < FALLBACK_URLS.length; i++) {
+      (function (c) {
+        fetchWithTimeout(c, { method: "HEAD", headers: safeHeaders({ "User-Agent": USER_AGENT }) }, 1500)
+          .then(function (res) {
+            if (res && res.status >= 200 && res.status < 400 && !done) { done = true; clearTimeout(timer); resolve(c); }
+          })
+          .catch(function () {})
+          .finally(function () {
+            settled++;
+            if (settled >= FALLBACK_URLS.length && !done) { done = true; clearTimeout(timer); resolve(DEFAULT_MAIN_URL); }
+          });
+      })(FALLBACK_URLS[i]);
+    }
+  });
+  DOMAIN_CACHE = String(picked || DEFAULT_MAIN_URL).replace(/\/+$/, "");
   return DOMAIN_CACHE;
 }
 

@@ -11,6 +11,8 @@ var DEFAULT_MAIN_URL = "https://cee.buzz";
 var FALLBACK_URLS = ["https://cee.buzz"];
 var DOMAIN_CACHE = null;
 var DOMAIN_PROBED = false;
+var SEASON_CACHE = {};
+var STREAM_CACHE = {};
 var DEFAULT_TMDB_API_KEY = "8265bd1679663a7ea12ac168da84d2e8";
 var PROVIDER_NAME = "CEE (\uD83C\uDDEE\uD83C\uDDF6)";
 var USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36";
@@ -71,13 +73,18 @@ function candidateUrls() {
 // page (4xx) is only used when nothing better answered, and the result is cached.
 
 function fetchWithTimeout(url, options, timeoutMs) {
-  var ms = timeoutMs || 4500;
-  return Promise.race([
-    fetch(url, options),
-    new Promise(function (_, reject) {
-      setTimeout(function () { reject(new Error("Timeout")); }, ms);
-    })
-  ]);
+  var ms = timeoutMs || 3800;
+  return new Promise(function (resolve, reject) {
+    var settled = false;
+    var timer = setTimeout(function () {
+      if (!settled) { settled = true; reject(new Error("Timeout")); }
+    }, ms);
+    Promise.resolve(fetch(url, options)).then(function (res) {
+      if (!settled) { settled = true; clearTimeout(timer); resolve(res); }
+    }).catch(function (err) {
+      if (!settled) { settled = true; clearTimeout(timer); reject(err); }
+    });
+  });
 }
 
 async function resolveMainUrl() {
@@ -88,19 +95,32 @@ async function resolveMainUrl() {
   DOMAIN_PROBED = true;
   if (typeof fetch !== "function") return DEFAULT_MAIN_URL.replace(/\/+$/, "");
   var candidates = candidateUrls();
-  var accepted = null;
-  for (var i = 0; i < candidates.length; i++) {
-    try {
-      var res = await fetchWithTimeout(candidates[i], { method: "HEAD", headers: safeHeaders({ "User-Agent": USER_AGENT }, 2000) });
-      if (!res || res.status >= 500) continue;
-      if (res.status >= 200 && res.status < 400) {
-        DOMAIN_CACHE = candidates[i].replace(/\/+$/, "");
-        return DOMAIN_CACHE;
-      }
-      if (!accepted) accepted = candidates[i];
-    } catch (e) { /* unreachable: try the next domain */ }
+  if (candidates.length === 1) {
+    DOMAIN_CACHE = candidates[0].replace(/\/+$/, "");
+    return DOMAIN_CACHE;
   }
-  DOMAIN_CACHE = (accepted || DEFAULT_MAIN_URL).replace(/\/+$/, "");
+  var picked = await new Promise(function (resolve) {
+    var fallback = null;
+    var settled = 0;
+    var done = false;
+    var timer = setTimeout(function () { if (!done) { done = true; resolve(fallback || DEFAULT_MAIN_URL); } }, 1600);
+    for (var i = 0; i < candidates.length; i++) {
+      (function (c) {
+        fetchWithTimeout(c, { method: "HEAD", headers: safeHeaders({ "User-Agent": USER_AGENT }) }, 1500)
+          .then(function (res) {
+            if (!res || res.status >= 500) return;
+            if (res.status >= 200 && res.status < 400 && !done) { done = true; clearTimeout(timer); resolve(c); }
+            else if (!fallback) fallback = c;
+          })
+          .catch(function () {})
+          .finally(function () {
+            settled++;
+            if (settled >= candidates.length && !done) { done = true; clearTimeout(timer); resolve(fallback || DEFAULT_MAIN_URL); }
+          });
+      })(candidates[i]);
+    }
+  });
+  DOMAIN_CACHE = String(picked || DEFAULT_MAIN_URL).replace(/\/+$/, "");
   return DOMAIN_CACHE;
 }
 
@@ -340,22 +360,11 @@ async function searchCee(apiV2, meta, mediaType) {
   var bestMatch = null;
   var bestScore = -1;
 
-  for (var qIdx = 0; qIdx < queries.length; qIdx++) {
-    var query = queries[qIdx];
-    var encoded = encodeURIComponent(query);
-
-    for (var yrIdx = 0; yrIdx < yearRanges.length; yrIdx++) {
-      var yearRange = yearRanges[yrIdx];
-      var searchUrl = apiV2 + "/AdvancedSearch?level=0&videoTitle=" + encoded +
-        "&staffTitle=" + encoded +
-        "&year=" + yearRange +
-        "&page=0&type=" + searchType + "&itemsPerPage=12";
-
-      var results = await safeJsonFetch(searchUrl);
-      if (!Array.isArray(results) || results.length === 0) {
-        continue;
-      }
-
+  var scoreBatch = function (batchResults) {
+    for (var b = 0; b < batchResults.length; b++) {
+      var query = batchResults[b].query;
+      var results = batchResults[b].results;
+      if (!Array.isArray(results) || results.length === 0) continue;
       for (var i = 0; i < results.length; i++) {
         var item = results[i];
         if (!item || !item.nb) continue;
@@ -381,13 +390,9 @@ async function searchCee(apiV2, meta, mediaType) {
 
         if (score > 0 && meta.year && item.year) {
           var yDiff = Math.abs(parseInt(meta.year, 10) - parseInt(item.year, 10));
-          if (yDiff === 0) {
-            score += 25;
-          } else if (yDiff === 1) {
-            score += 10;
-          } else if (yDiff > 2) {
-            score -= 20;
-          }
+          if (yDiff === 0) score += 25;
+          else if (yDiff === 1) score += 10;
+          else if (yDiff > 2) score -= 20;
         }
 
         if (score > bestScore) {
@@ -395,11 +400,25 @@ async function searchCee(apiV2, meta, mediaType) {
           bestMatch = String(item.nb);
         }
       }
-
-      if (bestScore >= 80) {
-        return bestMatch;
-      }
     }
+    return null;
+  };
+
+  for (var yrIdx = 0; yrIdx < yearRanges.length; yrIdx++) {
+    var yearRange = yearRanges[yrIdx];
+    var batch = await Promise.all(queries.slice(0, 3).map(function (query) {
+      var encoded = encodeURIComponent(query);
+      var searchUrl = apiV2 + "/AdvancedSearch?level=0&videoTitle=" + encoded +
+        "&staffTitle=" + encoded +
+        "&year=" + yearRange +
+        "&page=0&type=" + searchType + "&itemsPerPage=12";
+      return safeJsonFetch(searchUrl, { timeoutMs: 3000 }).then(function (results) {
+        return { query: query, results: results };
+      });
+    }));
+    var exact = scoreBatch(batch);
+    if (exact) return exact;
+    if (bestScore >= 80) return bestMatch;
   }
 
   return bestScore >= 60 ? bestMatch : null;
@@ -410,7 +429,13 @@ async function resolveSeriesEpisodeNb(apiV2, seriesNb, season, episode) {
   var sNum = season != null ? parseInt(season, 10) : null;
 
   var seasonsUrl = apiV2 + "/videoSeason/id/" + seriesNb;
-  var episodesList = await safeJsonFetch(seasonsUrl);
+  var cachedSeason = SEASON_CACHE[seasonsUrl];
+  var episodesList = (cachedSeason && Date.now() < cachedSeason.exp)
+    ? cachedSeason.val
+    : await safeJsonFetch(seasonsUrl, { timeoutMs: 3200 });
+  if (Array.isArray(episodesList) && episodesList.length > 0 && !(cachedSeason && Date.now() < cachedSeason.exp)) {
+    SEASON_CACHE[seasonsUrl] = { val: episodesList, exp: Date.now() + 600000 };
+  }
   if (!Array.isArray(episodesList) || episodesList.length === 0) {
     return seriesNb;
   }
@@ -485,13 +510,22 @@ async function fetchSubtitlesForNb(apiV2, targetNb) {
 
 async function getStreams(tmdbId, mediaType, season, episode) {
   try {
-    var mainUrl = await resolveMainUrl();
-    var apiV2 = mainUrl + "/api/android";
     var settings = getSettings();
     var preferredQuality = settings.preferredQuality || "all";
-
     var normalizedType = (String(mediaType || "movie").toLowerCase() === "movie") ? "movie" : "tv";
-    var meta = await resolveTargetMetadata(tmdbId, normalizedType);
+    var streamCacheKey = String(tmdbId || "") + "|" + normalizedType + "|" + String(season || "") + "|" + String(episode || "") + "|" + preferredQuality;
+    var cachedStreams = STREAM_CACHE[streamCacheKey];
+    if (cachedStreams && Date.now() < cachedStreams.exp) {
+      return cachedStreams.val;
+    }
+
+    var boot = await Promise.all([
+      resolveMainUrl(),
+      resolveTargetMetadata(tmdbId, normalizedType)
+    ]);
+    var mainUrl = boot[0];
+    var meta = boot[1];
+    var apiV2 = mainUrl + "/api/android";
 
     var idParts = String(tmdbId || "").split(":");
     var targetSeason = meta.seasonOverride != null ? meta.seasonOverride : (season != null ? season : (idParts.length >= 3 && /^\d+$/.test(idParts[1]) ? parseInt(idParts[1], 10) : null));
@@ -516,12 +550,16 @@ async function getStreams(tmdbId, mediaType, season, episode) {
     }
 
     var videosUrl = apiV2 + "/transcoddedFiles/id/" + videoNb;
-    var videoResponse = await safeJsonFetch(videosUrl);
+    var mediaPair = await Promise.all([
+      safeJsonFetch(videosUrl, { timeoutMs: 3500 }),
+      fetchSubtitlesForNb(apiV2, videoNb)
+    ]);
+    var videoResponse = mediaPair[0];
+    var subResult = mediaPair[1] || { subtitles: [], titleInfo: null };
     if (!Array.isArray(videoResponse) || videoResponse.length === 0) {
       return [];
     }
 
-    var subResult = await fetchSubtitlesForNb(apiV2, videoNb);
     var subtitles = subResult.subtitles || [];
     var details = subResult.titleInfo;
     var displayTitle = "";
@@ -573,6 +611,9 @@ async function getStreams(tmdbId, mediaType, season, episode) {
       });
     }
 
+    if (streams.length > 0) {
+      STREAM_CACHE[streamCacheKey] = { val: streams, exp: Date.now() + 180000 };
+    }
     return streams;
   } catch (err) {
     console.error("[CEE] getStreams error: " + (err && err.message ? err.message : err));

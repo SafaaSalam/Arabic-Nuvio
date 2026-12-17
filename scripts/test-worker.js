@@ -100,6 +100,31 @@ const mocks = {
     },
   }),
   "https://akwam.ss/episode/101/pride": `<source src="https://cdn.example.com/hls/1080p/pride-akwam.m3u8" />`,
+  // Incomplete meta (only E11 & E12, no meta.website) -> worker enriches live from episodeUrl & parent series page
+  [`${DATA_BASE}/addon/meta/series/3isk_anne_yarisi.json`]: JSON.stringify({
+    meta: {
+      id: "3isk_anne_yarisi",
+      type: "series",
+      name: "مسلسل نصف الأم",
+      episodesScraped: true,
+      epParserV: 5,
+      videos: [
+        { id: "3isk_anne_yarisi:1:11", season: 1, episode: 11, episodeUrl: "https://3shq.test/ep-11/" },
+        { id: "3isk_anne_yarisi:1:12", season: 1, episode: 12, episodeUrl: "https://3shq.test/ep-12/" },
+      ],
+    },
+  }),
+  "https://3shq.test/ep-12/": `
+    <a href="https://3shq.test/series/anne-yarisi/">جميع الحلقات</a>
+    <a href="https://3shq.test/ep-11/">الحلقة 11</a>
+  `,
+  "https://3shq.test/series/anne-yarisi/": `
+    <a href="https://3shq.test/ep-1/">الحلقة 1</a>
+    <a href="https://3shq.test/ep-2/">الحلقة 2</a>
+    <a href="https://3shq.test/ep-3/">الحلقة 3</a>
+    <a href="https://3shq.test/ep-11/">الحلقة 11</a>
+    <a href="https://3shq.test/ep-12/">الحلقة 12</a>
+  `,
 };
 
 global.fetch = async (url) => {
@@ -227,6 +252,15 @@ global.fetch = async (url) => {
   assert.ok(fbData.streams.length >= 1, `expected fallback stream from other source, got ${JSON.stringify(fbData)}`);
   assert.strictEqual(fbData.streams[0].url, "https://cdn.example.com/hls/1080p/pride-akwam.m3u8");
   assert.ok(fbData.streams[0].name.startsWith("AKWAM"), `expected AKWAM fallback stream, got ${fbData.streams[0].name}`);
+
+  // 8. Incomplete series meta ([E11, E12] with no website) triggers live re-scrape + parent series lookup for all episodes
+  const fullMetaRes = await worker.fetch(new Request("https://worker.example/meta/series/3isk_anne_yarisi.json"), { DATA_RAW_BASE: DATA_BASE });
+  const fullMeta = await fullMetaRes.json();
+  assert.deepStrictEqual(
+    fullMeta.meta.videos.map((v) => `${v.season}x${v.episode}`),
+    ["1x1", "1x2", "1x3", "1x11", "1x12"],
+    "rebuilds full episode list when cached meta only had last two episodes"
+  );
 
   console.log("✅ cloudflare worker tests passed");
 })().catch((err) => {

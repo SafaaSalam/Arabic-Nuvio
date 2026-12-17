@@ -1,5 +1,5 @@
 const assert = require("assert");
-const { extractEpisodes } = require("./lib/episodes.js");
+const { extractEpisodes, hasIncompleteEpisodes, findParentSeriesUrl } = require("./lib/episodes.js");
 const html = `
 <div class="block-post"><a href="https://krmzi.org/episode/%d9%87%d8%b0%d8%a7-%d8%a7%d9%84%d8%a8%d8%ad%d8%b1-%d8%a7%d9%84%d8%ad%d9%84%d9%82%d8%a9-35/">حلقة 35 هذا البحر</a></div>
 <a href="/episode/x-الحلقة-3/">الحلقة 3</a>
@@ -117,6 +117,23 @@ assert.deepStrictEqual(
   tabEps.map((e) => `${e.season}x${e.episode}`),
   ["1x1", "1x2", "2x1", "2x10"],
   "extracts all seasons from tab containers in strict sequential order"
+);
+
+// Gap detection: [S1E11, S1E12] is incomplete, [S1E1..S1E12] is complete
+assert.strictEqual(hasIncompleteEpisodes([{ season: 1, episode: 11 }, { season: 1, episode: 12 }]), true, "detects missing early episodes (E1..E10)");
+assert.strictEqual(hasIncompleteEpisodes(Array.from({ length: 12 }, (_, i) => ({ season: 1, episode: i + 1 }))), false, "recognizes complete 1..12 episode list");
+
+// Parent series URL discovery from an episode page
+const epOnlyHtml = `
+<nav class="breadcrumb">
+  <a href="https://example.tv/">الرئيسية</a>
+  <a href="https://example.tv/series/anne-yarisi/">مسلسل نصف الأم - جميع الحلقات</a>
+</nav>
+<a href="https://example.tv/episode/anne-yarisi-ep-11/">الحلقة السابقة 11</a>`;
+assert.strictEqual(
+  findParentSeriesUrl(epOnlyHtml, "https://example.tv/episode/anne-yarisi-ep-12/", "مسلسل نصف الأم"),
+  "https://example.tv/series/anne-yarisi/",
+  "finds parent series page from episode page"
 );
 
 console.log("✅ episode extraction tests passed");

@@ -1105,8 +1105,9 @@ async function main() {
       const scrapedFromHome = scrapedWebsite && (() => {
         try { return /^\/(?:main|home|index\.(?:php|html?))?\/?$/i.test(new URL(scrapedWebsite).pathname); } catch (_) { return false; }
       })();
+      const { hasIncompleteEpisodes } = require("./lib/episodes.js");
       const scraped = !scrapedFromHome && existing && existing.episodesScraped && Array.isArray(existing.videos) && existing.videos.length > 0;
-      const epParserCurrent = existing && existing.epParserV >= 5;
+      const epParserCurrent = existing && existing.epParserV >= 6 && !hasIncompleteEpisodes(existing.videos);
       if (m.type === "series") {
         const hasListedEpisodes = Array.isArray(m.videos) && m.videos.length > 0;
         const combined = [
@@ -1114,13 +1115,16 @@ async function main() {
           ...(scraped ? existing.videos : []),
         ];
         const sortedVideos = sortAndDedupeVideos(combined);
+        const videosIncomplete = hasIncompleteEpisodes(sortedVideos);
         metaObj.videos = sortedVideos.length
           ? sortedVideos
           : [{ id: `${m.id}_s1e1`, title: "Episode 1", season: 1, episode: 1, thumbnail: m.poster }];
         if (scraped) { metaObj.episodesScraped = true; metaObj.website = existing.website; if (existing.epParserV) metaObj.epParserV = existing.epParserV; }
-        if (hasListedEpisodes) { metaObj.episodesScraped = true; metaObj.epParserV = 5; }
-        const epPriority = (scraped && !epParserCurrent) ? 0 : (!scraped ? 1 : 2);
-        if (cat.idPrefix && !cat.noResolve && !hasListedEpisodes && (!scraped || !epParserCurrent || idx < PAGE_SIZE)) epJobs.push({ m, cat, metaPath, metaObj, scraped: scraped && epParserCurrent, epPriority });
+        if (hasListedEpisodes && !videosIncomplete) { metaObj.episodesScraped = true; metaObj.epParserV = 6; }
+        const epPriority = videosIncomplete ? 0 : ((scraped && !epParserCurrent) ? 0 : (!scraped ? 1 : 2));
+        if (cat.idPrefix && !cat.noResolve && (videosIncomplete || (!hasListedEpisodes && (!scraped || !epParserCurrent || idx < PAGE_SIZE)))) {
+          epJobs.push({ m, cat, metaPath, metaObj, scraped: scraped && epParserCurrent && !videosIncomplete, epPriority });
+        }
       }
       writeJson(metaPath, { meta: metaObj }, false);
     });
@@ -1165,7 +1169,7 @@ async function main() {
   // 4.6b Episode lists: scrape the series page of custom-id series so Nuvio shows every episode.
   //      New series first, then refresh the newest rows (new episodes). Bounded per run.
   {
-    const { extractEpisodes, nextEpisodesPage } = require("./lib/episodes.js");
+    const { extractEpisodes, nextEpisodesPage, hasIncompleteEpisodes: hasIncompleteEps, findParentSeriesUrl } = require("./lib/episodes.js");
     const { alooyDomain } = require("./scrape-extra-catalogs.js");
     const MAX_EP_FETCH = parseInt(process.env.MAX_EPISODE_FETCHES || "120", 10);
     // state: remember failures so dead sources / items do not starve the queue
@@ -1208,6 +1212,12 @@ async function main() {
         slug = store.decodeIdSlug(slug);
         const candidates = [];
         if (m.website && /^https?:\/\//i.test(m.website)) candidates.push(m.website);
+        if (Array.isArray(m.videos)) {
+          for (let vi = m.videos.length - 1; vi >= 0; vi--) {
+            const eu = m.videos[vi] && m.videos[vi].episodeUrl;
+            if (eu && /^https?:\/\//i.test(eu) && !candidates.includes(eu)) candidates.push(eu);
+          }
+        }
         for (const b of (cat.bases || [])) {
           const root = (b === "@alooy" ? await alooyDomain() : b).replace(/\/+$/, "");
           const target = cat.idPrefix === "alooy" ? `${root}/watch/${slug.replace(/\.html$/, "")}.html` : `${root}/${slug}`;
@@ -1239,6 +1249,23 @@ async function main() {
         const origin = new URL(page.url).origin;
         const epOpts = { selfUrl: page.url, seriesTitle: m.name };
         let episodes = extractEpisodes(page.text, origin, epOpts);
+        // If we landed on an episode page with only 1-2 episodes, follow the parent series page to get all episodes
+        if (hasIncompleteEps(episodes)) {
+          const parentUrl = findParentSeriesUrl(page.text, page.url, m.name);
+          if (parentUrl && parentUrl !== page.url) {
+            const parentPage = await fetchHtml(parentUrl);
+            if (parentPage) {
+              const pOrigin = new URL(parentPage.url).origin;
+              const pEps = extractEpisodes(parentPage.text, pOrigin, { selfUrl: parentPage.url, seriesTitle: m.name });
+              if (pEps.length > 0) {
+                const byKey = new Map();
+                for (const e of [...episodes, ...pEps]) byKey.set(`${e.season}:${e.episode}`, e);
+                episodes = [...byKey.values()].sort((a, b) => (a.season - b.season) || (a.episode - b.episode));
+                page = parentPage;
+              }
+            }
+          }
+        }
         // For MySeed (/selary/<series>/), episodes live on season sub-pages (/selary/<series>-الموسم-.../)
         if (cat.idPrefix === "myseed" && episodes.length === 0) {
           const cleanSelf = page.url.split("#")[0].replace(/\/+$/, "");
@@ -1284,7 +1311,7 @@ async function main() {
           }
         }
         let next = nextEpisodesPage(page.text, origin), guard = 0, allHtml = page.text;
-        while (next && guard++ < 6) {
+        while (next && guard++ < 10) {
           const more = await fetchHtml(next);
           if (!more) break;
           allHtml += "\n" + more.text;
@@ -1293,11 +1320,16 @@ async function main() {
         if (guard > 0) episodes = extractEpisodes(allHtml, origin, epOpts);
         if (episodes.length === 0) { noEpisodes++; epState[m.id] = Date.now(); continue; }
         delete epState[m.id];
+        const existingValid = Array.isArray(job.metaObj.videos) ? job.metaObj.videos.filter(v => v && v.episodeUrl) : [];
+        const mergedVideos = sortAndDedupeVideos([
+          ...episodes.map(e => ({ id: `${m.id}:${e.season}:${e.episode}`, title: e.title, season: e.season, episode: e.episode, thumbnail: m.poster, episodeUrl: e.url })),
+          ...existingValid
+        ]);
         const metaObj = Object.assign({}, job.metaObj, {
           website: page.url,
           episodesScraped: true,
-          epParserV: 5,
-          videos: sortAndDedupeVideos(episodes.map(e => ({ id: `${m.id}:${e.season}:${e.episode}`, title: e.title, season: e.season, episode: e.episode, thumbnail: m.poster, episodeUrl: e.url })))
+          epParserV: 6,
+          videos: mergedVideos
         });
         if (writeJson(job.metaPath, { meta: metaObj }, false)) scrapedNow++;
       }

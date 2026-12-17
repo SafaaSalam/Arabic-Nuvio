@@ -16,11 +16,11 @@ const DEFAULT_DATA_BASE = "https://raw.githubusercontent.com/SafaaSalam/Arabic-N
 const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 
 import episodesLib from "../scripts/lib/episodes.js";
-const { extractEpisodes, nextEpisodesPage } = episodesLib;
+const { extractEpisodes, nextEpisodesPage, hasIncompleteEpisodes, findParentSeriesUrl } = episodesLib;
 
 // Parser version written by the sync; metas scraped with an older parser (or never scraped) get their
 // episode list rebuilt live from the source page so every season and episode shows up in order.
-const EP_PARSER_VERSION = 5;
+const EP_PARSER_VERSION = 6;
 const LIVE_EPISODES_TTL_MS = 20 * 60 * 1000;
 const liveEpisodesCache = new Map();
 
@@ -36,7 +36,7 @@ function needsLiveEpisodes(meta, id) {
   if (!meta) return false;
   if (/^tt\d+$/i.test(String(id || "")) || /^(?:cine|cee|cinebymom|egybeest)_/i.test(String(id || ""))) return false;
   const vids = Array.isArray(meta.videos) ? meta.videos : [];
-  if (vids.length <= 1) return true;
+  if (hasIncompleteEpisodes(vids)) return true;
   if (!vids.some((v) => v && v.episodeUrl)) return true;
   if (meta.website && isHomepageUrl(meta.website)) return true;
   return !meta.episodesScraped || !(Number(meta.epParserV) >= EP_PARSER_VERSION);
@@ -45,6 +45,12 @@ function needsLiveEpisodes(meta, id) {
 async function resolveSeriesPageUrl(meta, id) {
   if (meta && meta.website && /^https?:\/\//i.test(meta.website) && !isHomepageUrl(meta.website)) {
     return meta.website;
+  }
+  if (meta && Array.isArray(meta.videos)) {
+    const withUrl = meta.videos.filter((v) => v && v.episodeUrl && /^https?:\/\//i.test(v.episodeUrl) && !isHomepageUrl(v.episodeUrl));
+    if (withUrl.length > 0) {
+      return withUrl[withUrl.length - 1].episodeUrl;
+    }
   }
   const sId = String(id || "");
   if (sId.startsWith("qdrama_")) {
@@ -55,6 +61,40 @@ async function resolveSeriesPageUrl(meta, id) {
   return reconstructTargetUrl(sId);
 }
 
+function mergeEpisodeLists(primary, secondary) {
+  const byKey = new Map();
+  for (const list of [secondary || [], primary || []]) {
+    for (const e of list) {
+      if (!e || !e.url) continue;
+      const key = `${Number(e.season) || 1}:${Number(e.episode) || 1}`;
+      byKey.set(key, e);
+    }
+  }
+  return [...byKey.values()].sort((a, b) => (a.season - b.season) || (a.episode - b.episode));
+}
+
+async function scrapePaginatedEpisodes(firstPage, seriesTitle, maxPages = 6) {
+  if (!firstPage || !firstPage.text || isHomepageUrl(firstPage.url)) return [];
+  const origin = new URL(firstPage.url).origin;
+  const opts = { selfUrl: firstPage.url, seriesTitle };
+  let allHtml = firstPage.text;
+  let eps = extractEpisodes(allHtml, origin, opts);
+  let next = nextEpisodesPage(firstPage.text, origin);
+  const visited = new Set([firstPage.url]);
+  for (let guard = 0; next && guard < maxPages; guard++) {
+    if (visited.has(next)) break;
+    visited.add(next);
+    const more = await fetchTextSafe(next, firstPage.url, 4500);
+    if (!more || !more.text) break;
+    allHtml += "\n" + more.text;
+    const updated = extractEpisodes(allHtml, origin, opts);
+    if (updated.length <= eps.length) break;
+    eps = updated;
+    next = nextEpisodesPage(more.text, origin);
+  }
+  return eps;
+}
+
 async function scrapeLiveEpisodes(pageUrl, seriesTitle) {
   if (!pageUrl || isHomepageUrl(pageUrl)) return [];
   const hit = liveEpisodesCache.get(pageUrl);
@@ -62,17 +102,18 @@ async function scrapeLiveEpisodes(pageUrl, seriesTitle) {
   let eps = [];
   const page = await fetchTextSafe(pageUrl, null, 6000);
   if (page && page.text && !isHomepageUrl(page.url)) {
-    const origin = new URL(page.url).origin;
-    const opts = { selfUrl: page.url, seriesTitle };
-    let allHtml = page.text;
-    let next = nextEpisodesPage(page.text, origin);
-    for (let guard = 0; next && guard < 4; guard++) {
-      const more = await fetchTextSafe(next, page.url, 5000);
-      if (!more || !more.text) break;
-      allHtml += "\n" + more.text;
-      next = nextEpisodesPage(more.text, origin);
+    eps = await scrapePaginatedEpisodes(page, seriesTitle, 6);
+    // If we landed on an episode page that only lists 1-2 nearby episodes, follow the parent series link
+    if (hasIncompleteEpisodes(eps)) {
+      const parentUrl = findParentSeriesUrl(page.text, page.url, seriesTitle);
+      if (parentUrl && parentUrl !== page.url) {
+        const parentPage = await fetchTextSafe(parentUrl, page.url, 5500);
+        if (parentPage && parentPage.text && !isHomepageUrl(parentPage.url)) {
+          const parentEps = await scrapePaginatedEpisodes(parentPage, seriesTitle, 6);
+          if (parentEps.length > 0) eps = mergeEpisodeLists(parentEps, eps);
+        }
+      }
     }
-    eps = extractEpisodes(allHtml, origin, opts);
   }
   liveEpisodesCache.set(pageUrl, { t: Date.now(), eps });
   if (liveEpisodesCache.size > 300) liveEpisodesCache.delete(liveEpisodesCache.keys().next().value);
@@ -86,18 +127,29 @@ async function enrichMetaEpisodes(meta, id) {
   if (!pageUrl) return meta;
   const eps = await scrapeLiveEpisodes(pageUrl, meta.name);
   const current = Array.isArray(meta.videos) ? meta.videos.filter((v) => v && v.episodeUrl) : [];
-  if (eps.length === 0 || (current.length > 1 && eps.length < current.length)) return meta;
+  if (eps.length === 0) return meta;
   const thumb = meta.poster;
+  const byKey = new Map();
+  for (const v of current) {
+    const s = Number.isFinite(Number(v.season)) ? Number(v.season) : 1;
+    const e = Number.isFinite(Number(v.episode)) ? Number(v.episode) : 1;
+    byKey.set(`${s}:${e}`, { ...v, season: s, episode: e });
+  }
+  for (const e of eps) {
+    const k = `${e.season}:${e.episode}`;
+    byKey.set(k, {
+      id: `${id}:${e.season}:${e.episode}`,
+      title: e.title,
+      season: e.season,
+      episode: e.episode,
+      thumbnail: thumb,
+      episodeUrl: e.url,
+    });
+  }
   meta.website = pageUrl;
-  meta.videos = eps.map((e) => ({
-    id: `${id}:${e.season}:${e.episode}`,
-    title: e.title,
-    season: e.season,
-    episode: e.episode,
-    thumbnail: thumb,
-    episodeUrl: e.url,
-  }));
+  meta.videos = [...byKey.values()].sort((a, b) => (a.season - b.season) || (a.episode - b.episode));
   meta.episodesScraped = true;
+  meta.epParserV = EP_PARSER_VERSION;
   return meta;
 }
 

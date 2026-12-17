@@ -116,16 +116,20 @@ function isPureEpisodePath(pathOnly) {
   return cleaned.length <= 2;
 }
 
-function matchesSeriesTitle(text, pathOnly, titleTokens) {
+function matchesSeriesTitle(text, pathOnly, titleTokens, selfSlugTokens) {
   if (!titleTokens || titleTokens.length === 0) return true;
   if (isPureEpisodeLabel(text) && isPureEpisodePath(pathOnly)) return true;
   const hay = normalizeArabicText(text + " " + pathOnly);
-  let hits = 0;
-  for (const tok of titleTokens) {
-    if (hay.includes(tok)) hits++;
-  }
-  const needed = titleTokens.length >= 2 ? 2 : 1;
-  return hits >= needed;
+  const check = (tokens) => {
+    if (!tokens || tokens.length === 0) return false;
+    let hits = 0;
+    for (const tok of tokens) {
+      if (hay.includes(tok)) hits++;
+    }
+    const needed = tokens.length >= 2 ? 2 : 1;
+    return hits >= needed;
+  };
+  return check(titleTokens) || check(selfSlugTokens);
 }
 
 function stripNonContentBlocks(html) {
@@ -162,7 +166,11 @@ function collectSeasonMarkers(html) {
 function scanEpisodeLinks(html, baseUrl, opts = {}) {
   const host = (() => { try { return new URL(baseUrl).hostname.replace(/^www\./, ""); } catch (_) { return ""; } })();
   const selfPath = opts.selfUrl ? safeDecode(String(opts.selfUrl)).replace(/\/+$/, "") : null;
+  const selfPathOnly = selfPath ? selfPath.replace(/^https?:\/\/[^/]+/i, "") : "";
   const titleTokens = extractTitleTokens(opts.seriesTitle || "");
+  const selfSlugTokens = (selfPathOnly && !isPureEpisodePath(selfPathOnly))
+    ? extractTitleTokens(selfPathOnly.replace(/\?.*$/, "").replace(/\/(?:watch|video|videos|episode|episodes|ep|series|selary|show|tvshows|diziler|anime|view|play|embed|php|html|htm)\b/gi, " "))
+    : [];
   const defaultSeason = opts.defaultSeason || parseSeasonNumber(opts.seriesTitle) || parseSeasonNumber(selfPath) || 1;
   const found = new Map();
   const markers = collectSeasonMarkers(html);
@@ -201,7 +209,7 @@ function scanEpisodeLinks(html, baseUrl, opts = {}) {
     if (ep == null || ep < 0 || ep > 3000) continue;
 
     // Reject sidebar/related links that belong to a different series
-    if (!matchesSeriesTitle(text, pathOnly, titleTokens)) continue;
+    if (!matchesSeriesTitle(text, pathOnly, titleTokens, selfSlugTokens)) continue;
 
     if (season == null) {
       season = parseSeasonNumber(pathOnly) || parseSeasonNumber(text) || containerSeason || defaultSeason;
@@ -260,11 +268,102 @@ function extractEpisodes(html, baseUrl, opts = {}) {
   return scanEpisodeLinks(minimal, baseUrl, opts);
 }
 
+/**
+ * Returns true when an episode list is obviously truncated or missing early episodes
+ * (e.g. only [S1E11, S1E12] from a homepage "latest episodes" feed instead of E1..E12).
+ */
+function hasIncompleteEpisodes(videos) {
+  if (!Array.isArray(videos) || videos.length <= 1) return true;
+  const bySeason = new Map();
+  for (const v of videos) {
+    if (!v) continue;
+    const s = Number.isFinite(Number(v.season)) ? Number(v.season) : 1;
+    const e = Number(v.episode);
+    if (!Number.isFinite(e) || e <= 0) continue;
+    if (!bySeason.has(s)) bySeason.set(s, new Set());
+    bySeason.get(s).add(e);
+  }
+  if (bySeason.size === 0) return true;
+  for (const eps of bySeason.values()) {
+    const nums = [...eps];
+    const minEp = Math.min(...nums);
+    const maxEp = Math.max(...nums);
+    // Missing episode 1 when higher episodes exist (e.g. only E11 & E12)
+    if (minEp > 1 && maxEp >= 2) return true;
+    // Significant gaps inside a season (e.g. only 2 episodes out of 12)
+    if (maxEp >= 4 && nums.length < Math.ceil(maxEp * 0.7)) return true;
+  }
+  return false;
+}
+
+/**
+ * Finds the parent series page URL from an episode page (e.g. /series/..., /watch/tvshows/...,
+ * /diziler/..., /selary/..., or "جميع الحلقات" link) on the same host.
+ */
+function findParentSeriesUrl(html, pageUrl, seriesTitle) {
+  if (!html || !pageUrl) return null;
+  let host = "", origin = "", selfClean = "";
+  try {
+    const u = new URL(pageUrl);
+    host = u.hostname.replace(/^www\./, "");
+    origin = u.origin;
+    selfClean = safeDecode(u.href).replace(/\/+$/, "");
+  } catch (_) {
+    return null;
+  }
+  const titleTokens = extractTitleTokens(seriesTitle || "");
+  const selfSlugTokens = extractTitleTokens(selfClean.replace(/^https?:\/\/[^/]+/i, "").replace(/\?.*$/, ""));
+  const re = /<a\b[^>]*?href=["']([^"'#]+)["'][^>]*>([\s\S]*?)<\/a>/gi;
+  let best = null;
+  let bestScore = 0;
+  let m;
+  while ((m = re.exec(html)) !== null) {
+    const rawHref = m[1];
+    if (/^(?:javascript|mailto|tel):/i.test(rawHref)) continue;
+    const url = absUrl(rawHref, origin);
+    try { if (host && new URL(url).hostname.replace(/^www\./, "") !== host) continue; } catch (_) { continue; }
+    if (isHomepageUrl(url)) continue;
+    const decoded = safeDecode(url).replace(/\/+$/, "");
+    if (decoded === selfClean) continue;
+    const pathOnly = normalizeDigits(decoded.replace(/^https?:\/\/[^/]+/i, ""));
+    if (/\/(?:tag|genre|actor|cast|director|year|country|quality|page|search|login|register|contact|wp-content|wp-admin|feed|author)\b/i.test(pathOnly)) continue;
+    // Skip links that are themselves episode pages
+    if (EP_RE.test(pathOnly) || SXXEXX_RE.test(pathOnly) || EP_ORDINAL_RE.test(pathOnly)) continue;
+    const text = normalizeDigits(stripTags(m[2]));
+    if (EP_RE.test(text) || SXXEXX_RE.test(text)) continue;
+
+    let score = 0;
+    const isSeriesPath = /\/(?:watch\/tvshows|tvshows|diziler|series|selary|seasons|show|anime)\/[^/]+/i.test(pathOnly);
+    const isAllEpsText = /(?:جميع\s*الحلقات|كل\s*الحلقات|قائمة\s*الحلقات|حلقات\s*المسلسل|all\s*episodes|episodes\s*list)/i.test(text);
+    if (isSeriesPath) score += 50;
+    if (isAllEpsText) score += 60;
+
+    const hay = normalizeArabicText(text + " " + pathOnly);
+    const matchCount = (toks) => toks.reduce((acc, t) => acc + (hay.includes(t) ? 1 : 0), 0);
+    const tHits = matchCount(titleTokens);
+    const sHits = matchCount(selfSlugTokens);
+    const neededT = titleTokens.length >= 2 ? 2 : 1;
+    const neededS = selfSlugTokens.length >= 2 ? 2 : 1;
+    const titleMatched = (titleTokens.length > 0 && tHits >= neededT) || (selfSlugTokens.length > 0 && sHits >= neededS);
+
+    if (!isAllEpsText && !titleMatched) continue;
+    if (titleMatched) score += 40 + Math.max(tHits, sHits) * 10;
+    if (/\/category\//i.test(pathOnly) && !titleMatched) continue;
+    if (score > bestScore) {
+      bestScore = score;
+      best = url;
+    }
+  }
+  return bestScore >= 50 ? best : null;
+}
+
 /** Next page of a paginated episode list (WordPress "next" link), or null. */
 function nextEpisodesPage(html, baseUrl) {
-  const m = String(html).match(/<a[^>]*class=["'][^"']*next[^"']*["'][^>]*href=["']([^"']+)["']/i) ||
-            String(html).match(/<a[^>]*href=["']([^"']+)["'][^>]*rel=["']next["']/i);
+  const m = String(html).match(/<a[^>]*class=["'][^"']*(?:\bnext\b|nextpostslink)[^"']*["'][^>]*href=["']([^"']+)["']/i) ||
+            String(html).match(/<a[^>]*href=["']([^"']+)["'][^>]*class=["'][^"']*(?:\bnext\b|nextpostslink)[^"']*["']/i) ||
+            String(html).match(/<a[^>]*href=["']([^"']+)["'][^>]*rel=["']next["']/i) ||
+            String(html).match(/<a[^>]*rel=["']next["'][^>]*href=["']([^"']+)["']/i);
   return m ? absUrl(m[1], baseUrl) : null;
 }
 
-module.exports = { extractEpisodes, nextEpisodesPage, parseSeasonNumber, safeDecode, absUrl };
+module.exports = { extractEpisodes, nextEpisodesPage, hasIncompleteEpisodes, findParentSeriesUrl, parseSeasonNumber, safeDecode, absUrl };

@@ -262,19 +262,30 @@ global.fetch = async (url) => {
     "rebuilds full episode list when cached meta only had last two episodes"
   );
 
-  // 9. Unified addon/search-index.json single-subrequest search finds deep-page items
+  // 9. Split addon/search-index-movie.json single-subrequest search + title-first relevance + Cinemeta poster restoration
   const IDX_BASE = "https://idx-data.test";
-  mocks[`${IDX_BASE}/addon/search-index.json`] = JSON.stringify({
-    movie: [{ id: "myseed_deep_page_movie", type: "movie", name: "فيلم الصفحة الخامسة", poster: "https://img.test/p.jpg" }],
-    series: [],
+  mocks[`${IDX_BASE}/addon/search-index-movie.json`] = JSON.stringify({
+    items: [
+      { id: "tt37593192", name: "Bad Day", description: "A huge fight breaks out in the city" },
+      { id: "tt0137523", name: "Fight Club" },
+      { id: "myseed_deep_page_movie", name: "فيلم الصفحة الخامسة", poster: "https://img.test/p.jpg" },
+    ],
   });
   const idxSearchRes = await worker.fetch(
-    new Request("https://worker.example/catalog/movie/arabic_search_movies/search=" + encodeURIComponent("الصفحة الخامسة") + ".json"),
+    new Request("https://worker.example/catalog/movie/arabic_search_movies/search=" + encodeURIComponent("fight") + ".json"),
     { DATA_RAW_BASE: IDX_BASE, TMDB_API_KEY: "8265bd1679663a7ea12ac168da84d2e8" }
   );
   const idxSearchData = await idxSearchRes.json();
-  assert.strictEqual(idxSearchData.metas.length, 1);
-  assert.strictEqual(idxSearchData.metas[0].id, "myseed_deep_page_movie");
+  assert.strictEqual(idxSearchData.metas[0].id, "tt0137523", "title match Fight Club must rank #1 above description match Bad Day");
+  assert.strictEqual(idxSearchData.metas[0].poster, "https://images.metahub.space/poster/small/tt0137523/img", "restores default Cinemeta poster");
+
+  const arIdxRes = await worker.fetch(
+    new Request("https://worker.example/catalog/movie/arabic_search_movies/search=" + encodeURIComponent("الصفحة الخامسة") + ".json"),
+    { DATA_RAW_BASE: IDX_BASE }
+  );
+  const arIdxData = await arIdxRes.json();
+  assert.strictEqual(arIdxData.metas.length, 1);
+  assert.strictEqual(arIdxData.metas[0].id, "myseed_deep_page_movie");
 
   console.log("✅ cloudflare worker tests passed");
 })().catch((err) => {

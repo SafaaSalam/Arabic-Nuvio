@@ -1798,32 +1798,36 @@ async function main() {
   writeJson(path.join(ROOT_DIR, "data", "health.json"), { sources: healthReport });
   console.log(`✅ Wrote addon/manifest.json with ${catalogDefinitions.length} catalogs`);
 
-  // 5b. Build compact unified addon/search-index.json across ALL pages of every catalog
-  //     (lets the Cloudflare Worker search the entire archive in 1 cached subrequest instead of 35+)
+  // 5b. Build split, ultra-slim addon/search-index-{movie,series}.json across ALL pages of every catalog
+  //     (drops description & redundant fields -> ~75% smaller payload, parsed once & cached in Worker RAM)
   {
-    const searchIndex = { movie: [], series: [] };
-    const seenIdx = { movie: new Set(), series: new Set() };
-    for (const cat of catalogDefinitions) {
-      if (!cat || (cat.type !== "movie" && cat.type !== "series")) continue;
-      const items = readPagedCatalog(cat.type, cat.id);
-      const bucket = searchIndex[cat.type];
-      const seen = seenIdx[cat.type];
-      for (const m of items) {
-        if (!m || !m.id || !m.name || seen.has(m.id)) continue;
-        seen.add(m.id);
-        const entry = { id: m.id, type: cat.type, name: m.name };
-        if (m.poster) entry.poster = m.poster;
-        if (m.releaseInfo) entry.releaseInfo = m.releaseInfo;
-        if (m.imdb_id) entry.imdb_id = m.imdb_id;
-        if (m.website) entry.website = m.website;
-        if (m.description && m.description !== m.name) {
-          entry.description = String(m.description).slice(0, 160);
+    for (const indexType of ["movie", "series"]) {
+      const list = [];
+      const seen = new Set();
+      for (const cat of catalogDefinitions) {
+        if (!cat || cat.type !== indexType) continue;
+        const items = readPagedCatalog(cat.type, cat.id);
+        for (const m of items) {
+          if (!m || !m.id || !m.name || seen.has(m.id)) continue;
+          seen.add(m.id);
+          const isImdbId = /^tt\d+$/i.test(m.id);
+          const entry = { id: m.id, name: m.name };
+          if (m.poster && !(isImdbId && /metahub\.space\/poster\/small\/tt\d+\/img$/i.test(m.poster))) {
+            entry.poster = m.poster;
+          }
+          if (m.releaseInfo) entry.releaseInfo = m.releaseInfo;
+          if (m.imdb_id && (!isImdbId || m.imdb_id.toLowerCase() !== m.id.toLowerCase())) {
+            entry.imdb_id = m.imdb_id;
+          }
+          if (m.website) entry.website = m.website;
+          list.push(entry);
         }
-        bucket.push(entry);
       }
+      writeJson(path.join(ADDON_DIR, `search-index-${indexType}.json`), { items: list }, false);
+      console.log(`🔎 Wrote addon/search-index-${indexType}.json (${list.length} items)`);
     }
-    writeJson(path.join(ADDON_DIR, "search-index.json"), searchIndex, false);
-    console.log(`🔎 Wrote addon/search-index.json (${searchIndex.movie.length} movies, ${searchIndex.series.length} series)`);
+    // Replace legacy combined search-index.json with a tiny pointer stub so old 16.5 MB file is cleaned up
+    writeJson(path.join(ADDON_DIR, "search-index.json"), { v: 2, split: true }, false);
   }
 
   // 6. Build nuvio-collections.json sequenced into distinctive, easy-to-browse Category Collections

@@ -72,10 +72,48 @@ const mocks = {
   [`https://cinemana.shabakaty.cc/api/android/AdvancedSearch?level=0&videoTitle=Source%20Priority%20Test&staffTitle=Source%20Priority%20Test&year=1900,${new Date().getFullYear()}&page=0&type=movies&itemsPerPage=12`]: JSON.stringify([
     { nb: "999", kind: "1", ar_title: "Source Priority Test", en_title: "Source Priority Test", imdbUrlRef: "tt9990001", year: "2024" },
   ]),
+  // Cross-source fallback test: MySeed episode returns 503 dead stream -> immediately searches other catalogs (Akwam)
+  [`${DATA_BASE}/addon/meta/series/myseed_broken_show.json`]: JSON.stringify({
+    meta: {
+      id: "myseed_broken_show",
+      type: "series",
+      name: "مسلسل Pride and Prejudice مترجم",
+      videos: [
+        { id: "myseed_broken_show:1:1", season: 1, episode: 1, episodeUrl: "https://myseed.sbs/broken-ep1/" },
+      ],
+    },
+  }),
+  "https://myseed.sbs/broken-ep1/": `<source src="https://cdn.broken.test/dead-503.m3u8" />`,
+  [`${DATA_BASE}/addon/catalog/series/src_akwam_series.json`]: JSON.stringify({
+    metas: [
+      { id: "akwam_pride_prejudice", type: "series", name: "مسلسل Pride and Prejudice" },
+    ],
+  }),
+  [`${DATA_BASE}/addon/meta/series/akwam_pride_prejudice.json`]: JSON.stringify({
+    meta: {
+      id: "akwam_pride_prejudice",
+      type: "series",
+      name: "مسلسل Pride and Prejudice",
+      videos: [
+        { id: "akwam_pride_prejudice:1:1", season: 1, episode: 1, episodeUrl: "https://akwam.ss/episode/101/pride" },
+      ],
+    },
+  }),
+  "https://akwam.ss/episode/101/pride": `<source src="https://cdn.example.com/hls/1080p/pride-akwam.m3u8" />`,
 };
 
 global.fetch = async (url) => {
   const key = String(url);
+  if (key === "https://cdn.broken.test/dead-503.m3u8") {
+    return {
+      ok: false,
+      status: 503,
+      url: key,
+      headers: { get: () => "text/plain" },
+      text: async () => "Service Unavailable",
+      json: async () => ({}),
+    };
+  }
   if (key === "https://cdn.example.com/html-error/video.mp4") {
     return {
       ok: true,
@@ -182,6 +220,13 @@ global.fetch = async (url) => {
   const prioData = await prioRes.json();
   assert.ok(prioData.streams.length >= 2, "expected RamoFlix + Cinemana streams");
   assert.ok(prioData.streams[0].name.startsWith("RAMOFLIX"), `expected RAMOFLIX stream first, got ${prioData.streams[0].name}`);
+
+  // 7. When primary source stream fails (503 dead link), immediately searches other synced sources and returns working stream
+  const fbRes = await worker.fetch(new Request("https://worker.example/stream/series/myseed_broken_show:1:1.json"), { DATA_RAW_BASE: DATA_BASE });
+  const fbData = await fbRes.json();
+  assert.ok(fbData.streams.length >= 1, `expected fallback stream from other source, got ${JSON.stringify(fbData)}`);
+  assert.strictEqual(fbData.streams[0].url, "https://cdn.example.com/hls/1080p/pride-akwam.m3u8");
+  assert.ok(fbData.streams[0].name.startsWith("AKWAM"), `expected AKWAM fallback stream, got ${fbData.streams[0].name}`);
 
   console.log("✅ cloudflare worker tests passed");
 })().catch((err) => {

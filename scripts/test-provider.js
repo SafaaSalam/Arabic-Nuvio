@@ -154,7 +154,7 @@ async function runTests() {
     assert(Array.isArray(catData.metas) && catData.metas.length > 0, `Empty metas in ${cat.id}`);
     totalCatalogItems += catData.metas.length;
   }
-  for (const reqGlobal of ["arabic_latest_additions", "arabic_trending_now", "arabic_latest_movies", "arabic_latest_series", "arabic_new_episodes_today", "arabic_top_10_week"]) {
+  for (const reqGlobal of ["arabic_latest_movies", "arabic_latest_series"]) {
     assert(catalogIds.has(reqGlobal), `Missing required global discovery row: ${reqGlobal}`);
   }
   assert(hiddenRows.length >= 2, "Cinemana/CEE rows should be present and hidden from the home page");

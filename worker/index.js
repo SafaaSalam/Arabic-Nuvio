@@ -1228,15 +1228,22 @@ const SEARCH_CATALOG_POOL = {
   ],
 };
 
+async function loadCatalogMetasForSearch(type, dataBase) {
+  const idx = await fetchJsonCached(`${dataBase}/addon/search-index.json`, 300000, 2600);
+  if (idx && Array.isArray(idx[type]) && idx[type].length > 0) {
+    return [{ metas: idx[type] }];
+  }
+  const pool = await getAllSearchCatalogs(type, dataBase);
+  return await Promise.all(
+    pool.map((catId) => fetchJsonCached(`${dataBase}/addon/catalog/${type}/${catId}.json`, 300000, 2200))
+  );
+}
+
 async function handleSearch(type, query, dataBase, workerOrigin) {
   const normQ = normalizeSearch(query);
   if (!normQ) return jsonResponse({ metas: [] }, 200, 60);
   const tokens = normQ.split(/\s+/).filter((t) => t.length >= 2);
-  const pool = SEARCH_CATALOG_POOL[type] || SEARCH_CATALOG_POOL.movie;
-
-  const pages = await Promise.all(
-    pool.map((catId) => fetchJsonCached(`${dataBase}/addon/catalog/${type}/${catId}.json`, 300000, 3200))
-  );
+  const pages = await loadCatalogMetasForSearch(type, dataBase);
 
   const seen = new Set();
   const scored = [];
@@ -1439,10 +1446,7 @@ async function resolveTmdbByTitle(titles, type, year) {
 async function searchOtherCatalogSources({ imdbId, titles, year, type, season, episode, excludeProvider, excludeBaseId, dataBase }) {
   const cleanNorms = (titles || []).map((t) => normalizeSearch(cleanTitleVariant(t))).filter((t) => t.length >= 2);
   if (cleanNorms.length === 0 && !imdbId) return [];
-  const pool = await getAllSearchCatalogs(type, dataBase);
-  const pages = await Promise.all(
-    pool.map((catId) => fetchJsonCached(`${dataBase}/addon/catalog/${type}/${catId}.json`, 300000, 2200))
-  );
+  const pages = await loadCatalogMetasForSearch(type, dataBase);
 
   const byProvider = new Map();
   const normImdb = imdbId ? String(imdbId).toLowerCase() : null;
@@ -1556,7 +1560,7 @@ async function searchOtherCatalogSources({ imdbId, titles, year, type, season, e
   return dedupeStreams(await awaitAllWithin(tasks, 4200));
 }
 
-const TMDB_API_KEY = "8265bd1679663a7ea12ac168da84d2e8";
+let TMDB_API_KEY = "8265bd1679663a7ea12ac168da84d2e8";
 
 function normalizeShabakatyTitle(s) {
   return String(s || "").toLowerCase().replace(/[^a-z0-9\u0600-\u06ff]+/g, " ").trim();
@@ -1824,19 +1828,25 @@ function detectSourceProvider(baseId, meta, targetUrl) {
 }
 
 const PREFIX_BASES = {
-  myseed: "https://myseed.tv",
+  myseed: "https://m.myseed.tv",
   akwam: "https://akwam.ss",
-  "3isk": "https://3iskk.xyz",
-  qdrama: "https://w3.q-drama.com",
+  "3isk": "https://3shq.net",
+  qdrama: "https://hd.q-drama.com",
   lodynet: "https://lodynet.watch",
-  krmzy: "https://krmzy.org",
+  krmzy: "https://krmzy.cam",
   aflamstream: "https://aflamstream.com",
   egybet: "https://egybesttv.net",
+  egybeest: "https://egybeest.com",
+  ramoflix: "https://ramoflix.org",
+  faselhd: "https://w.fasel-hd.net",
   faselhd2: "https://w.fasel-hd.net",
+  mycima: "https://mycima.tours",
+  shahid4u: "https://shahied-4u.net",
+  tuktukcima: "https://tuktukcima.com",
   aflaam: "https://aflaam.com",
   shahidwbas: "https://shahidwbas.tv",
   aia2tv: "https://aia2tv.com",
-  "5tv": "https://5tv.me",
+  "5tv": "https://5tv.rest",
 };
 
 function decodeIdSlug(slug) {
@@ -2124,6 +2134,9 @@ export default {
       return new Response(null, { status: 204, headers: CORS_HEADERS });
     }
 
+    if (env && env.TMDB_API_KEY && String(env.TMDB_API_KEY).trim()) {
+      TMDB_API_KEY = String(env.TMDB_API_KEY).trim();
+    }
     const dataBase = ((env && env.DATA_RAW_BASE) || DEFAULT_DATA_BASE).replace(/\/+$/, "");
     const url = new URL(request.url);
     const pathname = url.pathname;

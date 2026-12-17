@@ -231,7 +231,7 @@ function findEpisodeUrl(html, baseUrl, season, episode) {
   };
   var sxeRe = /(?:^|[^a-z])s0*(\d{1,2})[\s._-]*(?:eps?|e)0*(\d{1,4})(?!\d)/i;
   var host = "";
-  try { host = new URL(baseUrl).hostname.replace(/^www\./, ""); } catch (e) {}
+  var _hm1 = String(baseUrl || "").match(/^https?:\/\/([^\/?#:]+)/i); host = _hm1 ? _hm1[1].toLowerCase().replace(/^www\./, "") : "";
   var best = null;
   var re = /<a\b[^>]*?href=["']([^"'#]+)["'][^>]*>([\s\S]*?)<\/a>/gi;
   var m;
@@ -287,7 +287,7 @@ function siteKey(hostname) {
 function sameSite(pageHost, href) {
   if (!pageHost) return true;
   var hrefHost = "";
-  try { hrefHost = new URL(href).hostname; } catch (e) { return false; }
+  var _hm4 = String(href || "").match(/^https?:\/\/([^\/?#:]+)/i); if (!_hm4) return false; hrefHost = _hm4[1];
   return siteKey(pageHost) === siteKey(hrefHost);
 }
 
@@ -297,7 +297,7 @@ function sameSite(pageHost, href) {
 // search returned exactly one candidate.
 function pickBestSearchResult(html, pageUrl, titles) {
   var host = "";
-  try { host = new URL(pageUrl).hostname; } catch (e) {}
+  var _hm3 = String(pageUrl || "").match(/^https?:\/\/([^\/?#:]+)/i); host = _hm3 ? _hm3[1] : "";
   var norm = function (s) { return safeDecodeUri(String(s || "")).toLowerCase().replace(/[^a-z0-9\u0600-\u06ff]+/g, " ").trim(); };
   var wanted = [];
   for (var t = 0; t < titles.length; t++) { var n = norm(titles[t]); if (n.length > 1) wanted.push(n); }
@@ -955,7 +955,7 @@ async function getStreams(tmdbId, mediaType, season, episode) {
       var isHls = item.url.indexOf(".m3u8") !== -1;
       var refUrl = item.referer || finalPageUrl;
       var refOrigin = "";
-      try { refOrigin = new URL(refUrl).origin; } catch (e) {}
+      var _om = String(refUrl || "").match(/^(https?:\/\/[^\/?#]+)/i); refOrigin = _om ? _om[1] : "";
       var streamHdrs = {
         "User-Agent": USER_AGENT,
         "Referer": refUrl

@@ -1,0 +1,45 @@
+name: Deploy Cloudflare Worker
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - "worker/**"
+      - "scripts/lib/episodes.js"
+      - "wrangler.toml"
+      - ".github/workflows/deploy-worker.yml"
+
+concurrency:
+  group: arabic-nuvio-worker-deploy
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Run Worker unit tests
+        run: |
+          node scripts/test-episodes.js
+          node scripts/test-worker.js
+
+      - name: Deploy Worker with Wrangler (when CLOUDFLARE_API_TOKEN secret is configured)
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+            echo "::notice::Skipping automatic Cloudflare Worker deploy — add CLOUDFLARE_API_TOKEN (and optionally CLOUDFLARE_ACCOUNT_ID) in GitHub Settings → Secrets and variables → Actions to enable auto-deploy."
+            exit 0
+          fi
+          npx --yes wrangler@latest deploy

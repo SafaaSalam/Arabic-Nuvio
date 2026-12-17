@@ -6,16 +6,16 @@
 
 Official **Arabic Streaming Providers**, **IMDb-Linked Catalog Addon**, and **Collections** for **[Nuvio](https://nuvio.tv)** (`NuvioTV` & `NuvioMobile`).
 
-The architecture separates **content discovery** (Catalog Add-on with standardized `tt...` IMDb IDs and Cinemeta metadata/posters) from **stream playback** (48 JS Stream Providers matched by `imdbId` and `imdbId:season:episode`).
+The architecture separates **content discovery** (Catalog Add-on with standardized `tt...` IMDb IDs, Cinemeta metadata/posters, and full multi-page `addon/search-index.json`) from **stream playback** (a **single unified `Arabic Nuvio` JS Stream Provider** that searches all 48+ sources in parallel and groups every verified playback link under one clean `Arabic Nuvio` tab).
 
 ---
 
 ## 🔗 Quick Setup Links for Nuvio
 
-Copy and paste these URLs directly into the **Nuvio** app. One paste per section — no other configuration is needed, and every provider already tries its backup domains on its own.
+Copy and paste these URLs directly into the **Nuvio** app. One paste per section — no other configuration is needed, and every source already tries its backup domains automatically.
 
-### 1. Streaming Providers (Nuvio JS Plugins — 48 Sequenced Providers)
-Direct multi-quality MP4 and HLS streams (`240p` up to `4K 2160p`) with Arabic and English subtitles across 48 prioritized Arabic, Turkish, Asian, Hindi/English, anime, and live sports providers (including **Shabakaty Cinemana**, **CEE**, **EgyBeest**, **RamoFlix**, **Cineby.mom**, and **Arabic Nuvio** providers).
+### 1. Streaming Provider (Unified Single-Group `Arabic Nuvio` Plugin)
+Groups all direct multi-quality MP4 and HLS streams (`240p` up to `4K 2160p`) with Arabic and English subtitles under **one single `Arabic Nuvio` tab** — searching **Shabakaty Cinemana**, **CEE**, **VixSrc**, **EgyBeest**, **Akwam**, **MySeed**, **3isk**, **RamoFlix**, **FaselHD**, **MyCima**, **Shahid4U**, and **40+ synced Arabic catalogs** simultaneously.
 
 - **In Nuvio:** Go to **Settings → Plugins → Add Repository**
 - **Repository URL:**
@@ -83,7 +83,9 @@ npx wrangler deploy
 
 ## 🩹 Resilience, Speed & Recent Fixes
 
-- **Fast concurrent stream resolution with early settlement (`settleFast`).** Across the Cloudflare Worker and all 48 JS providers, domain probes (`2s`), search variants, embed servers (`3.2s`), and HLS master playlists (`2.2s`) run concurrently and return as soon as fast servers respond — eliminating stalls caused by slow or dead hosts.
+- **Unified Single-Group `Arabic Nuvio` Stream Aggregator (`providers/arabic-nuvio.js`).** Zero-waterfall parallel search across Shabakaty Cinemana, CEE, VixSrc, 13+ direct Arabic web scrapers, and the Live Cloudflare Worker — grouping every verified stream into one clean `Arabic Nuvio` pill with strict title + release-year validation and 100% QuickJS `1.0.5` compatibility (zero `new URL()` dependency).
+- **Single-subrequest full-archive search (`addon/search-index.json`).** The sync pipeline indexes all pages of every catalog into one compact `addon/search-index.json`, cutting Worker search from 35+ subrequests down to 1 cached fetch (staying well below Cloudflare's 50-subrequest limit) and making backfilled older titles searchable.
+- **Complete series episode lists.** Detects truncated homepage "latest episode" lists (e.g. only `[E11, E12]`) via `hasIncompleteEpisodes()` and automatically re-scrapes the episode/parent series page across pagination so every episode (`E1..EN`) appears.
 - **Direct source resolution & Edge stream caching.** The Cloudflare Worker resolves `egybeest_*`, `cinebymom_*`, `cine_*`, and `cee_*` directly without waiting on redundant lookups, prioritizes the opened source first, filters broken HTML/404 links with fast `1.1s` live probes, and caches live `/stream/` responses at the Cloudflare Edge for 5 minutes.
 - **Edge-cached poster proxy (`/img?u=...`) for EgyBeest.** Fixes missing EgyBeest posters caused by Cloudflare `403` blocks on Android/OkHttp image loaders by proxying `egybeest.*` poster URLs through the Worker with browser headers, 7-day edge caching, and automatic `images.metahub.space` / `wsrv.nl` fallbacks.
 - **Arabic `Referer` headers no longer break playback.** Every URL sent as an HTTP header (and every header handed to the player) is percent-encoded, which fixes the Nuvio error `Unexpected char 0x627` that stopped many episodes — most visibly on **Akwam** (Issue #4), and the same pattern in 3isk, AlooyTv, CEE, Cinemana, FlixMomo and the generated providers.

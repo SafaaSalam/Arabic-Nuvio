@@ -216,7 +216,7 @@ function findEpisodeUrl(html, baseUrl, season, episode) {
   var seasonRe = /(?:الموسم|موسم|season)[\s\-_.:\/]*0*(\d{1,2})(?!\d)/i;
   var sxeRe = /(?:^|[^a-z])s0*(\d{1,2})[\s._-]*e0*(\d{1,4})(?!\d)/i;
   var host = "";
-  try { host = new URL(baseUrl).hostname.replace(/^www\./, ""); } catch (e) {}
+  var _hm1 = String(baseUrl || "").match(/^https?:\/\/([^\/?#:]+)/i); host = _hm1 ? _hm1[1].toLowerCase().replace(/^www\./, "") : "";
   var best = null;
   var re = /<a\b[^>]*?href=["']([^"'#]+)["'][^>]*>([\s\S]*?)<\/a>/gi;
   var m;
@@ -262,7 +262,7 @@ function urlIsEpisode(url, episode) {
 // search returned exactly one candidate.
 function pickBestSearchResult(html, pageUrl, titles) {
   var host = "";
-  try { host = new URL(pageUrl).hostname; } catch (e) {}
+  var _hm3 = String(pageUrl || "").match(/^https?:\/\/([^\/?#:]+)/i); host = _hm3 ? _hm3[1] : "";
   var norm = function (s) { return safeDecodeUri(String(s || "")).toLowerCase().replace(/[^a-z0-9\u0600-\u06ff]+/g, " ").trim(); };
   var wanted = [];
   for (var t = 0; t < titles.length; t++) { var n = norm(titles[t]); if (n.length > 1) wanted.push(n); }

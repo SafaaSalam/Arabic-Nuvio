@@ -9,7 +9,7 @@ const path = require("path");
 const SOURCE_DIR = path.resolve(__dirname, "..");
 const TARGET_DIR = "C:\\Users\\SSH\\Documents\\GitHub\\Arabic-Nuvio";
 
-const EXCLUDE_NAMES = new Set([".git", "node_modules", ".DS_Store"]);
+const EXCLUDE_NAMES = new Set([".git", "node_modules", ".wrangler", ".dev.vars", ".DS_Store"]);
 
 function syncDirectory(srcDir, destDir) {
   if (!fs.existsSync(destDir)) {

@@ -1798,6 +1798,34 @@ async function main() {
   writeJson(path.join(ROOT_DIR, "data", "health.json"), { sources: healthReport });
   console.log(`✅ Wrote addon/manifest.json with ${catalogDefinitions.length} catalogs`);
 
+  // 5b. Build compact unified addon/search-index.json across ALL pages of every catalog
+  //     (lets the Cloudflare Worker search the entire archive in 1 cached subrequest instead of 35+)
+  {
+    const searchIndex = { movie: [], series: [] };
+    const seenIdx = { movie: new Set(), series: new Set() };
+    for (const cat of catalogDefinitions) {
+      if (!cat || (cat.type !== "movie" && cat.type !== "series")) continue;
+      const items = readPagedCatalog(cat.type, cat.id);
+      const bucket = searchIndex[cat.type];
+      const seen = seenIdx[cat.type];
+      for (const m of items) {
+        if (!m || !m.id || !m.name || seen.has(m.id)) continue;
+        seen.add(m.id);
+        const entry = { id: m.id, type: cat.type, name: m.name };
+        if (m.poster) entry.poster = m.poster;
+        if (m.releaseInfo) entry.releaseInfo = m.releaseInfo;
+        if (m.imdb_id) entry.imdb_id = m.imdb_id;
+        if (m.website) entry.website = m.website;
+        if (m.description && m.description !== m.name) {
+          entry.description = String(m.description).slice(0, 160);
+        }
+        bucket.push(entry);
+      }
+    }
+    writeJson(path.join(ADDON_DIR, "search-index.json"), searchIndex, false);
+    console.log(`🔎 Wrote addon/search-index.json (${searchIndex.movie.length} movies, ${searchIndex.series.length} series)`);
+  }
+
   // 6. Build nuvio-collections.json sequenced into distinctive, easy-to-browse Category Collections
   const usedCollectionPosters = new Set();
   function pickDistinctMedia(metas, fallback) {

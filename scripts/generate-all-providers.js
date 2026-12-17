@@ -1683,47 +1683,51 @@ for (const p of PROVIDERS_CATALOG) {
   generatedCount++;
 }
 
-// Write sequenced manifest.json
+// Write unified single-group manifest.json (all playback links grouped under one "Arabic Nuvio" tab)
+const UNIFIED_SCRAPER = {
+  id: "arabic-nuvio",
+  name: "Arabic Nuvio",
+  description: "All-in-One Arabic Nuvio Provider — Groups playback links from Shabakaty Cinemana, CEE, VixSrc, EgyBeest, Akwam, 3isk, MySeed, AlooyTv, QDrama, RamoFlix, FlixMomo & 40+ Arabic sources in one unified group.",
+  version: "2.1.0",
+  author: "SafaaSalam",
+  supportedTypes: ["movie", "tv"],
+  filename: "providers/arabic-nuvio.js",
+  enabled: true,
+  logo: `${RAW_BASE}/assets/icons/Arabic-Nuvio.png`,
+  contentLanguage: ["ar"],
+  formats: ["mp4", "hls", "m3u8"],
+  supportsExternalPlayer: true,
+};
+
 const manifest = {
-  name: "Arabic Nuvio | الإضافات العربية الشاملة",
-  description: "Comprehensive Arabic Nuvio Providers & Collections — Sequenced starting with Shabakaty Cinemana, CEE, 3isk, AlooyTv, Akwam, and 36+ Arabic Movie, Series, Anime & Live TV sources.",
-  version: "2.0.0",
+  name: "Arabic Nuvio",
+  description: "All-in-One Arabic Nuvio Provider — Groups all playback links from Shabakaty Cinemana, CEE, VixSrc, EgyBeest, Akwam, 3isk, MySeed, AlooyTv, QDrama & 40+ Arabic sources into one unified Arabic Nuvio group.",
+  version: "2.1.0",
   author: "SafaaSalam",
   logo: `${RAW_BASE}/assets/icons/Arabic-Nuvio.png`,
-  scrapers: PROVIDERS_CATALOG.map((p) => ({
-    id: p.id,
-    name: p.name,
-    description: p.description,
-    version: p.version,
-    author: "SafaaSalam",
-    supportedTypes: p.supportedTypes,
-    filename: `providers/${p.id}.js`,
-    enabled: true,
-    logo: p.logo,
-    contentLanguage: ["ar"],
-    formats: ["mp4", "hls", "m3u8"],
-    supportsExternalPlayer: true,
-  })),
+  scrapers: [UNIFIED_SCRAPER],
 };
 
 fs.writeFileSync(path.join(ROOT_DIR, "manifest.json"), JSON.stringify(manifest, null, 2) + "\n", "utf8");
 
-// Write sequenced plugins.json
-const plugins = PROVIDERS_CATALOG.map((p) => ({
-  id: p.id,
-  name: p.name,
-  internalName: p.name,
-  description: p.description,
-  version: 2,
-  authors: ["SafaaSalam"],
-  language: "ar",
-  status: 1,
-  tvTypes: p.tvTypes,
-  iconUrl: p.logo,
-  mainUrl: p.mainUrl,
-  url: `${RAW_BASE}/providers/${p.id}.js`,
-}));
+// Write unified plugins.json
+const plugins = [
+  {
+    id: UNIFIED_SCRAPER.id,
+    name: UNIFIED_SCRAPER.name,
+    internalName: UNIFIED_SCRAPER.name,
+    description: UNIFIED_SCRAPER.description,
+    version: 3,
+    authors: ["SafaaSalam"],
+    language: "ar",
+    status: 1,
+    tvTypes: ["Movie", "TvSeries", "Anime", "AsianDrama", "Live"],
+    iconUrl: UNIFIED_SCRAPER.logo,
+    mainUrl: "https://arabic-nuvio-addon.arabic-nuvio.workers.dev",
+    url: `${RAW_BASE}/providers/arabic-nuvio.js`,
+  },
+];
 
 fs.writeFileSync(path.join(ROOT_DIR, "plugins.json"), JSON.stringify(plugins, null, 2) + "\n", "utf8");
 
-console.log(`Generated ${generatedCount} provider JS files. Total providers in manifest.json & plugins.json: ${PROVIDERS_CATALOG.length}`);
+console.log(`Generated ${generatedCount} individual provider JS files. Unified manifest.json & plugins.json: 1 group ("${UNIFIED_SCRAPER.name}").`);

@@ -1946,13 +1946,30 @@ async function handleStreamInner(type, rawId, dataBase, respondAndCache) {
   const providerLabel = sourceProvider ? sourceProvider.toUpperCase() : "Arabic Nuvio";
 
   // Race all active stream resolvers in parallel without blocking on extra TMDB round-trips
-  const buckets = { source: [], cine: [], cee: [], vix: [] };
+  const buckets = { source: [], cine: [], cee: [], vix: [], catalog: [] };
   const tasks = [];
   if (targetUrl) {
     tasks.push(resolveLiveStreamsFromPage(targetUrl, providerLabel).then(async (r) => {
       buckets.source = await filterPlayableStreams(r || [], true);
       return buckets.source;
     }));
+  } else if (cleanTitles.length > 0) {
+    // For IMDb / TMDB lookups (no single source page), immediately search all synced Arabic catalogs in parallel
+    tasks.push(
+      searchOtherCatalogSources({
+        titles: cleanTitles,
+        year: shabakatyOpts.year,
+        type,
+        season,
+        episode,
+        excludeProvider: sourceProvider,
+        excludeBaseId: baseId,
+        dataBase,
+      }).then((r) => {
+        buckets.catalog = r || [];
+        return buckets.catalog;
+      })
+    );
   }
   if (shabakatyOpts.imdbId || shabakatyOpts.titles.length) {
     tasks.push(resolveShabakatyStreams("https://cinemana.shabakaty.cc", "Cinemana 🇮🇶", "cinemana", shabakatyOpts).then((r) => {
@@ -1973,7 +1990,7 @@ async function handleStreamInner(type, rawId, dataBase, respondAndCache) {
           return settleFast([
             resolveShabakatyStreams("https://cinemana.shabakaty.cc", "Cinemana 🇮🇶", "cinemana", opts).then((r) => { buckets.cine = r || []; return buckets.cine; }),
             resolveShabakatyStreams("https://cee.buzz", "CEE 🇮🇶", "cee", opts).then((r) => { buckets.cee = r || []; return buckets.cee; }),
-          ], { graceMs: 800, maxMs: 2800 });
+          ], { graceMs: 1200, maxMs: 3200 });
         })
     );
   }
@@ -1995,40 +2012,43 @@ async function handleStreamInner(type, rawId, dataBase, respondAndCache) {
     );
   }
 
-  await settleFast(tasks, { graceMs: 900, maxMs: 3800 });
+  await settleFast(tasks, { graceMs: 1800, maxMs: 4500 });
 
   let combined;
   if (sourceProvider === "cinemana") {
-    combined = [...buckets.cine, ...buckets.source, ...buckets.cee, ...buckets.vix];
+    combined = [...buckets.cine, ...buckets.source, ...buckets.cee, ...buckets.vix, ...buckets.catalog];
   } else if (sourceProvider === "cee") {
-    combined = [...buckets.cee, ...buckets.source, ...buckets.cine, ...buckets.vix];
+    combined = [...buckets.cee, ...buckets.source, ...buckets.cine, ...buckets.vix, ...buckets.catalog];
   } else if (sourceProvider === "ramoflix" || sourceProvider === "flixmomo" || sourceProvider === "cinebymom") {
-    combined = [...buckets.source, ...buckets.vix, ...buckets.cine, ...buckets.cee];
+    combined = [...buckets.source, ...buckets.vix, ...buckets.cine, ...buckets.cee, ...buckets.catalog];
   } else if (sourceProvider) {
-    combined = [...buckets.source, ...buckets.cine, ...buckets.cee, ...buckets.vix];
+    combined = [...buckets.source, ...buckets.cine, ...buckets.cee, ...buckets.vix, ...buckets.catalog];
   } else {
-    combined = [...buckets.cine, ...buckets.cee, ...buckets.vix, ...buckets.source];
+    combined = [...buckets.cine, ...buckets.cee, ...buckets.catalog, ...buckets.vix, ...buckets.source];
   }
   combined = dedupeStreams(combined);
 
-  // If the primary source failed (no playable/verified streams) and no alternative already succeeded,
+  // If the primary source failed (no playable/verified streams) and we haven't searched other catalogs yet,
   // immediately search other synced sources + TMDB (VixSrc / Cinemana / CEE) in parallel.
   const primaryVerified = buckets.source.some((s) => s && s._verified);
-  const hasReadyAlternative = buckets.cine.length > 0 || buckets.cee.length > 0 || buckets.vix.length > 0;
-  const shouldSearchOtherSources = combined.length === 0 || (!primaryVerified && !hasReadyAlternative);
+  const alreadySearchedCatalogs = !targetUrl && cleanTitles.length > 0;
+  const shouldSearchOtherSources = combined.length === 0 || (targetUrl && !primaryVerified && buckets.cine.length === 0 && buckets.cee.length === 0);
   if (shouldSearchOtherSources && cleanTitles.length > 0) {
-    const fallbackTasks = [
-      searchOtherCatalogSources({
-        titles: cleanTitles,
-        year: shabakatyOpts.year,
-        type,
-        season,
-        episode,
-        excludeProvider: sourceProvider,
-        excludeBaseId: baseId,
-        dataBase,
-      }),
-    ];
+    const fallbackTasks = [];
+    if (!alreadySearchedCatalogs) {
+      fallbackTasks.push(
+        searchOtherCatalogSources({
+          titles: cleanTitles,
+          year: shabakatyOpts.year,
+          type,
+          season,
+          episode,
+          excludeProvider: sourceProvider,
+          excludeBaseId: baseId,
+          dataBase,
+        })
+      );
+    }
     if (!immediateTmdb && !directImdb) {
       fallbackTasks.push(
         resolveTmdbByTitle(cleanTitles, type, shabakatyOpts.year).then(async (ti) => {

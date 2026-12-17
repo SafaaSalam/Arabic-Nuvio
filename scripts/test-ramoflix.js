@@ -36,10 +36,11 @@ const { parseRamoflix, buildSources } = require("./scrape-extra-catalogs.js");
   assert(sources.some((s) => s.id === "ramoflix_series" && s.type === "series"));
 
   const manifest = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "manifest.json"), "utf8"));
-  assert(manifest.scrapers.some((p) => p.id === "ramoflix" && p.filename === "providers/ramoflix.js"));
+  assert(manifest.scrapers.some((p) => p.id === "arabic-nuvio" && p.filename === "providers/arabic-nuvio.js"));
+  assert(fs.existsSync(path.join(__dirname, "..", "providers", "ramoflix.js")));
 
   const plugins = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "plugins.json"), "utf8"));
-  assert(plugins.some((p) => p.id === "ramoflix" && p.mainUrl === "https://ramoflix.org"));
+  assert(plugins.some((p) => p.id === "arabic-nuvio"));
 }
 
 // 3. Test providers/ramoflix.js stream extraction with mocked fetch

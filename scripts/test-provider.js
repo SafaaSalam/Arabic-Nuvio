@@ -121,19 +121,8 @@ async function runTests() {
   const providerManifest = JSON.parse(fs.readFileSync(providerManifestPath, "utf8"));
   const pluginsList = JSON.parse(fs.readFileSync(pluginsPath, "utf8"));
   assert(providerManifest.name && providerManifest.version && Array.isArray(providerManifest.scrapers), "Invalid manifest.json structure");
-  assert(providerManifest.scrapers.length === 48, `Expected 48 providers in manifest.json, got ${providerManifest.scrapers.length}`);
-  assert(pluginsList.length === 48, `Expected 48 providers in plugins.json, got ${pluginsList.length}`);
-
-  const expectedPriorityTop5 = ["cinemana", "cee", "3isk", "alooytv", "akwam"];
-  const actualTop5 = providerManifest.scrapers.slice(0, 5).map(s => s.id);
-  assert.deepStrictEqual(actualTop5, expectedPriorityTop5, `Top 5 priority sequence mismatch: ${actualTop5.join(", ")}`);
-
-  const newHubIds = ["aflamstream", "egybet", "tukcima", "faselhd2", "egydeadca", "qdrama", "myseed", "starzplay", "flixmomo"];
-  const scraperIds = new Set(providerManifest.scrapers.map(s => s.id));
-  for (const nid of newHubIds) {
-    assert(scraperIds.has(nid), `Missing new arabic-cinema-hub provider: ${nid}`);
-  }
-  assert(scraperIds.has("cinemana") && scraperIds.has("cee"), "cinemana and cee must remain active in Stream Plugin");
+  assert(providerManifest.scrapers.length === 1 && providerManifest.scrapers[0].id === "arabic-nuvio", `Expected unified arabic-nuvio scraper in manifest.json, got ${providerManifest.scrapers.length}`);
+  assert(pluginsList.length === 1 && pluginsList[0].id === "arabic-nuvio", `Expected unified arabic-nuvio plugin in plugins.json, got ${pluginsList.length}`);
 
   for (const scraper of providerManifest.scrapers) {
     const filePath = path.join(ROOT_DIR, scraper.filename);
@@ -141,7 +130,7 @@ async function runTests() {
     const mod = require(filePath);
     assert(typeof mod.getStreams === "function", `Provider ${scraper.id} missing getStreams() function`);
   }
-  console.log(`✅ [1/4] Root manifest.json & plugins.json valid (${providerManifest.scrapers.length} providers, Top 5 priority: ${actualTop5.join(" -> ")})`);
+  console.log(`✅ [1/4] Root manifest.json & plugins.json valid (unified group: ${providerManifest.scrapers[0].name})`);
 
   // 2. Verify Addon manifest & catalogs
   const addonManifestPath = path.join(ROOT_DIR, "addon", "manifest.json");

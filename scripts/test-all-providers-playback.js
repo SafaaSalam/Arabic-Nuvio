@@ -10,21 +10,24 @@ const embeds = require("./lib/embeds.js");
 const ROOT_DIR = path.resolve(__dirname, "..");
 const PROVIDERS_DIR = path.join(ROOT_DIR, "providers");
 
-// 1. Validate all 48 providers load cleanly and export getStreams + onSettings
+// 1. Validate unified Arabic Nuvio manifest/plugins and that all provider files load cleanly
 {
   const manifest = JSON.parse(fs.readFileSync(path.join(ROOT_DIR, "manifest.json"), "utf8"));
   const plugins = JSON.parse(fs.readFileSync(path.join(ROOT_DIR, "plugins.json"), "utf8"));
-  assert.strictEqual(manifest.scrapers.length, 48, "manifest.json must list 48 scrapers");
-  assert.strictEqual(plugins.length, 48, "plugins.json must list 48 plugins");
+  assert.strictEqual(manifest.scrapers.length, 1, "manifest.json must list 1 unified Arabic Nuvio scraper");
+  assert.strictEqual(manifest.scrapers[0].id, "arabic-nuvio");
+  assert.strictEqual(manifest.scrapers[0].filename, "providers/arabic-nuvio.js");
+  assert.strictEqual(plugins.length, 1, "plugins.json must list 1 unified Arabic Nuvio plugin");
 
-  for (const s of manifest.scrapers) {
-    const fullPath = path.join(ROOT_DIR, s.filename);
-    assert(fs.existsSync(fullPath), `Missing provider file: ${s.filename}`);
+  const providerFiles = fs.readdirSync(PROVIDERS_DIR).filter((f) => f.endsWith(".js"));
+  assert(providerFiles.length >= 49, `Expected at least 49 provider JS files, got ${providerFiles.length}`);
+  for (const file of providerFiles) {
+    const fullPath = path.join(PROVIDERS_DIR, file);
     const mod = require(fullPath);
-    assert.strictEqual(typeof mod.getStreams, "function", `${s.id} must export getStreams`);
-    assert.strictEqual(typeof mod.onSettings, "function", `${s.id} must export onSettings`);
+    assert.strictEqual(typeof mod.getStreams, "function", `${file} must export getStreams`);
+    assert.strictEqual(typeof mod.onSettings, "function", `${file} must export onSettings`);
     const settings = mod.onSettings();
-    assert(Array.isArray(settings) && settings.length > 0, `${s.id} onSettings() must return settings array`);
+    assert(Array.isArray(settings) && settings.length > 0, `${file} onSettings() must return settings array`);
   }
 }
 

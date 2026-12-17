@@ -1008,19 +1008,20 @@ async function resolveLiveStreamsFromPage(pageUrl, labelPrefix) {
     }
   }
 
-  // 3. Direct & packed/atob media + embeds (Krmzy, Eseek, Egybet, Aflaam, Akwam, QDrama, AlooyTv, ReplayMatch...)
+  // 3. Direct & packed/atob media + ALL candidate embeds in parallel (retrieve every working server, not just the first)
   if (found.length === 0) {
-    found = extractMediaUrls(html, finalUrl);
-    if (found.length === 0) {
-      const embeds = collectCandidateEmbeds(html, finalUrl);
-      found = await settleFast(
-        embeds.slice(0, 6).map((emb, idx) => resolveEmbedPage(emb, finalUrl, `Server ${idx + 1}`, null, true)),
-        { graceMs: 700, maxMs: 3200 }
-      );
-    }
+    const directMedia = extractMediaUrls(html, finalUrl);
+    const embeds = collectCandidateEmbeds(html, finalUrl);
+    const embedMedia = embeds.length > 0
+      ? await awaitAllWithin(
+          embeds.slice(0, 10).map((emb, idx) => resolveEmbedPage(emb, finalUrl, `Server ${idx + 1}`, null, true)),
+          3100
+        )
+      : [];
+    found = [...directMedia, ...embedMedia];
   }
 
-  // 4. Expand top HLS master playlists into quality options in parallel (fast timeout)
+  // 4. Expand HLS master playlists into quality options in parallel (fast timeout)
   const expanded = [];
   const seen = new Set();
   const dedupFound = [];
@@ -1030,8 +1031,8 @@ async function resolveLiveStreamsFromPage(pageUrl, labelPrefix) {
     seenRaw.add(item.url);
     dedupFound.push(item);
   }
-  const toExpand = dedupFound.slice(0, 3);
-  const restItems = dedupFound.slice(3, 8);
+  const toExpand = dedupFound.slice(0, 6);
+  const restItems = dedupFound.slice(6, 30);
   const hlsExpanded = await Promise.all(toExpand.map((item) => expandHlsMaster(item)));
   for (const list of hlsExpanded) {
     for (const item of list) {
@@ -1047,7 +1048,7 @@ async function resolveLiveStreamsFromPage(pageUrl, labelPrefix) {
   }
 
   expanded.sort((a, b) => qualityRank(b.quality) - qualityRank(a.quality));
-  return expanded.slice(0, 14).map((item) => {
+  return expanded.slice(0, 40).map((item) => {
     const isHls = item.url.toLowerCase().includes(".m3u8");
     const ref = encodeHeaderUrl(item.referer || pageUrl);
     let origin = "";
@@ -1302,10 +1303,55 @@ function stripInternalFields(stream) {
   return clean;
 }
 
+// Waits for ALL promises to settle up to maxMs without cutting off slower sources early,
+// returning every array result collected before the deadline.
+function awaitAllWithin(promises, maxMs = 4500) {
+  if (!promises || promises.length === 0) return Promise.resolve([]);
+  return new Promise((resolve) => {
+    const results = new Array(promises.length);
+    let settled = 0;
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      const out = [];
+      for (const r of results) {
+        if (Array.isArray(r)) out.push(...r);
+      }
+      resolve(out);
+    };
+    const timer = setTimeout(finish, maxMs);
+    promises.forEach((p, i) => {
+      Promise.resolve(p)
+        .then((v) => { results[i] = Array.isArray(v) ? v : []; })
+        .catch(() => { results[i] = []; })
+        .finally(() => {
+          settled++;
+          if (settled >= promises.length) finish();
+        });
+    });
+  });
+}
+
+async function getAllSearchCatalogs(type, dataBase) {
+  const fallback = SEARCH_CATALOG_POOL[type] || SEARCH_CATALOG_POOL.movie;
+  const set = new Set(fallback);
+  const manifest = await fetchJsonCached(`${dataBase}/addon/manifest.json`, 300000, 1800);
+  if (manifest && Array.isArray(manifest.catalogs)) {
+    for (const c of manifest.catalogs) {
+      if (c && c.type === type && c.id && !/^arabic_search_/i.test(c.id)) {
+        set.add(c.id);
+      }
+    }
+  }
+  return [...set];
+}
+
 async function filterPlayableStreams(streams, isLive = false) {
   if (!Array.isArray(streams) || streams.length === 0) return [];
   const checks = await Promise.all(
-    streams.slice(0, 20).map(async (s) => {
+    streams.slice(0, 40).map(async (s) => {
       const p = await probeStreamPlayable(s, isLive);
       if (!p.ok) return null;
       return p.verified ? { ...s, _verified: true } : s;
@@ -1390,48 +1436,61 @@ async function resolveTmdbByTitle(titles, type, year) {
   return null;
 }
 
-async function searchOtherCatalogSources({ titles, year, type, season, episode, excludeProvider, excludeBaseId, dataBase }) {
+async function searchOtherCatalogSources({ imdbId, titles, year, type, season, episode, excludeProvider, excludeBaseId, dataBase }) {
   const cleanNorms = (titles || []).map((t) => normalizeSearch(cleanTitleVariant(t))).filter((t) => t.length >= 2);
-  if (cleanNorms.length === 0) return [];
-  const pool = SEARCH_CATALOG_POOL[type] || SEARCH_CATALOG_POOL.movie;
+  if (cleanNorms.length === 0 && !imdbId) return [];
+  const pool = await getAllSearchCatalogs(type, dataBase);
   const pages = await Promise.all(
     pool.map((catId) => fetchJsonCached(`${dataBase}/addon/catalog/${type}/${catId}.json`, 300000, 2200))
   );
 
   const byProvider = new Map();
+  const normImdb = imdbId ? String(imdbId).toLowerCase() : null;
   for (const page of pages) {
     for (const m of (page && page.metas) || []) {
       if (!m || !m.id || m.id === excludeBaseId) continue;
       const prov = detectSourceProvider(m.id, m, m.website);
       if (!prov || (excludeProvider && prov === excludeProvider)) continue;
-      const candNorm = normalizeSearch(cleanTitleVariant(m.name || ""));
-      if (!candNorm) continue;
 
       let score = 0;
-      for (const q of cleanNorms) {
-        if (candNorm === q) {
-          score = Math.max(score, 1000);
-        } else if (candNorm.includes(q) || q.includes(candNorm)) {
-          const ratio = Math.min(candNorm.length, q.length) / Math.max(candNorm.length, q.length);
-          if (ratio >= 0.6) score = Math.max(score, 600 + Math.round(ratio * 100));
-        } else {
-          const qTokens = q.split(/\s+/).filter((t) => t.length >= 2);
-          const cTokens = new Set(candNorm.split(/\s+/).filter((t) => t.length >= 2));
-          if (qTokens.length >= 2 && qTokens.every((t) => cTokens.has(t))) {
-            score = Math.max(score, 400 + qTokens.length * 10);
+      const mImdb = (m.imdb_id && String(m.imdb_id).toLowerCase()) || (/^tt\d+$/i.test(m.id) ? m.id.toLowerCase() : null);
+      if (normImdb && mImdb && mImdb === normImdb) {
+        score = 1500;
+      } else {
+        // Strict year guard when both have a 4-digit release year
+        if (year && m.releaseInfo) {
+          const my = (String(m.releaseInfo).match(/\d{4}/) || [])[0];
+          if (my && Math.abs(Number(my) - Number(year)) > 1) continue;
+        }
+        const candNorm = normalizeSearch(cleanTitleVariant(m.name || ""));
+        if (!candNorm) continue;
+        const cTokenList = candNorm.split(/\s+/).filter((t) => t.length >= 2);
+        const cTokens = new Set(cTokenList);
+        for (const q of cleanNorms) {
+          if (candNorm === q) {
+            score = Math.max(score, 1000);
+          } else {
+            const paddedCand = ` ${candNorm} `;
+            const paddedQ = ` ${q} `;
+            if (paddedCand.includes(paddedQ) || paddedQ.includes(paddedCand)) {
+              const ratio = Math.min(candNorm.length, q.length) / Math.max(candNorm.length, q.length);
+              if (ratio >= 0.72) score = Math.max(score, 650 + Math.round(ratio * 100));
+            } else {
+              const qTokens = q.split(/\s+/).filter((t) => t.length >= 2);
+              if (qTokens.length >= 2 && qTokens.every((t) => cTokens.has(t))) {
+                const coverage = qTokens.length / Math.max(qTokens.length, cTokenList.length);
+                if (coverage >= 0.65) score = Math.max(score, 450 + qTokens.length * 10);
+              }
+            }
           }
         }
-      }
-      if (score < 400) continue;
-      if (year && m.releaseInfo) {
-        const my = (String(m.releaseInfo).match(/\d{4}/) || [])[0];
-        if (my) {
-          const diff = Math.abs(Number(my) - Number(year));
-          if (diff === 0) score += 100;
-          else if (diff > 1) score -= 250;
+        if (score < 450) continue;
+        if (year && m.releaseInfo) {
+          const my = (String(m.releaseInfo).match(/\d{4}/) || [])[0];
+          if (my && Number(my) === Number(year)) score += 100;
         }
       }
-      if (score < 350) continue;
+
       const prev = byProvider.get(prov);
       if (!prev || score > prev.score) {
         byProvider.set(prov, { score, prov, meta: m });
@@ -1439,7 +1498,8 @@ async function searchOtherCatalogSources({ titles, year, type, season, episode, 
     }
   }
 
-  const candidates = [...byProvider.values()].sort((a, b) => b.score - a.score).slice(0, 4);
+  // Query ALL matching providers in parallel (no 4-source cap!)
+  const candidates = [...byProvider.values()].sort((a, b) => b.score - a.score).slice(0, 24);
   if (candidates.length === 0) return [];
 
   const tasks = candidates.map(async ({ prov, meta: altMeta }) => {
@@ -1493,7 +1553,7 @@ async function searchOtherCatalogSources({ titles, year, type, season, episode, 
     }
   });
 
-  return dedupeStreams(await settleFast(tasks, { graceMs: 900, maxMs: 3600 }));
+  return dedupeStreams(await awaitAllWithin(tasks, 4200));
 }
 
 const TMDB_API_KEY = "8265bd1679663a7ea12ac168da84d2e8";
@@ -1619,15 +1679,47 @@ async function resolveShabakatyStreams(baseUrl, labelPrefix, providerId, opts = 
 
 async function resolveTmdbSearchInfo(imdbId, type) {
   const normType = type === "movie" ? "movie" : "tv";
-  const find = await fetchJsonCached(`https://api.themoviedb.org/3/find/${imdbId}?api_key=${TMDB_API_KEY}&external_source=imdb_id`, 1800000, 3000);
-  const list = find && (normType === "movie" ? find.movie_results : find.tv_results);
-  const hit = list && list[0];
+  const [findEn, findAr] = await Promise.all([
+    fetchJsonCached(`https://api.themoviedb.org/3/find/${imdbId}?api_key=${TMDB_API_KEY}&external_source=imdb_id`, 1800000, 2600),
+    fetchJsonCached(`https://api.themoviedb.org/3/find/${imdbId}?api_key=${TMDB_API_KEY}&external_source=imdb_id&language=ar`, 1800000, 2600),
+  ]);
+  const listEn = findEn && (normType === "movie" ? findEn.movie_results : findEn.tv_results);
+  const listAr = findAr && (normType === "movie" ? findAr.movie_results : findAr.tv_results);
+  const hit = (listEn && listEn[0]) || (listAr && listAr[0]);
+  const hitAr = listAr && listAr[0];
   if (!hit) return { imdbId, tmdbId: null, titles: [], year: null };
   const rawDate = hit.release_date || hit.first_air_date || "";
+  const titles = [
+    hit.title || hit.name,
+    hit.original_title || hit.original_name,
+    hitAr && (hitAr.title || hitAr.name),
+  ].filter(Boolean);
   return {
     imdbId,
     tmdbId: String(hit.id),
-    titles: [hit.title || hit.name, hit.original_title || hit.original_name].filter(Boolean),
+    titles: [...new Set(titles)],
+    year: (rawDate.match(/^(\d{4})/) || [])[1] || null,
+  };
+}
+
+async function resolveTmdbDetailsInfo(tmdbId, type) {
+  const normType = type === "movie" ? "movie" : "tv";
+  const [detEn, detAr] = await Promise.all([
+    fetchJsonCached(`https://api.themoviedb.org/3/${normType}/${tmdbId}?api_key=${TMDB_API_KEY}&append_to_response=external_ids`, 1800000, 2600),
+    fetchJsonCached(`https://api.themoviedb.org/3/${normType}/${tmdbId}?api_key=${TMDB_API_KEY}&language=ar`, 1800000, 2600),
+  ]);
+  if (!detEn && !detAr) return null;
+  const d = detEn || detAr;
+  const rawDate = d.release_date || d.first_air_date || "";
+  const titles = [
+    detEn && (detEn.title || detEn.name),
+    detEn && (detEn.original_title || detEn.original_name),
+    detAr && (detAr.title || detAr.name),
+  ].filter(Boolean);
+  return {
+    imdbId: (detEn && detEn.external_ids && detEn.external_ids.imdb_id) || d.imdb_id || null,
+    tmdbId: String(tmdbId),
+    titles: [...new Set(titles)],
     year: (rawDate.match(/^(\d{4})/) || [])[1] || null,
   };
 }
@@ -1855,51 +1947,24 @@ async function handleStreamInner(type, rawId, dataBase, respondAndCache) {
     if (streams.length > 0) return respondAndCache(streams, 600);
   }
 
-  // Direct EgyBeest custom ID — resolve immediately without blocking on a GitHub meta 404
-  if (baseId.startsWith("egybeest_")) {
-    const slug = decodeURIComponent(baseId.slice(9).replace(/~([0-9a-fA-F]{2})/g, "%$1")).replace(/__/g, "/").replace(/^\/+/, "");
-    const directUrl = slug.startsWith("http") ? slug : `https://egybeest.com/${slug}`;
-    let pageUrl = directUrl;
-    if (type === "series" && episode != null && !/\/episode\//i.test(directUrl)) {
-      // Only fetch meta if series page needs an episode URL
-      const metaJson = await fetchJsonSafe(`${dataBase}/addon/meta/${type}/${encodeURIComponent(baseId)}.json`, 1800);
-      const v = metaJson && metaJson.meta && Array.isArray(metaJson.meta.videos)
-        ? metaJson.meta.videos.find((x) => Number(x.episode) === episode && (Number(x.season) || 1) === (season || 1))
-        : null;
-      if (v && v.episodeUrl) pageUrl = v.episodeUrl;
-    }
-    const egyStreams = await filterPlayableStreams(await resolveLiveStreamsFromPage(pageUrl, "EGYBEEST"), true);
-    if (egyStreams.length > 0) return respondAndCache(egyStreams, 300);
-  }
-
-  // Direct Cineby.mom custom ID — start VixSrc & TMDB external_ids in parallel
-  const cinebyM = baseId.match(/^cinebymom_(\d+)$/i);
-  if (cinebyM) {
-    const tid = cinebyM[1];
-    const [vixStreams, ext] = await Promise.all([
-      resolveVixSrcStreams(tid, type, season, episode, "CINEBYMOM"),
-      fetchJsonSafe(`https://api.themoviedb.org/3/${type === "movie" ? "movie" : "tv"}/${tid}/external_ids?api_key=${TMDB_API_KEY}`, 2500),
-    ]);
-    if (vixStreams.length > 0) return respondAndCache(vixStreams, 300);
-    if (ext && ext.imdb_id) {
-      const shOpts = { imdbId: ext.imdb_id, titles: [], year: null, type, season, episode };
-      const fallback = await settleFast([
-        resolveShabakatyStreams("https://cinemana.shabakaty.cc", "Cinemana 🇮🇶", "cinemana", shOpts),
-        resolveShabakatyStreams("https://cee.buzz", "CEE 🇮🇶", "cee", shOpts),
-      ], { graceMs: 800, maxMs: 3000 });
-      if (fallback.length > 0) return respondAndCache(fallback, 300);
-    }
-    // If both VixSrc and Shabakaty failed, fall through to cross-source catalog search
-  }
-
-  // 1. Lookup addon/meta + TMDB info in PARALLEL (eliminates sequential waterfall)
+  // 1. Lookup addon/meta + TMDB info (English + Arabic titles + external_ids) in PARALLEL
   const isRawImdb = /^tt\d+$/i.test(baseId);
+  const bareTmdbM = baseId.match(/^(?:tmdb:|cinebymom_)?(\d+)$/i);
+  const isDirectCineby = /^cinebymom_\d+$/i.test(baseId);
   const [metaJson, tmdbInfoEarly] = await Promise.all([
-    fetchJsonCached(`${dataBase}/addon/meta/${type}/${encodeURIComponent(baseId)}.json`, 300000, 2200),
-    isRawImdb ? resolveTmdbSearchInfo(baseId, type) : Promise.resolve(null),
+    isDirectCineby
+      ? Promise.resolve(null)
+      : fetchJsonCached(`${dataBase}/addon/meta/${type}/${encodeURIComponent(baseId)}.json`, 300000, 2200),
+    isRawImdb
+      ? resolveTmdbSearchInfo(baseId, type)
+      : (bareTmdbM ? resolveTmdbDetailsInfo(bareTmdbM[1], type) : Promise.resolve(null)),
   ]);
 
   let targetUrl = null;
+  if (baseId.startsWith("egybeest_")) {
+    const slug = decodeURIComponent(baseId.slice(9).replace(/~([0-9a-fA-F]{2})/g, "%$1")).replace(/__/g, "/").replace(/^\/+/, "");
+    targetUrl = slug.startsWith("http") ? slug : `https://egybeest.com/${slug}`;
+  }
   const meta = metaJson && metaJson.meta;
   if (meta) {
     if (type === "series" && episode != null && Array.isArray(meta.videos)) {
@@ -1926,7 +1991,9 @@ async function handleStreamInner(type, rawId, dataBase, respondAndCache) {
     targetUrl = reconstructTargetUrl(baseId);
   }
 
-  const directImdb = isRawImdb ? baseId : (meta && meta.imdb_id ? meta.imdb_id : null);
+  const directImdb = isRawImdb
+    ? baseId
+    : ((meta && meta.imdb_id) || (tmdbInfoEarly && tmdbInfoEarly.imdbId) || null);
   const cleanTitles = extractCleanSearchTitles(meta, baseId, tmdbInfoEarly);
   const shabakatyOpts = {
     imdbId: directImdb,
@@ -1938,14 +2005,12 @@ async function handleStreamInner(type, rawId, dataBase, respondAndCache) {
     season,
     episode,
   };
-  const immediateTmdb = /^\d+$/.test(baseId)
-    ? baseId
-    : (baseId.startsWith("tmdb:") ? baseId.slice(5) : shabakatyOpts.tmdbId);
+  const immediateTmdb = bareTmdbM ? bareTmdbM[1] : shabakatyOpts.tmdbId;
 
   const sourceProvider = detectSourceProvider(baseId, meta, targetUrl);
   const providerLabel = sourceProvider ? sourceProvider.toUpperCase() : "Arabic Nuvio";
 
-  // Race all active stream resolvers in parallel without blocking on extra TMDB round-trips
+  // High-priority Wave 1: query ALL sources concurrently without cutting off slower sources early
   const buckets = { source: [], cine: [], cee: [], vix: [], catalog: [] };
   const tasks = [];
   if (targetUrl) {
@@ -1953,10 +2018,11 @@ async function handleStreamInner(type, rawId, dataBase, respondAndCache) {
       buckets.source = await filterPlayableStreams(r || [], true);
       return buckets.source;
     }));
-  } else if (cleanTitles.length > 0) {
-    // For IMDb / TMDB lookups (no single source page), immediately search all synced Arabic catalogs in parallel
+  }
+  if (cleanTitles.length > 0 || directImdb) {
     tasks.push(
       searchOtherCatalogSources({
+        imdbId: directImdb,
         titles: cleanTitles,
         year: shabakatyOpts.year,
         type,
@@ -1980,101 +2046,67 @@ async function handleStreamInner(type, rawId, dataBase, respondAndCache) {
       buckets.cee = r || [];
       return buckets.cee;
     }));
-  } else if (immediateTmdb) {
-    // Only fetch external_ids for Shabakaty in parallel when we have a bare TMDB ID without IMDb/title
-    tasks.push(
-      fetchJsonCached(`https://api.themoviedb.org/3/${type === "movie" ? "movie" : "tv"}/${immediateTmdb}/external_ids?api_key=${TMDB_API_KEY}`, 1800000, 2200)
-        .then((ext) => {
-          if (!ext || !ext.imdb_id) return [];
-          const opts = { ...shabakatyOpts, imdbId: ext.imdb_id };
-          return settleFast([
-            resolveShabakatyStreams("https://cinemana.shabakaty.cc", "Cinemana 🇮🇶", "cinemana", opts).then((r) => { buckets.cine = r || []; return buckets.cine; }),
-            resolveShabakatyStreams("https://cee.buzz", "CEE 🇮🇶", "cee", opts).then((r) => { buckets.cee = r || []; return buckets.cee; }),
-          ], { graceMs: 1200, maxMs: 3200 });
-        })
-    );
   }
   if (immediateTmdb) {
-    tasks.push(resolveVixSrcStreams(immediateTmdb, type, season, episode, providerLabel).then((r) => {
+    tasks.push(resolveVixSrcStreams(immediateTmdb, type, season, episode, sourceProvider === "flixmomo" || sourceProvider === "cinebymom" ? providerLabel : "VixSrc").then((r) => {
       buckets.vix = r || [];
       return buckets.vix;
     }));
   } else if (directImdb && !tmdbInfoEarly) {
-    // Resolve TMDB ID -> VixSrc in parallel instead of blocking source & Shabakaty resolvers
     tasks.push(
       resolveTmdbSearchInfo(directImdb, type).then((ti) => {
         if (!ti || !ti.tmdbId) return [];
-        return resolveVixSrcStreams(ti.tmdbId, type, season, episode, providerLabel).then((r) => {
+        return resolveVixSrcStreams(ti.tmdbId, type, season, episode, "VixSrc").then((r) => {
           buckets.vix = r || [];
           return buckets.vix;
         });
       })
     );
+  } else if (!immediateTmdb && !directImdb && cleanTitles.length > 0) {
+    // Even for custom Arabic IDs with no IMDb/TMDB ID yet, resolve TMDB by title in Wave 1 in parallel
+    tasks.push(
+      resolveTmdbByTitle(cleanTitles, type, shabakatyOpts.year).then(async (ti) => {
+        if (!ti || !ti.tmdbId) return [];
+        const subTasks = [
+          resolveVixSrcStreams(ti.tmdbId, type, season, episode, "VixSrc").then((r) => {
+            buckets.vix = [...buckets.vix, ...(r || [])];
+            return r || [];
+          }),
+        ];
+        if (ti.imdbId && buckets.cine.length === 0 && buckets.cee.length === 0) {
+          const opts = { ...shabakatyOpts, imdbId: ti.imdbId, tmdbId: ti.tmdbId, titles: [...new Set([...cleanTitles, ...(ti.titles || [])])] };
+          subTasks.push(resolveShabakatyStreams("https://cinemana.shabakaty.cc", "Cinemana 🇮🇶", "cinemana", opts).then((r) => {
+            if (buckets.cine.length === 0) buckets.cine = r || [];
+            return r || [];
+          }));
+          subTasks.push(resolveShabakatyStreams("https://cee.buzz", "CEE 🇮🇶", "cee", opts).then((r) => {
+            if (buckets.cee.length === 0) buckets.cee = r || [];
+            return r || [];
+          }));
+        }
+        return await awaitAllWithin(subTasks, 3400);
+      })
+    );
   }
 
-  await settleFast(tasks, { graceMs: 1800, maxMs: 4500 });
+  await awaitAllWithin(tasks, 5000);
 
   let combined;
   if (sourceProvider === "cinemana") {
-    combined = [...buckets.cine, ...buckets.source, ...buckets.cee, ...buckets.vix, ...buckets.catalog];
+    combined = [...buckets.cine, ...buckets.source, ...buckets.cee, ...buckets.catalog, ...buckets.vix];
   } else if (sourceProvider === "cee") {
-    combined = [...buckets.cee, ...buckets.source, ...buckets.cine, ...buckets.vix, ...buckets.catalog];
+    combined = [...buckets.cee, ...buckets.source, ...buckets.cine, ...buckets.catalog, ...buckets.vix];
   } else if (sourceProvider === "ramoflix" || sourceProvider === "flixmomo" || sourceProvider === "cinebymom") {
     combined = [...buckets.source, ...buckets.vix, ...buckets.cine, ...buckets.cee, ...buckets.catalog];
   } else if (sourceProvider) {
-    combined = [...buckets.source, ...buckets.cine, ...buckets.cee, ...buckets.vix, ...buckets.catalog];
+    // Keep verified primary streams first, followed immediately by all other working sources
+    const srcVerified = buckets.source.filter((s) => s._verified);
+    const srcUnverified = buckets.source.filter((s) => !s._verified);
+    combined = [...srcVerified, ...buckets.cine, ...buckets.cee, ...buckets.catalog, ...buckets.vix, ...srcUnverified];
   } else {
     combined = [...buckets.cine, ...buckets.cee, ...buckets.catalog, ...buckets.vix, ...buckets.source];
   }
   combined = dedupeStreams(combined);
-
-  // If the primary source failed (no playable/verified streams) and we haven't searched other catalogs yet,
-  // immediately search other synced sources + TMDB (VixSrc / Cinemana / CEE) in parallel.
-  const primaryVerified = buckets.source.some((s) => s && s._verified);
-  const alreadySearchedCatalogs = !targetUrl && cleanTitles.length > 0;
-  const shouldSearchOtherSources = combined.length === 0 || (targetUrl && !primaryVerified && buckets.cine.length === 0 && buckets.cee.length === 0);
-  if (shouldSearchOtherSources && cleanTitles.length > 0) {
-    const fallbackTasks = [];
-    if (!alreadySearchedCatalogs) {
-      fallbackTasks.push(
-        searchOtherCatalogSources({
-          titles: cleanTitles,
-          year: shabakatyOpts.year,
-          type,
-          season,
-          episode,
-          excludeProvider: sourceProvider,
-          excludeBaseId: baseId,
-          dataBase,
-        })
-      );
-    }
-    if (!immediateTmdb && !directImdb) {
-      fallbackTasks.push(
-        resolveTmdbByTitle(cleanTitles, type, shabakatyOpts.year).then(async (ti) => {
-          if (!ti || !ti.tmdbId) return [];
-          const subTasks = [resolveVixSrcStreams(ti.tmdbId, type, season, episode, "VixSrc")];
-          if (ti.imdbId) {
-            const opts = { ...shabakatyOpts, imdbId: ti.imdbId, tmdbId: ti.tmdbId, titles: [...cleanTitles, ...(ti.titles || [])] };
-            subTasks.push(resolveShabakatyStreams("https://cinemana.shabakaty.cc", "Cinemana 🇮🇶", "cinemana", opts));
-            subTasks.push(resolveShabakatyStreams("https://cee.buzz", "CEE 🇮🇶", "cee", opts));
-          }
-          return await settleFast(subTasks, { graceMs: 800, maxMs: 3200 });
-        })
-      );
-    }
-    const extraStreams = dedupeStreams(await settleFast(fallbackTasks, { graceMs: 900, maxMs: 3800 }));
-    if (extraStreams.length > 0) {
-      const verifiedExtra = extraStreams.filter((s) => s._verified || /VixSrc|Cinemana|CEE/i.test(String(s.name || "")));
-      const otherExtra = extraStreams.filter((s) => !verifiedExtra.includes(s));
-      combined = dedupeStreams([
-        ...combined.filter((s) => s._verified),
-        ...verifiedExtra,
-        ...combined.filter((s) => !s._verified),
-        ...otherExtra,
-      ]);
-    }
-  }
 
   if (combined.length > 0) {
     return respondAndCache(combined, 300);

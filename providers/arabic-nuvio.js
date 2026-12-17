@@ -1,14 +1,15 @@
 /**
- * Arabic Nuvio — Unified All-in-One Nuvio JS Provider
+ * Arabic Nuvio — High-Priority All-Source Unified Nuvio JS Provider
  * Repository: https://github.com/SafaaSalam/Arabic-Nuvio
  *
- * Groups all Arabic playback sources under ONE single "Arabic Nuvio" group:
- *  - Shabakaty Cinemana (🇮🇶 direct MP4 up to 4K + Arabic/English subtitles)
- *  - CEE Buzz (🇮🇶 direct MP4 + Arabic/English subtitles)
+ * Searches ALL sources concurrently with zero-waterfall pipelining and groups
+ * every verified link under ONE single "Arabic Nuvio" tab:
+ *  - Shabakaty Cinemana (🇮🇶 all MP4 qualities up to 4K + Arabic/English subtitles)
+ *  - CEE Buzz (🇮🇶 all MP4 qualities + Arabic/English subtitles)
  *  - VixSrc / Cineby.mom / FlixMomo (1080p HLS multi-audio + subtitles)
- *  - Direct Arabic Web Scrapers (Akwam, RamoFlix, EgyBeest)
- *  - Arabic Nuvio Live Addon Worker (MySeed, 3isk, AlooyTv, QDrama, EgyBet,
- *    Aflaam, ShahidWbas, Krmzy, LodyNet, Anime & 40+ synced sources)
+ *  - Direct Parallel Arabic Scrapers: EgyBeest, Akwam, MySeed, 3isk, RamoFlix,
+ *    FaselHD, MyCima, Shahid4U, Aflaam, TukTukCima, LodyNet, Krmzy, EgyBet
+ *  - Arabic Nuvio Live Addon Worker (all 45+ synced Arabic catalogs simultaneously)
  *
  * Compatible with:
  * - NuvioTV (QuickJS 1.0.5)
@@ -25,6 +26,20 @@ var DEFAULT_TMDB_API_KEY = "8265bd1679663a7ea12ac168da84d2e8";
 var USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 
 var STREAM_CACHE = {};
+
+// Direct Arabic CMS sites searched in parallel alongside Cinemana, CEE, VixSrc, EgyBeest, Akwam, RamoFlix & Worker
+var DIRECT_CMS_SITES = [
+  { label: "MySeed", domains: ["https://m.myseed.tv", "https://myseed.sbs"], search: "/?s={q}", prio: 86 },
+  { label: "3isk", domains: ["https://3shq.net", "https://3iskk.xyz"], search: "/?s={q}", prio: 85 },
+  { label: "FaselHD", domains: ["https://w.fasel-hd.net", "https://www.faselhd.club"], search: "/?s={q}", prio: 84 },
+  { label: "MyCima", domains: ["https://mycima.tours", "https://wecima.watch"], search: "/search/{q}/", prio: 84 },
+  { label: "Shahid4U", domains: ["https://shahied-4u.net"], search: "/search?s={q}", prio: 83 },
+  { label: "Aflaam", domains: ["https://aflaam.com"], search: "/search?q={q}", prio: 83 },
+  { label: "TukTukCima", domains: ["https://tuktukcima.com"], search: "/?s={q}", prio: 82 },
+  { label: "Krmzy", domains: ["https://krmzy.cam", "https://krmzy.org"], search: "/?s={q}", prio: 82 },
+  { label: "LodyNet", domains: ["https://lodynet.watch"], search: "/search/{q}/", prio: 81 },
+  { label: "EgyBet", domains: ["https://egybesttv.net"], search: "/?s={q}", prio: 81 }
+];
 
 function getSettings() {
   var s = (typeof globalThis !== "undefined" && globalThis.SCRAPER_SETTINGS) ? globalThis.SCRAPER_SETTINGS : {};
@@ -78,9 +93,13 @@ function safeHeaders(extraHeaders) {
   return headers;
 }
 
+function safeDecode(s) {
+  try { return decodeURIComponent(String(s || "")); } catch (e) { return String(s || ""); }
+}
+
 function fetchWithTimeout(url, options, timeoutMs) {
   var safeUrl = encodeHeaderUrl(url);
-  var ms = timeoutMs || 5000;
+  var ms = timeoutMs || 4200;
   return new Promise(function (resolve, reject) {
     var settled = false;
     var timer = setTimeout(function () {
@@ -105,7 +124,7 @@ async function safeJsonFetch(url, options) {
       method: opts.method || "GET",
       headers: headers,
       body: opts.body
-    }, opts.timeoutMs || 5000);
+    }, opts.timeoutMs || 4200);
     if (!res || !res.ok || res.status === 0) return null;
     return await res.json();
   } catch (e) {
@@ -124,31 +143,33 @@ async function safeTextFetch(url, options) {
       method: opts.method || "GET",
       headers: headers,
       body: opts.body
-    }, opts.timeoutMs || 5000);
+    }, opts.timeoutMs || 4000);
     if (!res || !res.ok || res.status === 0) return null;
-    return { text: await res.text(), url: res.url || url };
+    var cookie = "";
+    try {
+      if (res.headers && typeof res.headers.get === "function") {
+        var sc = res.headers.get("set-cookie");
+        if (sc) cookie = sc.split(",").map(function (c) { return c.trim().split(";")[0]; }).join("; ");
+      }
+    } catch (e2) {}
+    return { text: await res.text(), url: res.url || url, cookie: cookie };
   } catch (e) {
     return null;
   }
 }
 
-// Wait for ALL sources up to maxMs; only trigger early grace finish once minSources distinct
-// sources have already returned streams (prevents one fast source like VixSrc from cutting off the rest).
-function settleAllSources(promises, minSources, graceMs, maxMs) {
+// Waits for ALL concurrent sources up to maxMs without cutting off slower sources early,
+// so every active source contributes all of its valid streams.
+function awaitAllWithin(promises, maxMs) {
   if (!promises || promises.length === 0) return Promise.resolve([]);
-  var need = minSources || 3;
-  var gMs = graceMs || 2200;
-  var mMs = maxMs || 8500;
+  var limit = maxMs || 8200;
   return new Promise(function (resolve) {
     var results = new Array(promises.length);
     var settled = 0;
-    var sourcesWithHits = 0;
     var done = false;
-    var graceTimer = null;
     function finish() {
       if (done) return;
       done = true;
-      if (graceTimer) clearTimeout(graceTimer);
       clearTimeout(hardTimer);
       var flat = [];
       for (var i = 0; i < results.length; i++) {
@@ -158,17 +179,11 @@ function settleAllSources(promises, minSources, graceMs, maxMs) {
       }
       resolve(flat);
     }
-    var hardTimer = setTimeout(finish, mMs);
+    var hardTimer = setTimeout(finish, limit);
     for (var idx = 0; idx < promises.length; idx++) {
       (function (i) {
         Promise.resolve(promises[i]).then(function (val) {
           results[i] = Array.isArray(val) ? val : [];
-          if (results[i].length > 0) {
-            sourcesWithHits++;
-            if (sourcesWithHits >= need && !graceTimer && !done) {
-              graceTimer = setTimeout(finish, gMs);
-            }
-          }
         }).catch(function () {
           results[i] = [];
         }).finally(function () {
@@ -176,6 +191,32 @@ function settleAllSources(promises, minSources, graceMs, maxMs) {
           if (settled >= promises.length) finish();
         });
       })(idx);
+    }
+  });
+}
+
+// Races candidate domains in parallel and resolves with the first 200 OK HTML response.
+function firstLivePage(urls, timeoutMs) {
+  if (!urls || urls.length === 0) return Promise.resolve(null);
+  if (urls.length === 1) return safeTextFetch(urls[0], { timeoutMs: timeoutMs || 2800 });
+  return new Promise(function (resolve) {
+    var pending = urls.length;
+    var won = false;
+    for (var i = 0; i < urls.length; i++) {
+      (function (u) {
+        safeTextFetch(u, { timeoutMs: timeoutMs || 2800 }).then(function (res) {
+          if (!won && res && res.text) {
+            won = true;
+            resolve(res);
+            return;
+          }
+          pending--;
+          if (!won && pending <= 0) resolve(null);
+        }).catch(function () {
+          pending--;
+          if (!won && pending <= 0) resolve(null);
+        });
+      })(urls[i]);
     }
   });
 }
@@ -206,7 +247,24 @@ function detectQuality(text) {
 }
 
 function normalizeTitle(s) {
-  return String(s || "").toLowerCase().replace(/[^a-z0-9\u0600-\u06ff]+/g, " ").trim();
+  return String(s || "")
+    .toLowerCase()
+    .replace(/[ً-ٰٟـ]/g, "")
+    .replace(/[أإآٱ]/g, "ا")
+    .replace(/ى/g, "ي")
+    .replace(/ة/g, "ه")
+    .replace(/[^a-z0-9\u0600-\u06ff]+/g, " ")
+    .trim();
+}
+
+function stripBoilerplateTitle(raw) {
+  return String(raw || "")
+    .replace(/\(\s*(?:19|20)\d{2}\s*\)/g, " ")
+    .replace(/(?<![a-z0-9\u0600-\u06ff])(?:مشاهدة|مشاهده|تحميل|فيلم|مسلسل|انمي|أنمي|برنامج|مترجم|مترجمة|مدبلج|مدبلجة|اون|أون|لاين|كامل|كاملة|جودة|عالية|اجنبي|عربي|تركي|هندي|كوري|اسيوي|hd|fhd|4k|1080p|720p|480p|bluray|web|dl)(?![a-z0-9\u0600-\u06ff])/gi, " ")
+    .replace(/\b(?:الموسم|موسم|الجزء|جزء|الحلقة|الحلقه|حلقة|حلقه)\s+\S+.*$/i, " ")
+    .replace(/\b(?:s\d{1,2}[\s._-]*(?:eps?|e)\d{1,4}|season\s*\d{1,2}|episode\s*\d{1,4})\b.*$/i, " ")
+    .replace(/\s+/g, " ")
+    .trim();
 }
 
 function absUrl(href, base) {
@@ -220,6 +278,128 @@ function absUrl(href, base) {
     return (m ? m[1] : root) + h;
   }
   return root + "/" + h;
+}
+
+function isJunkMedia(u) {
+  var s = String(u || "");
+  if (!/^https?:\/\//i.test(s)) return true;
+  if (/trailer|promo|teaser|sample|preroll|vast|doubleclick|googlesyndication|youtube\.com|youtu\.be|media-imdb|\/uploads\/v\.mp4/i.test(s)) return true;
+  if (/\.(?:jpg|jpeg|png|webp|gif|svg|vtt|srt|css|js)(?:\?|$)/i.test(s)) return true;
+  return false;
+}
+
+// Dean Edwards packed-JS unpacker for XFileSharing / ArabHD / Vidmoly / FileMoon embeds
+function unpackJs(html) {
+  var out = "";
+  var re = /eval\(function\(p,a,c,k,e,[dr]\)\{[\s\S]*?\}\(\s*(['"])((?:\\\1|(?!\1)[\s\S])*)\1\s*,\s*(\d+)\s*,\s*(\d+)\s*,\s*(['"])((?:\\\5|(?!\5)[\s\S])*)\5\.split\(['"]\|['"]\)/g;
+  var m;
+  var count = 0;
+  while ((m = re.exec(html)) !== null && count < 4) {
+    count++;
+    var payload = m[2];
+    var radix = parseInt(m[3], 10) || 36;
+    var symtab = m[6].split("|");
+    var encodeBase = function (num) {
+      var chars = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
+      if (num === 0) return "0";
+      var s = "";
+      var n = num;
+      while (n > 0) { s = chars.charAt(n % radix) + s; n = Math.floor(n / radix); }
+      return s;
+    };
+    var unp = payload;
+    for (var ci = symtab.length - 1; ci >= 0; ci--) {
+      if (symtab[ci]) {
+        var tok = encodeBase(ci);
+        unp = unp.replace(new RegExp("\\b" + tok + "\\b", "g"), symtab[ci]);
+      }
+    }
+    out += "\n" + unp;
+  }
+  return out;
+}
+
+function extractDirectMediaFromHtml(html, refererUrl, sourceLabel, prio) {
+  var combined = String(html || "") + unpackJs(String(html || ""));
+  var matches = combined.match(/https?:\/\/[^"'\\\s<>]+?\.(?:m3u8|mp4)(?:\?[^"'\\\s<>]*)?/gi) || [];
+  var out = [];
+  var seen = {};
+  var refOrigin = "";
+  try { refOrigin = new URL(refererUrl).origin; } catch (e) {}
+  for (var i = 0; i < matches.length; i++) {
+    var mu = matches[i].replace(/\\\//g, "/");
+    if (seen[mu] || isJunkMedia(mu)) continue;
+    seen[mu] = true;
+    var q = detectQuality(mu);
+    var isHls = mu.toLowerCase().indexOf(".m3u8") !== -1;
+    out.push({
+      name: sourceLabel + " " + q,
+      title: sourceLabel + " \u2022 " + q + " (" + (isHls ? "HLS" : "MP4") + ")",
+      url: mu,
+      quality: q,
+      language: "ar",
+      provider: PROVIDER_ID,
+      type: isHls ? "hls" : "mp4",
+      headers: safeHeaders(Object.assign({ "User-Agent": USER_AGENT, "Referer": refererUrl }, refOrigin ? { "Origin": refOrigin } : {})),
+      subtitles: [],
+      _priority: prio || 82
+    });
+  }
+  return out;
+}
+
+function collectEmbedUrls(html, pageUrl) {
+  var list = [];
+  var seen = {};
+  var add = function (raw) {
+    if (!raw) return;
+    var u = absUrl(String(raw).replace(/\\\//g, "/"), pageUrl);
+    if (!/^https?:\/\//i.test(u) || seen[u]) return;
+    if (/youtube\.com|youtu\.be|facebook\.com|twitter\.com|instagram\.com|googletagmanager|doubleclick|google\.com|wp-content\/uploads|\.(?:jpg|jpeg|png|webp|gif|svg|css|js)(?:\?|$)/i.test(u)) return;
+    seen[u] = true;
+    list.push(u);
+  };
+  var ifrRe = /<iframe[^>]*?\b(?:data-src|src)=["']([^"']+)["']/gi;
+  var m;
+  while ((m = ifrRe.exec(html)) !== null) add(m[1]);
+  var dataRe = /\b(?:data-embed|data-url|data-link|data-src|data-iframe|data-video)=["'](https?:\/\/[^"']+)["']/gi;
+  while ((m = dataRe.exec(html)) !== null) add(m[1]);
+  return list;
+}
+
+async function resolveEmbedToStreams(embUrl, refererUrl, sourceLabel, serverIdx, prio) {
+  var er = await safeTextFetch(embUrl, { headers: { Referer: refererUrl }, timeoutMs: 2800 });
+  if (!er || !er.text) return [];
+  var finalEmb = er.url || embUrl;
+  // DoodStream /pass_md5/ support
+  var doodM = er.text.match(/\/pass_md5\/[^'"\s]+/);
+  if (doodM) {
+    try {
+      var orig = new URL(finalEmb).origin;
+      var db = await safeTextFetch(orig + doodM[0], { headers: { Referer: finalEmb }, timeoutMs: 2500 });
+      if (db && /^https?:\/\//i.test(db.text.trim())) {
+        var tok = doodM[0].split("/").pop();
+        var dUrl = db.text.trim() + "a9B8c7D6e5?token=" + tok + "&expiry=" + Date.now();
+        return [{
+          name: sourceLabel + " 720p",
+          title: sourceLabel + " \u2022 Server " + serverIdx + " (MP4)",
+          url: dUrl,
+          quality: "720p",
+          language: "ar",
+          provider: PROVIDER_ID,
+          type: "mp4",
+          headers: safeHeaders({ "User-Agent": USER_AGENT, "Referer": orig + "/" }),
+          subtitles: [],
+          _priority: prio || 82
+        }];
+      }
+    } catch (e) {}
+  }
+  var found = extractDirectMediaFromHtml(er.text, finalEmb, sourceLabel, prio);
+  for (var i = 0; i < found.length; i++) {
+    found[i].title = sourceLabel + " \u2022 Server " + serverIdx + " \u2022 " + found[i].quality + " (" + (found[i].type === "hls" ? "HLS" : "MP4") + ")";
+  }
+  return found;
 }
 
 function parseInputId(rawId, mediaType, season, episode) {
@@ -256,12 +436,12 @@ async function resolveTmdbMetadata(parsed) {
   if (/^tt\d+$/i.test(id)) {
     out.imdbId = id;
     var pair = await Promise.all([
-      safeJsonFetch("https://api.themoviedb.org/3/find/" + encodeURIComponent(id) + "?api_key=" + key + "&external_source=imdb_id", { timeoutMs: 3000 }),
-      safeJsonFetch("https://api.themoviedb.org/3/find/" + encodeURIComponent(id) + "?api_key=" + key + "&external_source=imdb_id&language=ar", { timeoutMs: 3000 })
+      safeJsonFetch("https://api.themoviedb.org/3/find/" + encodeURIComponent(id) + "?api_key=" + key + "&external_source=imdb_id", { timeoutMs: 2800 }),
+      safeJsonFetch("https://api.themoviedb.org/3/find/" + encodeURIComponent(id) + "?api_key=" + key + "&external_source=imdb_id&language=ar", { timeoutMs: 2800 })
     ]);
     var listEn = pair[0] && (parsed.type === "movie" ? pair[0].movie_results : pair[0].tv_results);
     var listAr = pair[1] && (parsed.type === "movie" ? pair[1].movie_results : pair[1].tv_results);
-    var hit = listEn && listEn[0];
+    var hit = (listEn && listEn[0]) || (listAr && listAr[0]);
     var hitAr = listAr && listAr[0];
     if (hit) {
       out.tmdbId = String(hit.id);
@@ -281,8 +461,8 @@ async function resolveTmdbMetadata(parsed) {
   if (tmdbM) {
     out.tmdbId = tmdbM[1];
     var detPair = await Promise.all([
-      safeJsonFetch("https://api.themoviedb.org/3/" + epType + "/" + out.tmdbId + "?api_key=" + key + "&append_to_response=external_ids", { timeoutMs: 3000 }),
-      safeJsonFetch("https://api.themoviedb.org/3/" + epType + "/" + out.tmdbId + "?api_key=" + key + "&language=ar", { timeoutMs: 3000 })
+      safeJsonFetch("https://api.themoviedb.org/3/" + epType + "/" + out.tmdbId + "?api_key=" + key + "&append_to_response=external_ids", { timeoutMs: 2800 }),
+      safeJsonFetch("https://api.themoviedb.org/3/" + epType + "/" + out.tmdbId + "?api_key=" + key + "&language=ar", { timeoutMs: 2800 })
     ]);
     var det = detPair[0];
     var detAr = detPair[1];
@@ -303,22 +483,120 @@ async function resolveTmdbMetadata(parsed) {
 }
 
 function getScore(candidateTitle, query) {
-  var tl = normalizeTitle(candidateTitle);
-  var ql = normalizeTitle(query);
+  var tl = normalizeTitle(stripBoilerplateTitle(candidateTitle));
+  var ql = normalizeTitle(stripBoilerplateTitle(query));
   if (!tl || !ql) return 0;
   if (tl === ql) return 100;
-  if (tl.indexOf(ql) === 0) return 80;
-  if (tl.indexOf(ql) !== -1 || ql.indexOf(tl) !== -1) return 65;
-  var tokens = ql.split(/\s+/).filter(function (w) { return w.length >= 2; });
-  var hits = 0;
-  for (var i = 0; i < tokens.length; i++) {
-    if (tl.indexOf(tokens[i]) !== -1) hits++;
+  var padT = " " + tl + " ";
+  var padQ = " " + ql + " ";
+  if (padT.indexOf(padQ) !== -1 || padQ.indexOf(padT) !== -1) {
+    var ratio = Math.min(tl.length, ql.length) / Math.max(tl.length, ql.length);
+    if (ratio >= 0.72) return 80 + Math.round(ratio * 15);
   }
-  if (hits === 0) return 0;
-  return 40 + hits * 8;
+  var qTokens = ql.split(/\s+/).filter(function (w) { return w.length >= 2; });
+  var tTokens = tl.split(/\s+/).filter(function (w) { return w.length >= 2; });
+  if (qTokens.length >= 2) {
+    var allHit = true;
+    for (var i = 0; i < qTokens.length; i++) {
+      if (tTokens.indexOf(qTokens[i]) === -1) { allHit = false; break; }
+    }
+    if (allHit && (qTokens.length / Math.max(qTokens.length, tTokens.length)) >= 0.65) {
+      return 75;
+    }
+  }
+  return 0;
 }
 
-// Direct Shabakaty Cinemana / CEE resolver (works on Iraqi local IP with multi-quality MP4 + Arabic subs)
+// Strict title + year + media-type validator so wrong movies/series are never returned
+function scoreStrictCandidate(candText, candUrl, metaInfo, parsed) {
+  var decoded = safeDecode(candUrl);
+  var combined = candText + " " + decoded;
+  if (parsed.type === "movie") {
+    if (/\/(?:series|selary|episode|episodes|seasons|tvshows|diziler)\//i.test(decoded)) return 0;
+    if (/(?:الحلقة|الحلقه|\bepisode\s*\d|\bs\d{1,2}e\d{1,3}\b)/i.test(combined)) return 0;
+  }
+  if (metaInfo.year) {
+    var ym = combined.match(/\b((?:19|20)\d{2})\b/);
+    if (ym && Math.abs(parseInt(ym[1], 10) - parseInt(metaInfo.year, 10)) > 1) return 0;
+  }
+  var best = 0;
+  for (var i = 0; i < metaInfo.titles.length; i++) {
+    var sc = Math.max(getScore(candText, metaInfo.titles[i]), getScore(decoded.replace(/^https?:\/\/[^/]+/i, " "), metaInfo.titles[i]));
+    if (sc > best) best = sc;
+  }
+  if (best >= 75 && metaInfo.year) {
+    var ym2 = combined.match(/\b((?:19|20)\d{2})\b/);
+    if (ym2 && parseInt(ym2[1], 10) === parseInt(metaInfo.year, 10)) best += 15;
+  }
+  return best >= 75 ? best : 0;
+}
+
+function findBestSearchLink(html, baseOrigin, metaInfo, parsed) {
+  var re = /<a\b[^>]*?href=["'](https?:\/\/[^"'#]+|\/[^"'#]+)["'][^>]*>([\s\S]*?)<\/a>/gi;
+  var bestUrl = null;
+  var bestScore = 0;
+  var host = "";
+  try { host = new URL(baseOrigin).hostname.replace(/^www\./, ""); } catch (e) {}
+  var m;
+  while ((m = re.exec(html)) !== null) {
+    var u = absUrl(m[1], baseOrigin);
+    if (!u) continue;
+    try {
+      var uh = new URL(u).hostname.replace(/^www\./, "");
+      if (host && uh.split(".").slice(-2).join(".") !== host.split(".").slice(-2).join(".")) continue;
+    } catch (e2) { continue; }
+    if (/\/(?:category|tag|genre|actor|cast|director|year|page|search|login|register|wp-admin|wp-content|author|feed)(?:\/|\?|$)/i.test(u)) continue;
+    var txt = m[2].replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+    var sc = scoreStrictCandidate(txt, u, metaInfo, parsed);
+    if (sc > bestScore) {
+      bestScore = sc;
+      bestUrl = u;
+    }
+  }
+  return bestUrl;
+}
+
+function findMatchingEpisodeUrl(html, pageUrl, season, episode) {
+  var wantEp = parseInt(episode, 10);
+  var wantSn = parseInt(season, 10) || 1;
+  if (isNaN(wantEp)) return null;
+  var host = "";
+  try { host = new URL(pageUrl).hostname.replace(/^www\./, ""); } catch (e) {}
+  var epRe = /(?:الحلقة|الحلقه|حلقة|حلقه|episodes?|eps|ep)[\s\-_.:/#]*0*(\d{1,4})(?!\d)/i;
+  var sxRe = /(?:^|[^a-z])s0*(\d{1,2})[\s._-]*(?:eps?|e)0*(\d{1,4})(?!\d)/i;
+  var snRe = /(?:الموسم|موسم|الجزء|جزء|season)[\s\-_.:/]*0*(\d{1,2})(?!\d)/i;
+  var re = /<a\b[^>]*?href=["']([^"'#]+)["'][^>]*>([\s\S]*?)<\/a>/gi;
+  var fallback = null;
+  var m;
+  while ((m = re.exec(html)) !== null) {
+    var u = absUrl(m[1], pageUrl);
+    if (!u) continue;
+    try {
+      var uh = new URL(u).hostname.replace(/^www\./, "");
+      if (host && uh.split(".").slice(-2).join(".") !== host.split(".").slice(-2).join(".")) continue;
+    } catch (e2) { continue; }
+    var pathStr = safeDecode(u).replace(/^https?:\/\/[^/]+/i, "");
+    var txt = m[2].replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+    var ep = null;
+    var sn = null;
+    var sx = pathStr.match(sxRe) || txt.match(sxRe);
+    if (sx) { sn = parseInt(sx[1], 10); ep = parseInt(sx[2], 10); }
+    if (ep === null) {
+      var em = txt.match(epRe) || pathStr.match(epRe);
+      if (em) ep = parseInt(em[1], 10);
+    }
+    if (ep !== wantEp) continue;
+    if (sn === null) {
+      var sm = pathStr.match(snRe) || txt.match(snRe);
+      sn = sm ? parseInt(sm[1], 10) : 1;
+    }
+    if (sn === wantSn) return u;
+    if (!fallback) fallback = u;
+  }
+  return fallback;
+}
+
+// 1. Direct Shabakaty Cinemana / CEE resolver (Iraqi local IP: all qualities up to 4K + Arabic/English subs)
 async function resolveShabakaty(baseUrl, sourceLabel, parsed, metaInfo, directNb) {
   try {
     var apiV2 = baseUrl.replace(/\/+$/, "") + "/api/android";
@@ -338,7 +616,7 @@ async function resolveShabakaty(baseUrl, sourceLabel, parsed, metaInfo, directNb
         var enc = encodeURIComponent(q);
         return safeJsonFetch(
           apiV2 + "/AdvancedSearch?level=0&videoTitle=" + enc + "&staffTitle=" + enc + "&year=1900," + curYear + "&page=0&type=" + kindFilter + "&itemsPerPage=12",
-          { headers: { Referer: baseUrl + "/" }, timeoutMs: 3600 }
+          { headers: { Referer: baseUrl + "/" }, timeoutMs: 3400 }
         ).then(function (list) { return { query: q, list: list }; });
       }));
 
@@ -358,24 +636,24 @@ async function resolveShabakaty(baseUrl, sourceLabel, parsed, metaInfo, directNb
             bestScore = 999;
             break;
           }
+          if (metaInfo.year && it.year && Math.abs(parseInt(it.year, 10) - parseInt(metaInfo.year, 10)) > 1) {
+            continue;
+          }
           var sc = Math.max(getScore(it.en_title, qStr), getScore(it.ar_title, qStr), getScore(it.other_title, qStr));
-          if (sc > 0 && metaInfo.year && it.year) {
-            var diff = Math.abs(parseInt(it.year, 10) - parseInt(metaInfo.year, 10));
-            if (diff === 0) sc += 25;
-            else if (diff === 1) sc += 10;
-            else if (diff > 2) sc -= 25;
+          if (sc >= 75 && metaInfo.year && it.year && parseInt(it.year, 10) === parseInt(metaInfo.year, 10)) {
+            sc += 25;
           }
           if (sc > bestScore) { bestScore = sc; picked = it; }
         }
         if (bestScore === 999) break;
       }
-      if (!picked || !picked.nb || bestScore < 55) return [];
+      if (!picked || !picked.nb || bestScore < 75) return [];
       nb = String(picked.nb);
     }
 
     var videoNb = nb;
     if (parsed.type !== "movie" && parsed.episode != null) {
-      var eps = await safeJsonFetch(apiV2 + "/videoSeason/id/" + encodeURIComponent(nb), { headers: { Referer: baseUrl + "/" }, timeoutMs: 3200 });
+      var eps = await safeJsonFetch(apiV2 + "/videoSeason/id/" + encodeURIComponent(nb), { headers: { Referer: baseUrl + "/" }, timeoutMs: 3000 });
       if (!Array.isArray(eps) || eps.length === 0) return [];
       var wantS = Number(parsed.season || 1);
       var wantE = Number(parsed.episode);
@@ -392,8 +670,8 @@ async function resolveShabakaty(baseUrl, sourceLabel, parsed, metaInfo, directNb
     }
 
     var pair = await Promise.all([
-      safeJsonFetch(apiV2 + "/transcoddedFiles/id/" + encodeURIComponent(videoNb), { headers: { Referer: baseUrl + "/" }, timeoutMs: 3500 }),
-      safeJsonFetch(apiV2 + "/translationFiles/id/" + encodeURIComponent(videoNb), { headers: { Referer: baseUrl + "/" }, timeoutMs: 2600 })
+      safeJsonFetch(apiV2 + "/transcoddedFiles/id/" + encodeURIComponent(videoNb), { headers: { Referer: baseUrl + "/" }, timeoutMs: 3200 }),
+      safeJsonFetch(apiV2 + "/translationFiles/id/" + encodeURIComponent(videoNb), { headers: { Referer: baseUrl + "/" }, timeoutMs: 2500 })
     ]);
     var files = pair[0];
     var trans = pair[1];
@@ -438,15 +716,15 @@ async function resolveShabakaty(baseUrl, sourceLabel, parsed, metaInfo, directNb
   }
 }
 
-// Direct VixSrc resolver (1080p HLS, multi-audio + Arabic/English subtitles)
+// 2. Direct VixSrc resolver (1080p HLS multi-audio + subtitles)
 async function resolveVixSrc(tmdbId, parsed) {
   if (!tmdbId || !/^\d+$/.test(String(tmdbId))) return [];
   try {
     var base = DEFAULT_VIXSRC_URL;
     var apiPath = parsed.type === "movie" ? "movie/" + tmdbId : "tv/" + tmdbId + "/" + (parsed.season || 1) + "/" + (parsed.episode || 1);
-    var api = await safeJsonFetch(base + "/api/" + apiPath, { headers: { Referer: base + "/" }, timeoutMs: 3600 });
+    var api = await safeJsonFetch(base + "/api/" + apiPath, { headers: { Referer: base + "/" }, timeoutMs: 3200 });
     if (!api || !api.src) return [];
-    var embed = await safeTextFetch(base + api.src, { headers: { Referer: base + "/" }, timeoutMs: 3600 });
+    var embed = await safeTextFetch(base + api.src, { headers: { Referer: base + "/" }, timeoutMs: 3200 });
     if (!embed || !embed.text) return [];
     var token = embed.text.match(/'token':\s*'([^']+)'/);
     var expires = embed.text.match(/'expires':\s*'([^']+)'/);
@@ -464,157 +742,181 @@ async function resolveVixSrc(tmdbId, parsed) {
       type: "hls",
       headers: safeHeaders({ "User-Agent": USER_AGENT, "Referer": base + "/", "Origin": base }),
       subtitles: [],
-      _priority: 90
+      _priority: 92
     }];
   } catch (e) {
     return [];
   }
 }
 
-// Direct RamoFlix resolver (fast WordPress search -> Servers object -> embed -> HLS/MP4)
+// 3. Direct EgyBeest resolver (search -> CSRF /watch/resolve across all mirror tokens in parallel)
+async function resolveEgyBeestDirect(parsed, metaInfo) {
+  try {
+    if (!metaInfo.titles || metaInfo.titles.length === 0) return [];
+    var q = metaInfo.titles[0];
+    var sr = await firstLivePage([
+      "https://egybeest.com/search?q=" + encodeURIComponent(q),
+      "https://egybeest.cam/search?q=" + encodeURIComponent(q)
+    ], 2800);
+    if (!sr || !sr.text) return [];
+    var base = new URL(sr.url).origin;
+    var target = findBestSearchLink(sr.text, base, metaInfo, parsed);
+    if (!target) return [];
+    var pr = await safeTextFetch(target, { headers: { Referer: base + "/" }, timeoutMs: 3200 });
+    if (!pr || !pr.text) return [];
+    if (parsed.type !== "movie" && parsed.episode != null) {
+      var epUrl = findMatchingEpisodeUrl(pr.text, pr.url || target, parsed.season, parsed.episode);
+      if (epUrl && epUrl !== target) {
+        pr = await safeTextFetch(epUrl, { headers: { Referer: target }, timeoutMs: 3200 });
+        if (!pr || !pr.text) return [];
+      }
+    }
+    var watchHtml = pr.text;
+    var watchUrl = pr.url || target;
+    var cookie = pr.cookie || "";
+    if (watchHtml.indexOf("watchResolveKey") === -1) {
+      var wm = watchHtml.match(/<a[^>]*href=["'](https?:\/\/[^"']*\/watch\/[^"'?#]+)["']/i);
+      if (wm && wm[1]) {
+        var wr = await safeTextFetch(wm[1], { headers: { Referer: watchUrl }, timeoutMs: 3000 });
+        if (wr && wr.text) {
+          watchHtml = wr.text;
+          watchUrl = wr.url || wm[1];
+          if (wr.cookie) cookie = wr.cookie;
+        }
+      }
+    }
+    var keyM = watchHtml.match(/const\s+watchResolveKey\s*=\s*"([^"]+)"/);
+    var csrfM = watchHtml.match(/const\s+csrfToken\s*=\s*"([^"]+)"/);
+    if (!keyM || !csrfM) return extractDirectMediaFromHtml(watchHtml, watchUrl, "EgyBeest", 88);
+    var resolveM = watchHtml.match(/const\s+resolveUrl\s*=\s*"([^"]+)"/);
+    var resolveEndpoint = resolveM ? resolveM[1].replace(/\\\//g, "/") : (base + "/watch/resolve");
+    var tokens = [];
+    var tokRe = /data-token="([^"]+)"/g;
+    var tm;
+    while ((tm = tokRe.exec(watchHtml)) !== null && tokens.length < 6) {
+      if (tokens.indexOf(tm[1]) === -1) tokens.push(tm[1]);
+    }
+    var postHdrs = Object.assign({
+      "Content-Type": "application/json",
+      "X-CSRF-TOKEN": csrfM[1],
+      "X-Requested-With": "XMLHttpRequest",
+      "Referer": watchUrl,
+      "Origin": base
+    }, cookie ? { "Cookie": cookie } : {});
+
+    return await awaitAllWithin(tokens.map(function (tok, idx) {
+      return safeJsonFetch(resolveEndpoint, {
+        method: "POST",
+        headers: postHdrs,
+        body: JSON.stringify({ key: keyM[1], token: tok }),
+        timeoutMs: 2800
+      }).then(function (j) {
+        if (!j || !j.url) return [];
+        var mu = absUrl(j.url, base);
+        return safeTextFetch(mu, { headers: Object.assign({ Referer: watchUrl }, cookie ? { Cookie: cookie } : {}), timeoutMs: 2800 }).then(function (mr) {
+          if (!mr || !mr.text) return [];
+          var ifr = mr.text.match(/<iframe[^>]*src=["']([^"']+)["']/i);
+          if (!ifr || !ifr[1]) return [];
+          return resolveEmbedToStreams(absUrl(ifr[1], mr.url || mu), mr.url || mu, "EgyBeest", idx + 1, 88);
+        });
+      });
+    }), 4000);
+  } catch (e) {
+    return [];
+  }
+}
+
+// 4. Direct RamoFlix resolver (search -> all Servers JSON + iframe embeds in parallel)
 async function resolveRamoFlixDirect(parsed, metaInfo) {
   try {
     if (!metaInfo.titles || metaInfo.titles.length === 0) return [];
     var base = "https://ramoflix.org";
     var q = metaInfo.titles[0];
-    var sr = await safeTextFetch(base + "/?s=" + encodeURIComponent(q), { headers: { Referer: base + "/" }, timeoutMs: 3600 });
+    var sr = await safeTextFetch(base + "/?s=" + encodeURIComponent(q), { headers: { Referer: base + "/" }, timeoutMs: 3000 });
     if (!sr || !sr.text) return [];
-    var linkRe = /<a\b[^>]*?href=["'](https?:\/\/[^"']*ramoflix[^"']+\/)["'][^>]*>([\s\S]*?)<\/a>/gi;
-    var target = null;
-    var bestSc = 0;
-    var m;
-    while ((m = linkRe.exec(sr.text)) !== null) {
-      var u = m[1];
-      if (/\/(?:category|tag|genre|page|wp-|author)\//i.test(u)) continue;
-      var txt = m[2].replace(/<[^>]+>/g, " ").trim();
-      var sc = Math.max(getScore(txt, q), getScore(decodeURIComponent(u), q));
-      if (sc > bestSc) { bestSc = sc; target = u; }
-    }
-    if (!target || bestSc < 60) return [];
-    var pr = await safeTextFetch(target, { headers: { Referer: base + "/" }, timeoutMs: 3800 });
+    var target = findBestSearchLink(sr.text, base, metaInfo, parsed);
+    if (!target) return [];
+    var pr = await safeTextFetch(target, { headers: { Referer: base + "/" }, timeoutMs: 3200 });
     if (!pr || !pr.text) return [];
+    if (parsed.type !== "movie" && parsed.episode != null) {
+      var epUrl = findMatchingEpisodeUrl(pr.text, pr.url || target, parsed.season, parsed.episode);
+      if (epUrl && epUrl !== target) {
+        pr = await safeTextFetch(epUrl, { headers: { Referer: target }, timeoutMs: 3200 });
+        if (!pr || !pr.text) return [];
+        target = pr.url || epUrl;
+      }
+    }
     var embeds = [];
     var srvM = pr.text.match(/var\s+Servers\s*=\s*(\{[\s\S]*?\});/i);
     if (srvM) {
       try {
         var obj = JSON.parse(srvM[1]);
         for (var k in obj) {
-          if (obj[k] && /^https?:\/\//i.test(obj[k])) embeds.push({ label: k, url: obj[k] });
+          if (obj[k] && /^https?:\/\//i.test(obj[k])) embeds.push(obj[k]);
         }
       } catch (e) {}
     }
-    var ifrRe = /<iframe[^>]*src=["'](https?:\/\/[^"']+)["']/gi;
-    var im;
-    while ((im = ifrRe.exec(pr.text)) !== null && embeds.length < 4) {
-      if (!/youtube|google|facebook|twitter|ads/i.test(im[1])) embeds.push({ label: "Server", url: im[1] });
+    var extraEmbeds = collectEmbedUrls(pr.text, target);
+    for (var ei = 0; ei < extraEmbeds.length; ei++) {
+      if (embeds.indexOf(extraEmbeds[ei]) === -1) embeds.push(extraEmbeds[ei]);
     }
-    var out = [];
-    var resolved = await Promise.all(embeds.slice(0, 3).map(function (emb) {
-      return safeTextFetch(emb.url, { headers: { Referer: target }, timeoutMs: 3200 }).then(function (er) {
-        if (!er || !er.text) return [];
-        var media = er.text.match(/https?:\/\/[^"'\\\s<>]+?\.(?:m3u8|mp4)(?:\?[^"'\\\s<>]*)?/gi) || [];
-        var list = [];
-        for (var mi = 0; mi < media.length && list.length < 2; mi++) {
-          var mu = media[mi].replace(/\\\//g, "/");
-          if (/trailer|promo|sample|ads|v\.mp4/i.test(mu)) continue;
-          var qLbl = detectQuality(mu);
-          var isHls = mu.toLowerCase().indexOf(".m3u8") !== -1;
-          var refOrigin = "";
-          try { refOrigin = new URL(emb.url).origin; } catch (e) {}
-          list.push({
-            name: "RamoFlix " + qLbl,
-            title: "RamoFlix \u2022 " + emb.label + " (" + (isHls ? "HLS" : "MP4") + ")",
-            url: mu,
-            quality: qLbl,
-            language: "ar",
-            provider: PROVIDER_ID,
-            type: isHls ? "hls" : "mp4",
-            headers: safeHeaders(Object.assign({ "User-Agent": USER_AGENT, "Referer": emb.url }, refOrigin ? { "Origin": refOrigin } : {})),
-            subtitles: [],
-            _priority: 82
-          });
-        }
-        return list;
-      });
-    }));
-    for (var ri = 0; ri < resolved.length; ri++) {
-      for (var rj = 0; rj < resolved[ri].length; rj++) out.push(resolved[ri][rj]);
-    }
-    return out;
+    return await awaitAllWithin(embeds.slice(0, 6).map(function (emb, idx) {
+      return resolveEmbedToStreams(emb, target, "RamoFlix", idx + 1, 84);
+    }), 3500);
   } catch (e) {
     return [];
   }
 }
 
-// Direct Akwam resolver (fast search -> movie/episode -> direct MP4/HLS)
+// 5. Direct Akwam resolver (parallel domain probe -> strict match -> all watch/download qualities)
 async function resolveAkwamDirect(parsed, metaInfo) {
   try {
     if (!metaInfo.titles || metaInfo.titles.length === 0) return [];
-    var domains = ["https://akwam.ss", "https://akwam.live", "https://ak.sv"];
     var q = metaInfo.titles[0];
-    var sr = null;
-    var base = domains[0];
-    for (var di = 0; di < domains.length; di++) {
-      sr = await safeTextFetch(domains[di] + "/search?q=" + encodeURIComponent(q), { headers: { Referer: domains[di] + "/" }, timeoutMs: 2800 });
-      if (sr && sr.text) { base = domains[di]; break; }
-    }
+    var sr = await firstLivePage([
+      "https://akwam.ss/search?q=" + encodeURIComponent(q),
+      "https://akwam.live/search?q=" + encodeURIComponent(q),
+      "https://ak.sv/search?q=" + encodeURIComponent(q)
+    ], 2800);
     if (!sr || !sr.text) return [];
-    var wantPath = parsed.type === "movie" ? "/movie/" : "/series/";
+    var base = new URL(sr.url).origin;
+    var wantSeg = parsed.type === "movie" ? "/movie/" : "/series/";
     var linkRe = /<a\b[^>]*?href=["'](https?:\/\/[^"']+\/(?:movie|series)\/\d+\/[^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi;
     var target = null;
     var bestSc = 0;
     var m;
     while ((m = linkRe.exec(sr.text)) !== null) {
-      if (m[1].indexOf(wantPath) === -1) continue;
+      if (m[1].indexOf(wantSeg) === -1) continue;
       var txt = m[2].replace(/<[^>]+>/g, " ").trim();
-      var sc = Math.max(getScore(txt, q), getScore(decodeURIComponent(m[1]), q));
+      var sc = scoreStrictCandidate(txt, m[1], metaInfo, parsed);
       if (sc > bestSc) { bestSc = sc; target = m[1]; }
     }
-    if (!target || bestSc < 55) return [];
-    var pr = await safeTextFetch(target, { headers: { Referer: base + "/" }, timeoutMs: 3400 });
+    if (!target) return [];
+    var pr = await safeTextFetch(target, { headers: { Referer: base + "/" }, timeoutMs: 3000 });
     if (!pr || !pr.text) return [];
     var watchUrl = target;
     if (parsed.type !== "movie" && parsed.episode != null) {
-      var epRe = new RegExp('<a\\b[^>]*?href=["\']([^"\']*\\/episode\\/\\d+\\/[^"\']+)["\'][^>]*>[\\s\\S]*?(?:الحلقة|حلقة|ep(?:isode)?)\\s*0*' + parsed.episode + '(?!\\d)', "i");
-      var em = pr.text.match(epRe);
-      if (em && em[1]) {
-        watchUrl = absUrl(em[1], base);
-        pr = await safeTextFetch(watchUrl, { headers: { Referer: target }, timeoutMs: 3400 });
-        if (!pr || !pr.text) return [];
-      }
+      var epUrl = findMatchingEpisodeUrl(pr.text, pr.url || target, parsed.season, parsed.episode);
+      if (!epUrl) return [];
+      watchUrl = epUrl;
+      pr = await safeTextFetch(watchUrl, { headers: { Referer: target }, timeoutMs: 3000 });
+      if (!pr || !pr.text) return [];
     }
     var watchLinks = [];
     var wlRe = /href=["'](https?:\/\/[^"']*\/(?:watch|link)\/\d+[^"']*)["']/gi;
     var wm;
-    while ((wm = wlRe.exec(pr.text)) !== null && watchLinks.length < 3) {
+    while ((wm = wlRe.exec(pr.text)) !== null && watchLinks.length < 5) {
       if (watchLinks.indexOf(wm[1]) === -1) watchLinks.push(wm[1]);
     }
-    var out = [];
     var pages = await Promise.all(watchLinks.map(function (wl) {
-      return safeTextFetch(wl, { headers: { Referer: watchUrl }, timeoutMs: 3200 });
+      return safeTextFetch(wl, { headers: { Referer: watchUrl }, timeoutMs: 2800 });
     }));
+    var out = [];
     for (var pi = 0; pi < pages.length; pi++) {
       var pg = pages[pi];
       if (!pg || !pg.text) continue;
-      var media = pg.text.match(/https?:\/\/[^"'\\\s<>]+?\.(?:mp4|m3u8)(?:\?[^"'\\\s<>]*)?/gi) || [];
-      for (var mi = 0; mi < media.length; mi++) {
-        var mu = media[mi].replace(/\\\//g, "/");
-        if (/trailer|promo|sample|ads|v\.mp4/i.test(mu)) continue;
-        var qLbl = detectQuality(mu);
-        var isHls = mu.toLowerCase().indexOf(".m3u8") !== -1;
-        out.push({
-          name: "Akwam " + qLbl,
-          title: "Akwam \u2022 " + qLbl + " (" + (isHls ? "HLS" : "MP4") + ")",
-          url: mu,
-          quality: qLbl,
-          language: "ar",
-          provider: PROVIDER_ID,
-          type: isHls ? "hls" : "mp4",
-          headers: safeHeaders({ "User-Agent": USER_AGENT, "Referer": pg.url || base + "/" }),
-          subtitles: [],
-          _priority: 85
-        });
-      }
+      var found = extractDirectMediaFromHtml(pg.text, pg.url || base + "/", "Akwam", 87);
+      for (var fi = 0; fi < found.length; fi++) out.push(found[fi]);
     }
     return out;
   } catch (e) {
@@ -622,14 +924,66 @@ async function resolveAkwamDirect(parsed, metaInfo) {
   }
 }
 
-// Arabic Nuvio Live Addon Worker — resolves MySeed, Akwam, 3isk, EgyBeest, AlooyTv, QDrama,
-// RamoFlix, FlixMomo, EgyBet, Aflaam, ShahidWbas, Krmzy, LodyNet & cross-source fallbacks in one call
-async function resolveFromWorker(parsed, metaInfo) {
+// 6. Generic parallel Arabic CMS resolver (MySeed, 3isk, FaselHD, MyCima, Shahid4U, Aflaam, TukTukCima, Krmzy, LodyNet, EgyBet)
+async function resolveGenericArabicSite(site, parsed, metaInfo) {
+  try {
+    if (!metaInfo.titles || metaInfo.titles.length === 0) return [];
+    var q = metaInfo.titles[0];
+    var searchUrls = site.domains.map(function (d) {
+      return d.replace(/\/+$/, "") + site.search.replace("{q}", encodeURIComponent(q));
+    });
+    var sr = await firstLivePage(searchUrls, 2600);
+    if (!sr || !sr.text) return [];
+    var base = new URL(sr.url).origin;
+    var target = findBestSearchLink(sr.text, base, metaInfo, parsed);
+    if (!target) return [];
+    var pr = await safeTextFetch(target, { headers: { Referer: base + "/" }, timeoutMs: 2800 });
+    if (!pr || !pr.text) return [];
+    var pageUrl = pr.url || target;
+    if (parsed.type !== "movie" && parsed.episode != null) {
+      var pathDecoded = safeDecode(pageUrl);
+      var alreadyEp = new RegExp("(?:الحلقة|الحلقه|حلقة|حلقه|episodes?|eps|ep)[\\s\\-_.:/#]*0*" + parsed.episode + "(?!\\d)", "i").test(pathDecoded);
+      if (!alreadyEp) {
+        var epUrl = findMatchingEpisodeUrl(pr.text, pageUrl, parsed.season, parsed.episode);
+        if (!epUrl) return [];
+        pr = await safeTextFetch(epUrl, { headers: { Referer: pageUrl }, timeoutMs: 2800 });
+        if (!pr || !pr.text) return [];
+        pageUrl = pr.url || epUrl;
+      }
+    }
+    var html = pr.text;
+    // Follow /watch/ or ?do=watch sub-page if present (MySeed, Aflaam, 3isk, Shahid4U...)
+    var wLinkM = html.match(/<a[^>]*href=["'](https?:\/\/[^"']*\/watch\/[^"'?#]*|[^"']*do=watch[^"']*)["']/i);
+    if (wLinkM && wLinkM[1]) {
+      var wUrl = absUrl(wLinkM[1], pageUrl);
+      if (wUrl && wUrl !== pageUrl) {
+        var wr = await safeTextFetch(wUrl, { headers: { Referer: pageUrl }, timeoutMs: 2800 });
+        if (wr && wr.text) {
+          html = wr.text + "\n" + html;
+          pageUrl = wr.url || wUrl;
+        }
+      }
+    }
+    var direct = extractDirectMediaFromHtml(html, pageUrl, site.label, site.prio);
+    var embeds = collectEmbedUrls(html, pageUrl);
+    var embedStreams = embeds.length > 0
+      ? await awaitAllWithin(embeds.slice(0, 5).map(function (emb, idx) {
+          return resolveEmbedToStreams(emb, pageUrl, site.label, idx + 1, site.prio);
+        }), 3000)
+      : [];
+    return direct.concat(embedStreams);
+  } catch (e) {
+    return [];
+  }
+}
+
+// 7. Arabic Nuvio Live Addon Worker — searches ALL 45+ synced catalogs simultaneously at edge speed
+async function resolveFromWorker(parsed, imdbOverride) {
   try {
     var workerBase = getWorkerBase();
     var targetId = parsed.rawId;
     if (/^\d+$/.test(parsed.baseId)) {
-      var idHead = metaInfo.imdbId || ("tmdb:" + parsed.baseId);
+      var idHead = imdbOverride || ("tmdb:" + parsed.baseId);
       targetId = parsed.type === "movie" ? idHead : (idHead + ":" + (parsed.season || 1) + ":" + (parsed.episode || 1));
     } else if (parsed.type !== "movie" && parsed.episode != null && targetId.indexOf(":") === -1 && !/_s\d+e\d+$/i.test(targetId)) {
       targetId = parsed.baseId + ":" + (parsed.season || 1) + ":" + parsed.episode;
@@ -671,7 +1025,7 @@ async function resolveFromWorker(parsed, metaInfo) {
         type: isHls ? "hls" : "mp4",
         headers: safeHeaders(Object.assign({ "User-Agent": USER_AGENT }, reqHdrs)),
         subtitles: subs,
-        _priority: 80
+        _priority: 85
       });
     }
     return out;
@@ -689,41 +1043,60 @@ async function getStreams(tmdbId, mediaType, season, episode) {
     var cached = STREAM_CACHE[cacheKey];
     if (cached && (Date.now() - cached.t) < 120000) return cached.streams;
 
-    var metaInfo = await resolveTmdbMetadata(parsed);
     var tasks = [];
+    var isBareNumericTmdb = /^\d+$/.test(parsed.baseId);
+    var earlyTmdbMatch = parsed.baseId.match(/^(?:tmdb:|cinebymom_)?(\d+)$/i);
+    var vixLaunchedEarly = false;
 
-    // 1. Direct Iraqi Local-IP sources (Cinemana + CEE)
+    // ZERO-WATERFALL TRACK A (t = 0ms): Immediately launch Worker & known-ID resolvers without waiting on TMDB!
+    if (!isBareNumericTmdb) {
+      tasks.push(resolveFromWorker(parsed, null));
+    }
+    if (earlyTmdbMatch) {
+      vixLaunchedEarly = true;
+      tasks.push(resolveVixSrc(earlyTmdbMatch[1], parsed));
+    }
     if (parsed.baseId.indexOf("cine_") === 0) {
       var cNb = parsed.baseId.slice(5).replace(/^cinemana-/, "");
-      tasks.push(resolveShabakaty(DEFAULT_CINEMANA_URL, "Cinemana \uD83C\uDDEE\uD83C\uDDF6", parsed, metaInfo, cNb));
+      tasks.push(resolveShabakaty(DEFAULT_CINEMANA_URL, "Cinemana \uD83C\uDDEE\uD83C\uDDF6", parsed, { titles: [] }, cNb));
     } else if (parsed.baseId.indexOf("cee_") === 0) {
       var eNb = parsed.baseId.slice(4).replace(/^cee-/, "");
-      tasks.push(resolveShabakaty(DEFAULT_CEE_URL, "CEE \uD83C\uDDEE\uD83C\uDDF6", parsed, metaInfo, eNb));
-    } else if (metaInfo.imdbId || metaInfo.titles.length > 0) {
-      tasks.push(resolveShabakaty(DEFAULT_CINEMANA_URL, "Cinemana \uD83C\uDDEE\uD83C\uDDF6", parsed, metaInfo, null));
-      tasks.push(resolveShabakaty(DEFAULT_CEE_URL, "CEE \uD83C\uDDEE\uD83C\uDDF6", parsed, metaInfo, null));
+      tasks.push(resolveShabakaty(DEFAULT_CEE_URL, "CEE \uD83C\uDDEE\uD83C\uDDF6", parsed, { titles: [] }, eNb));
     }
 
-    // 2. Direct VixSrc (1080p HLS multi-audio + subtitles)
-    if (metaInfo.tmdbId) {
-      tasks.push(resolveVixSrc(metaInfo.tmdbId, parsed));
-    }
+    // ZERO-WATERFALL TRACK B (t = 0ms): Fetch English + Arabic TMDB metadata and immediately fan out to ALL sources!
+    tasks.push(
+      resolveTmdbMetadata(parsed).then(function (metaInfo) {
+        var fanout = [];
+        if (isBareNumericTmdb) {
+          fanout.push(resolveFromWorker(parsed, metaInfo.imdbId));
+        }
+        if (!vixLaunchedEarly && metaInfo.tmdbId) {
+          fanout.push(resolveVixSrc(metaInfo.tmdbId, parsed));
+        }
+        if (parsed.baseId.indexOf("cine_") !== 0 && parsed.baseId.indexOf("cee_") !== 0 && (metaInfo.imdbId || metaInfo.titles.length > 0)) {
+          fanout.push(resolveShabakaty(DEFAULT_CINEMANA_URL, "Cinemana \uD83C\uDDEE\uD83C\uDDF6", parsed, metaInfo, null));
+          fanout.push(resolveShabakaty(DEFAULT_CEE_URL, "CEE \uD83C\uDDEE\uD83C\uDDF6", parsed, metaInfo, null));
+        }
+        if (metaInfo.titles.length > 0) {
+          fanout.push(resolveEgyBeestDirect(parsed, metaInfo));
+          fanout.push(resolveAkwamDirect(parsed, metaInfo));
+          fanout.push(resolveRamoFlixDirect(parsed, metaInfo));
+          for (var si = 0; si < DIRECT_CMS_SITES.length; si++) {
+            fanout.push(resolveGenericArabicSite(DIRECT_CMS_SITES[si], parsed, metaInfo));
+          }
+        }
+        return awaitAllWithin(fanout, 7600);
+      })
+    );
 
-    // 3. Direct Arabic web scrapers (Akwam + RamoFlix)
-    if (metaInfo.titles.length > 0) {
-      tasks.push(resolveAkwamDirect(parsed, metaInfo));
-      tasks.push(resolveRamoFlixDirect(parsed, metaInfo));
-    }
-
-    // 4. Unified Arabic Nuvio Worker (40+ synced Arabic catalogs + cross-source fallbacks)
-    tasks.push(resolveFromWorker(parsed, metaInfo));
-
-    var all = await settleAllSources(tasks, 3, 2200, 8500);
+    // Wait for ALL concurrent sources to complete (up to 8.2s ceiling) — no premature cut-off!
+    var all = await awaitAllWithin(tasks, 8200);
     var seen = {};
     var deduped = [];
     for (var i = 0; i < all.length; i++) {
       var item = all[i];
-      if (!item || !item.url || seen[item.url]) continue;
+      if (!item || !item.url || seen[item.url] || isJunkMedia(item.url)) continue;
       seen[item.url] = true;
       deduped.push(item);
     }

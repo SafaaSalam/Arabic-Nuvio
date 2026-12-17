@@ -267,6 +267,16 @@ function stripBoilerplateTitle(raw) {
     .trim();
 }
 
+function extractOrigin(u) {
+  var m = String(u || "").match(/^(https?:\/\/[^/?#]+)/i);
+  return m ? m[1] : "";
+}
+
+function extractHostname(u) {
+  var m = String(u || "").match(/^https?:\/\/([^/?#:]+)/i);
+  return m ? m[1].toLowerCase().replace(/^www\./, "") : "";
+}
+
 function absUrl(href, base) {
   var h = String(href || "").trim();
   if (!h) return "";
@@ -324,8 +334,7 @@ function extractDirectMediaFromHtml(html, refererUrl, sourceLabel, prio) {
   var matches = combined.match(/https?:\/\/[^"'\\\s<>]+?\.(?:m3u8|mp4)(?:\?[^"'\\\s<>]*)?/gi) || [];
   var out = [];
   var seen = {};
-  var refOrigin = "";
-  try { refOrigin = new URL(refererUrl).origin; } catch (e) {}
+  var refOrigin = extractOrigin(refererUrl);
   for (var i = 0; i < matches.length; i++) {
     var mu = matches[i].replace(/\\\//g, "/");
     if (seen[mu] || isJunkMedia(mu)) continue;
@@ -375,7 +384,8 @@ async function resolveEmbedToStreams(embUrl, refererUrl, sourceLabel, serverIdx,
   var doodM = er.text.match(/\/pass_md5\/[^'"\s]+/);
   if (doodM) {
     try {
-      var orig = new URL(finalEmb).origin;
+      var orig = extractOrigin(finalEmb);
+      if (!orig) throw new Error("No origin");
       var db = await safeTextFetch(orig + doodM[0], { headers: { Referer: finalEmb }, timeoutMs: 2500 });
       if (db && /^https?:\/\//i.test(db.text.trim())) {
         var tok = doodM[0].split("/").pop();
@@ -535,16 +545,14 @@ function findBestSearchLink(html, baseOrigin, metaInfo, parsed) {
   var re = /<a\b[^>]*?href=["'](https?:\/\/[^"'#]+|\/[^"'#]+)["'][^>]*>([\s\S]*?)<\/a>/gi;
   var bestUrl = null;
   var bestScore = 0;
-  var host = "";
-  try { host = new URL(baseOrigin).hostname.replace(/^www\./, ""); } catch (e) {}
+  var host = extractHostname(baseOrigin);
   var m;
   while ((m = re.exec(html)) !== null) {
     var u = absUrl(m[1], baseOrigin);
     if (!u) continue;
-    try {
-      var uh = new URL(u).hostname.replace(/^www\./, "");
-      if (host && uh.split(".").slice(-2).join(".") !== host.split(".").slice(-2).join(".")) continue;
-    } catch (e2) { continue; }
+    var uh = extractHostname(u);
+    if (!uh) continue;
+    if (host && uh.split(".").slice(-2).join(".") !== host.split(".").slice(-2).join(".")) continue;
     if (/\/(?:category|tag|genre|actor|cast|director|year|page|search|login|register|wp-admin|wp-content|author|feed)(?:\/|\?|$)/i.test(u)) continue;
     var txt = m[2].replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
     var sc = scoreStrictCandidate(txt, u, metaInfo, parsed);
@@ -560,8 +568,7 @@ function findMatchingEpisodeUrl(html, pageUrl, season, episode) {
   var wantEp = parseInt(episode, 10);
   var wantSn = parseInt(season, 10) || 1;
   if (isNaN(wantEp)) return null;
-  var host = "";
-  try { host = new URL(pageUrl).hostname.replace(/^www\./, ""); } catch (e) {}
+  var host = extractHostname(pageUrl);
   var epRe = /(?:الحلقة|الحلقه|حلقة|حلقه|episodes?|eps|ep)[\s\-_.:/#]*0*(\d{1,4})(?!\d)/i;
   var sxRe = /(?:^|[^a-z])s0*(\d{1,2})[\s._-]*(?:eps?|e)0*(\d{1,4})(?!\d)/i;
   var snRe = /(?:الموسم|موسم|الجزء|جزء|season)[\s\-_.:/]*0*(\d{1,2})(?!\d)/i;
@@ -571,10 +578,9 @@ function findMatchingEpisodeUrl(html, pageUrl, season, episode) {
   while ((m = re.exec(html)) !== null) {
     var u = absUrl(m[1], pageUrl);
     if (!u) continue;
-    try {
-      var uh = new URL(u).hostname.replace(/^www\./, "");
-      if (host && uh.split(".").slice(-2).join(".") !== host.split(".").slice(-2).join(".")) continue;
-    } catch (e2) { continue; }
+    var uh = extractHostname(u);
+    if (!uh) continue;
+    if (host && uh.split(".").slice(-2).join(".") !== host.split(".").slice(-2).join(".")) continue;
     var pathStr = safeDecode(u).replace(/^https?:\/\/[^/]+/i, "");
     var txt = m[2].replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
     var ep = null;
@@ -759,7 +765,8 @@ async function resolveEgyBeestDirect(parsed, metaInfo) {
       "https://egybeest.cam/search?q=" + encodeURIComponent(q)
     ], 2800);
     if (!sr || !sr.text) return [];
-    var base = new URL(sr.url).origin;
+    var base = extractOrigin(sr.url);
+    if (!base) return [];
     var target = findBestSearchLink(sr.text, base, metaInfo, parsed);
     if (!target) return [];
     var pr = await safeTextFetch(target, { headers: { Referer: base + "/" }, timeoutMs: 3200 });
@@ -879,7 +886,8 @@ async function resolveAkwamDirect(parsed, metaInfo) {
       "https://ak.sv/search?q=" + encodeURIComponent(q)
     ], 2800);
     if (!sr || !sr.text) return [];
-    var base = new URL(sr.url).origin;
+    var base = extractOrigin(sr.url);
+    if (!base) return [];
     var wantSeg = parsed.type === "movie" ? "/movie/" : "/series/";
     var linkRe = /<a\b[^>]*?href=["'](https?:\/\/[^"']+\/(?:movie|series)\/\d+\/[^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi;
     var target = null;
@@ -934,7 +942,8 @@ async function resolveGenericArabicSite(site, parsed, metaInfo) {
     });
     var sr = await firstLivePage(searchUrls, 2600);
     if (!sr || !sr.text) return [];
-    var base = new URL(sr.url).origin;
+    var base = extractOrigin(sr.url);
+    if (!base) return [];
     var target = findBestSearchLink(sr.text, base, metaInfo, parsed);
     if (!target) return [];
     var pr = await safeTextFetch(target, { headers: { Referer: base + "/" }, timeoutMs: 2800 });

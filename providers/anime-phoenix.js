@@ -363,8 +363,8 @@ function findEpisodeUrl(html, baseUrl, season, episode) {
     return null;
   };
   var sxeRe = /(?:^|[^a-z])s0*(\d{1,2})[\s._-]*(?:eps?|e)0*(\d{1,4})(?!\d)/i;
-  var host = "";
-  try { host = new URL(baseUrl).hostname.replace(/^www\./, ""); } catch (e) {}
+  var hm = String(baseUrl || "").match(/^https?:\/\/([^\/?#:]+)/i);
+  var host = hm ? hm[1].toLowerCase().replace(/^www\./, "") : "";
   var best = null;
   var re = /<a\b[^>]*?href=["']([^"'#]+)["'][^>]*>([\s\S]*?)<\/a>/gi;
   var m;
@@ -419,9 +419,9 @@ function siteKey(hostname) {
 
 function sameSite(pageHost, href) {
   if (!pageHost) return true;
-  var hrefHost = "";
-  try { hrefHost = new URL(href).hostname; } catch (e) { return false; }
-  return siteKey(pageHost) === siteKey(hrefHost);
+  var hm = String(href || "").match(/^https?:\/\/([^\/?#:]+)/i);
+  if (!hm) return false;
+  return siteKey(pageHost) === siteKey(hm[1]);
 }
 
 // Picks the search result whose title/URL best matches one of the wanted titles.
@@ -429,8 +429,8 @@ function sameSite(pageHost, href) {
 // With no match at all it returns null (a wrong show is worse than no result), except when the
 // search returned exactly one candidate.
 function pickBestSearchResult(html, pageUrl, titles) {
-  var host = "";
-  try { host = new URL(pageUrl).hostname; } catch (e) {}
+  var hm = String(pageUrl || "").match(/^https?:\/\/([^\/?#:]+)/i);
+  var host = hm ? hm[1] : "";
   var norm = function (s) { return safeDecodeUri(String(s || "")).toLowerCase().replace(/[^a-z0-9\u0600-\u06ff]+/g, " ").trim(); };
   var wanted = [];
   for (var t = 0; t < titles.length; t++) { var n = norm(titles[t]); if (n.length > 1) wanted.push(n); }
@@ -1122,8 +1122,8 @@ async function getStreams(tmdbId, mediaType, season, episode) {
       seen[item.url] = true;
       var isHls = item.url.indexOf(".m3u8") !== -1;
       var refUrl = item.referer || finalPageUrl;
-      var refOrigin = "";
-      try { refOrigin = new URL(refUrl).origin; } catch (e) {}
+      var origM2 = String(refUrl || "").match(/^(https?:\/\/[^\/?#]+)/i);
+      var refOrigin = origM2 ? origM2[1] : "";
       var streamHdrs = {
         "User-Agent": USER_AGENT,
         "Referer": refUrl

@@ -1612,8 +1612,8 @@ async function getStreams(tmdbId, mediaType, season, episode) {
       seen[item.url] = true;
       var isHls = item.url.indexOf(".m3u8") !== -1;
       var refUrl = item.referer || finalPageUrl;
-      var refOrigin = "";
-      try { refOrigin = new URL(refUrl).origin; } catch (e) {}
+      var origM2 = String(refUrl || "").match(/^(https?:\\/\\/[^\\/?#]+)/i);
+      var refOrigin = origM2 ? origM2[1] : "";
       var streamHdrs = {
         "User-Agent": USER_AGENT,
         "Referer": refUrl

@@ -36,10 +36,13 @@ function encodeHeaderUrl(url) {
   if (!s) return s;
   var out = "";
   for (var i = 0; i < s.length; i++) {
-    if (s.charCodeAt(i) <= 0x7F) {
+    var code = s.charCodeAt(i);
+    if (code < 0x20 || code === 0x7F) continue;
+    if (code <= 0x7E) {
       out += s.charAt(i);
       continue;
     }
+    // Collect the whole non-ASCII run so surrogate pairs are encoded correctly.
     var run = "";
     while (i < s.length && s.charCodeAt(i) > 0x7F) {
       run += s.charAt(i);
@@ -51,11 +54,12 @@ function encodeHeaderUrl(url) {
   return out;
 }
 
+// Never lets a raw non-ASCII or control char reach fetch() or ExoPlayer/OkHttp headers.
 function safeHeaders(extraHeaders) {
   var headers = Object.assign({}, extraHeaders || {});
   for (var key in headers) {
     if (!Object.prototype.hasOwnProperty.call(headers, key)) continue;
-    if (typeof headers[key] === "string" && headers[key].indexOf("http") !== -1) {
+    if (typeof headers[key] === "string") {
       headers[key] = encodeHeaderUrl(headers[key]);
     }
   }
@@ -132,7 +136,7 @@ async function safeTextFetch(url, options) {
       "User-Agent": USER_AGENT,
       "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
     }, opts.headers || {}));
-    var res = await fetchWithTimeout(url, {
+    var res = await fetchWithTimeout(encodeHeaderUrl(url), {
       method: opts.method || "GET",
       headers: headers,
       body: opts.body
@@ -152,7 +156,7 @@ async function safeJsonFetch(url, options) {
       "User-Agent": USER_AGENT,
       "Accept": "application/json, text/plain, */*"
     }, opts.headers || {}));
-    var res = await fetchWithTimeout(url, {
+    var res = await fetchWithTimeout(encodeHeaderUrl(url), {
       method: opts.method || "GET",
       headers: headers,
       body: opts.body
@@ -562,7 +566,7 @@ async function flixmomoStreams(rawId, mediaType, season, episode) {
     language: "en",
     provider: PROVIDER_ID,
     type: "hls",
-    headers: { "User-Agent": USER_AGENT, "Referer": base + "/", "Origin": base },
+    headers: safeHeaders({ "User-Agent": USER_AGENT, "Referer": base + "/", "Origin": base }),
     subtitles: []
   }];
 }

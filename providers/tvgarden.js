@@ -33,14 +33,47 @@ function getTmdbKey() {
   return DEFAULT_TMDB_API_KEY;
 }
 
+function encodeHeaderUrl(url) {
+  var s = String(url || "");
+  if (!s) return s;
+  var out = "";
+  for (var i = 0; i < s.length; i++) {
+    var code = s.charCodeAt(i);
+    if (code < 0x20 || code === 0x7F) continue;
+    if (code <= 0x7E) {
+      out += s.charAt(i);
+      continue;
+    }
+    var run = "";
+    while (i < s.length && s.charCodeAt(i) > 0x7F) {
+      run += s.charAt(i);
+      i++;
+    }
+    i--;
+    out += encodeURIComponent(run).toUpperCase();
+  }
+  return out;
+}
+
+function safeHeaders(extraHeaders) {
+  var headers = Object.assign({}, extraHeaders || {});
+  for (var key in headers) {
+    if (!Object.prototype.hasOwnProperty.call(headers, key)) continue;
+    if (typeof headers[key] === "string") {
+      headers[key] = encodeHeaderUrl(headers[key]);
+    }
+  }
+  return headers;
+}
+
 async function safeTextFetch(url, options) {
   try {
     var opts = options || {};
-    var headers = Object.assign({
+    var headers = safeHeaders(Object.assign({
       "User-Agent": USER_AGENT,
       "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
-    }, opts.headers || {});
-    var res = await fetch(url, {
+    }, opts.headers || {}));
+    var res = await fetch(encodeHeaderUrl(url), {
       method: opts.method || "GET",
       headers: headers,
       body: opts.body
@@ -56,11 +89,11 @@ async function safeTextFetch(url, options) {
 async function safeJsonFetch(url, options) {
   try {
     var opts = options || {};
-    var headers = Object.assign({
+    var headers = safeHeaders(Object.assign({
       "User-Agent": USER_AGENT,
       "Accept": "application/json, text/plain, */*"
-    }, opts.headers || {});
-    var res = await fetch(url, {
+    }, opts.headers || {}));
+    var res = await fetch(encodeHeaderUrl(url), {
       method: opts.method || "GET",
       headers: headers,
       body: opts.body
@@ -526,10 +559,10 @@ async function getStreams(tmdbId, mediaType, season, episode) {
         language: "ar",
         provider: PROVIDER_ID,
         type: isHls ? "hls" : "mp4",
-        headers: {
+        headers: safeHeaders({
           "User-Agent": USER_AGENT,
           "Referer": item.referer || finalPageUrl
-        },
+        }),
         subtitles: []
       });
     }

@@ -1433,10 +1433,29 @@ async function main() {
             } catch (_) {}
           }
           const validList = (Array.isArray(list) ? list : []).filter(x => x && embeds.isValidStreamUrl(x.url));
+          const encodeHeaderValue = (v) => {
+            const s = String(v || "");
+            let out = "";
+            for (let i = 0; i < s.length; i++) {
+              const code = s.charCodeAt(i);
+              if (code < 0x20 || code === 0x7f) continue;
+              if (code <= 0x7e) { out += s[i]; continue; }
+              let run = "";
+              while (i < s.length && s.charCodeAt(i) > 0x7f) { run += s[i]; i++; }
+              i--;
+              out += encodeURIComponent(run).toUpperCase();
+            }
+            return out;
+          };
           const direct = validList.filter(x => !embeds.isExpired(x.url) && !embeds.isIpBound(x.url)).slice(0, 8).map(x => {
             const hdr = x.headers && typeof x.headers === "object" ? Object.assign({}, x.headers) : null;
+            if (hdr) {
+              for (const k of Object.keys(hdr)) {
+                if (typeof hdr[k] === "string") hdr[k] = encodeHeaderValue(hdr[k]);
+              }
+            }
             if (hdr && hdr.Referer && !hdr.Origin) {
-              try { hdr.Origin = new URL(hdr.Referer).origin; } catch (_) {}
+              try { hdr.Origin = encodeHeaderValue(new URL(hdr.Referer).origin); } catch (_) {}
             }
             const out = { name: x.name || `${j.provName}`, title: x.title || j.label, url: x.url };
             if (x.subtitles && x.subtitles.length) out.subtitles = x.subtitles;

@@ -33,10 +33,13 @@ function encodeHeaderUrl(url) {
   if (!s) return s;
   var out = "";
   for (var i = 0; i < s.length; i++) {
-    if (s.charCodeAt(i) <= 0x7F) {
+    var code = s.charCodeAt(i);
+    if (code < 0x20 || code === 0x7F) continue;
+    if (code <= 0x7E) {
       out += s.charAt(i);
       continue;
     }
+    // Collect the whole non-ASCII run so surrogate pairs are encoded correctly.
     var run = "";
     while (i < s.length && s.charCodeAt(i) > 0x7F) {
       run += s.charAt(i);
@@ -48,11 +51,12 @@ function encodeHeaderUrl(url) {
   return out;
 }
 
+// Never lets a raw non-ASCII or control char reach fetch() or ExoPlayer/OkHttp headers.
 function safeHeaders(extraHeaders) {
   var headers = Object.assign({}, extraHeaders || {});
   for (var key in headers) {
     if (!Object.prototype.hasOwnProperty.call(headers, key)) continue;
-    if (typeof headers[key] === "string" && headers[key].indexOf("http") !== -1) {
+    if (typeof headers[key] === "string") {
       headers[key] = encodeHeaderUrl(headers[key]);
     }
   }

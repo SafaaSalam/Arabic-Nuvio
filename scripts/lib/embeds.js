@@ -17,10 +17,31 @@ const QESEN_SERVERS = {
   "pro hd": "https://w.larhu.website/play.php?id={id}",
 };
 
+function encodeHeaderUrl(url) {
+  const s = String(url || "");
+  let out = "";
+  for (let i = 0; i < s.length; i++) {
+    const code = s.charCodeAt(i);
+    if (code < 0x20 || code === 0x7f) continue;
+    if (code <= 0x7e) {
+      out += s[i];
+      continue;
+    }
+    let run = "";
+    while (i < s.length && s.charCodeAt(i) > 0x7f) {
+      run += s[i];
+      i++;
+    }
+    i--;
+    out += encodeURIComponent(run).toUpperCase();
+  }
+  return out;
+}
+
 async function fetchText(url, referer, timeoutMs = 12000) {
   try {
-    const res = await fetch(url, {
-      headers: Object.assign({ "User-Agent": UA, Accept: "text/html,*/*" }, referer ? { Referer: referer } : {}),
+    const res = await fetch(encodeHeaderUrl(url), {
+      headers: Object.assign({ "User-Agent": UA, Accept: "text/html,*/*" }, referer ? { Referer: encodeHeaderUrl(referer) } : {}),
       redirect: "follow",
       signal: AbortSignal.timeout(timeoutMs),
     });
@@ -198,7 +219,7 @@ async function resolvePage(pageUrl, limit = 4) {
     const wPage = await fetchText(watchSub[1], page.url);
     if (wPage) {
       combinedHtml = wPage.text + "\n" + combinedHtml;
-      direct = mediaUrlsIn(wPage.text + unpackAll(wPage.text)).map((u) => ({ url: u, host: "", headers: { "User-Agent": UA, Referer: wPage.url } }));
+      direct = mediaUrlsIn(wPage.text + unpackAll(wPage.text)).map((u) => ({ url: u, host: "", headers: { "User-Agent": UA, Referer: encodeHeaderUrl(wPage.url) } }));
       if (direct.length) return direct;
     }
   }

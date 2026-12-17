@@ -685,14 +685,16 @@ function candidateUrls() {
   return list;
 }
 
-// Nuvio's HTTP stack rejects headers containing raw non-ASCII characters
-// (e.g. "Unexpected char 0x627"), so every URL sent as a header value must be percent-encoded.
+// Nuvio's HTTP stack rejects headers containing raw non-ASCII or control characters
+// (e.g. "Unexpected char 0x645"), so every header value must be ASCII-safe (0x20..0x7E).
 function encodeHeaderUrl(url) {
   var s = String(url || "");
   if (!s) return s;
   var out = "";
   for (var i = 0; i < s.length; i++) {
-    if (s.charCodeAt(i) <= 0x7F) {
+    var code = s.charCodeAt(i);
+    if (code < 0x20 || code === 0x7F) continue;
+    if (code <= 0x7E) {
       out += s.charAt(i);
       continue;
     }
@@ -708,12 +710,12 @@ function encodeHeaderUrl(url) {
   return out;
 }
 
-// Never lets a raw non-ASCII URL reach fetch(): encodes Referer/Home/Origin style header values.
+// Never lets a raw non-ASCII or control char reach fetch() or ExoPlayer/OkHttp headers.
 function safeHeaders(extraHeaders) {
   var headers = Object.assign({}, extraHeaders || {});
   for (var key in headers) {
     if (!Object.prototype.hasOwnProperty.call(headers, key)) continue;
-    if (typeof headers[key] === "string" && headers[key].indexOf("http") !== -1) {
+    if (typeof headers[key] === "string") {
       headers[key] = encodeHeaderUrl(headers[key]);
     }
   }

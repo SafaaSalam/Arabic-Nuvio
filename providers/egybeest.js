@@ -26,6 +26,28 @@ function getTmdbKey() {
   return DEFAULT_TMDB_API_KEY;
 }
 
+function encodeHeaderUrl(url) {
+  var s = String(url || "");
+  if (!s) return s;
+  var out = "";
+  for (var i = 0; i < s.length; i++) {
+    var code = s.charCodeAt(i);
+    if (code < 0x20 || code === 0x7F) continue;
+    if (code <= 0x7E) {
+      out += s.charAt(i);
+      continue;
+    }
+    var run = "";
+    while (i < s.length && s.charCodeAt(i) > 0x7F) {
+      run += s.charAt(i);
+      i++;
+    }
+    i--;
+    out += encodeURIComponent(run).toUpperCase();
+  }
+  return out;
+}
+
 function safeHeaders(obj) {
   var out = {};
   if (!obj) return out;
@@ -33,7 +55,7 @@ function safeHeaders(obj) {
   for (var i = 0; i < keys.length; i++) {
     var k = keys[i];
     if (obj[k] == null) continue;
-    out[k] = String(obj[k]).replace(/[^\x20-\x7E]/g, "");
+    out[k] = typeof obj[k] === "string" ? encodeHeaderUrl(obj[k]) : obj[k];
   }
   return out;
 }
@@ -44,11 +66,12 @@ function decodeIdSlug(slug) {
 }
 
 function fetchWithTimeout(url, options, timeoutMs) {
+  var safeUrl = encodeHeaderUrl(url);
   var opts = options || {};
   var ms = timeoutMs || 4500;
   if (typeof AbortController === "undefined") {
     return Promise.race([
-      fetch(url, opts),
+      fetch(safeUrl, opts),
       new Promise(function (_, reject) { setTimeout(function () { reject(new Error("Timeout")); }, ms); })
     ]);
   }
@@ -57,7 +80,7 @@ function fetchWithTimeout(url, options, timeoutMs) {
     try { controller.abort(); } catch (e) {}
   }, ms);
   var reqOpts = Object.assign({}, opts, { signal: controller.signal });
-  return fetch(url, reqOpts).then(
+  return fetch(safeUrl, reqOpts).then(
     function (res) { clearTimeout(timer); return res; },
     function (err) { clearTimeout(timer); throw err; }
   );

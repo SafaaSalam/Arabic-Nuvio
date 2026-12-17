@@ -133,7 +133,9 @@ function encodeHeaderUrl(url) {
   const s = String(url || "");
   let out = "";
   for (let i = 0; i < s.length; i++) {
-    if (s.charCodeAt(i) <= 0x7f) {
+    const code = s.charCodeAt(i);
+    if (code < 0x20 || code === 0x7f) continue;
+    if (code <= 0x7e) {
       out += s[i];
       continue;
     }
@@ -144,6 +146,16 @@ function encodeHeaderUrl(url) {
     }
     i--;
     out += encodeURIComponent(run).toUpperCase();
+  }
+  return out;
+}
+
+function sanitizeHeaderMap(headers) {
+  if (!headers || typeof headers !== "object") return headers;
+  const out = {};
+  for (const [k, v] of Object.entries(headers)) {
+    if (v == null) continue;
+    out[k] = typeof v === "string" ? encodeHeaderUrl(v) : v;
   }
   return out;
 }
@@ -522,7 +534,7 @@ async function fetchTextSafe(url, referer, timeoutMs = 4500) {
   try {
     const headers = { "User-Agent": UA, Accept: "text/html,*/*", "Accept-Language": "ar,en-US;q=0.9,en;q=0.8" };
     if (referer) headers.Referer = encodeHeaderUrl(referer);
-    const res = await fetchWithTimeout(url, { headers, redirect: "follow" }, timeoutMs);
+    const res = await fetchWithTimeout(encodeHeaderUrl(url), { headers, redirect: "follow" }, timeoutMs);
     if (!res.ok) return null;
     return { text: await res.text(), url: res.url || url, cookie: extractCookieHeader(res.headers) };
   } catch (_) {
@@ -848,7 +860,7 @@ async function resolveEgybeestStreams(html, watchUrl, initialCookie = "") {
   // Only re-fetch watchUrl if we didn't already capture Set-Cookie from the first fetch
   if (!cookie) {
     try {
-      const r0 = await fetchWithTimeout(watchUrl, { headers: { "User-Agent": UA, Referer: `${origin}/` }, redirect: "follow" }, 3500);
+      const r0 = await fetchWithTimeout(encodeHeaderUrl(watchUrl), { headers: { "User-Agent": UA, Referer: encodeHeaderUrl(`${origin}/`) }, redirect: "follow" }, 3500);
       if (r0 && r0.headers) {
         cookie = extractCookieHeader(r0.headers);
         const freshHtml = await r0.text();
@@ -870,7 +882,7 @@ async function resolveEgybeestStreams(html, watchUrl, initialCookie = "") {
     "Content-Type": "application/json",
     "X-CSRF-TOKEN": csrfM[1],
     "X-Requested-With": "XMLHttpRequest",
-    Referer: watchUrl,
+    Referer: encodeHeaderUrl(watchUrl),
     Origin: origin,
     ...(cookie ? { Cookie: cookie } : {}),
   };
@@ -888,7 +900,7 @@ async function resolveEgybeestStreams(html, watchUrl, initialCookie = "") {
       if (!j || !j.url) return [];
       const mu = absUrl(j.url, origin);
       const mr = await fetchWithTimeout(mu, {
-        headers: { "User-Agent": UA, Referer: watchUrl, ...(cookie ? { Cookie: cookie } : {}) },
+        headers: { "User-Agent": UA, Referer: encodeHeaderUrl(watchUrl), ...(cookie ? { Cookie: cookie } : {}) },
         redirect: "follow",
       }, 3200);
       if (!mr || !mr.ok) return [];
@@ -1198,7 +1210,7 @@ async function isStreamPlayable(stream, isLive = false) {
   if (!stream || !stream.url) return Boolean(stream && stream.externalUrl);
   if (stream._verified) return true;
   if (isJunkMediaUrl(stream.url)) return false;
-  const reqHeaders = (stream.behaviorHints && stream.behaviorHints.proxyHeaders && stream.behaviorHints.proxyHeaders.request) || { "User-Agent": UA };
+  const reqHeaders = sanitizeHeaderMap((stream.behaviorHints && stream.behaviorHints.proxyHeaders && stream.behaviorHints.proxyHeaders.request) || { "User-Agent": UA });
   const probeTimeout = isLive ? 850 : 1400;
   try {
     let res = await fetchWithTimeout(stream.url, { method: "HEAD", headers: reqHeaders, redirect: "follow" }, probeTimeout);
@@ -1216,8 +1228,17 @@ async function isStreamPlayable(stream, isLive = false) {
 }
 
 function stripInternalFields(stream) {
-  if (!stream || !stream._verified) return stream;
-  const { _verified, ...clean } = stream;
+  if (!stream || typeof stream !== "object") return stream;
+  const clean = stream._verified ? (({ _verified, ...rest }) => rest)(stream) : { ...stream };
+  if (clean.headers && typeof clean.headers === "object") {
+    clean.headers = sanitizeHeaderMap(clean.headers);
+  }
+  if (clean.behaviorHints && clean.behaviorHints.proxyHeaders && typeof clean.behaviorHints.proxyHeaders === "object") {
+    const ph = { ...clean.behaviorHints.proxyHeaders };
+    if (ph.request && typeof ph.request === "object") ph.request = sanitizeHeaderMap(ph.request);
+    if (ph.response && typeof ph.response === "object") ph.response = sanitizeHeaderMap(ph.response);
+    clean.behaviorHints = { ...clean.behaviorHints, proxyHeaders: ph };
+  }
   return clean;
 }
 

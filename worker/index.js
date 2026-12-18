@@ -780,7 +780,7 @@ async function resolveEmbedPage(embUrl, referer, label, qualityOverride, allowHo
 
 async function expandHlsMaster(item) {
   if (!item || !item.url || !item.url.toLowerCase().includes(".m3u8")) return [item];
-  const res = await fetchTextSafe(item.url, item.referer, 1500);
+  const res = await fetchTextSafe(item.url, item.referer, 3500);
   if (!res || !res.text) return [item];
   if (!res.text.includes("#EXT-X-STREAM-INF")) {
     return res.text.includes("#EXTM3U") ? [{ ...item, _verified: true }] : [item];

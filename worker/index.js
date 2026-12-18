@@ -547,11 +547,17 @@ async function fetchWithTimeout(url, options = {}, timeoutMs = 4500) {
 }
 
 async function fetchJsonSafe(url, timeoutMs = 4000) {
+  if (isHostCircuitOpen(url)) return null;
   try {
     const res = await fetchWithTimeout(url, { headers: { "User-Agent": UA, Accept: "application/json" } }, timeoutMs);
-    if (!res.ok) return null;
+    if (!res.ok) {
+      if (res.status >= 500 || res.status === 403 || res.status === 429) recordHostOutcome(url, false);
+      return null;
+    }
+    recordHostOutcome(url, true);
     return await res.json();
   } catch (_) {
+    recordHostOutcome(url, false);
     return null;
   }
 }
@@ -1633,16 +1639,75 @@ async function searchOtherCatalogSources({ imdbId, titles, year, type, season, e
     }
   });
 
-  return dedupeStreams(await awaitAllWithin(tasks, 7500));
+  return dedupeStreams(await awaitAllWithin(tasks, 12000));
 }
+
+const MYSEED_LIVE_SITE = { id: "myseed", label: "MYSEED", domains: ["https://myseed.sbs", "https://m.myseed.tv"], search: "/find/?word={q}" };
 
 const LIVE_DIRECT_SITES = [
   { id: "egybeest", label: "EGYBEEST", domains: ["https://ayjybist.net", "https://egybeest.com"], search: "/search?s={q}" },
   { id: "shahid4u", label: "SHAHID4U", domains: ["https://shiid4u.here", "https://shahied-4u.net"], search: "/search?s={q}" },
-  { id: "myseed", label: "MYSEED", domains: ["https://myseed.sbs", "https://m.myseed.tv"], search: "/find/?word={q}" },
   { id: "akwam", label: "AKWAM", domains: ["https://akwam.ss"], search: "/search?q={q}" },
   { id: "ramoflix", label: "RAMOFLIX", domains: ["https://ramoflix.org"], search: "/?s={q}" },
 ];
+
+async function resolveSingleLiveArabicSite(site, { titles, year, type, season, episode, onProviderResult }) {
+  const queries = collectUniqueTitles(titles).slice(0, 2);
+  if (queries.length === 0) return [];
+  try {
+    let targetUrl = null;
+    for (const domain of site.domains) {
+      if (isHostCircuitOpen(domain)) continue;
+      for (const q of queries) {
+        const sr = await fetchTextSafe(`${domain}${site.search.replace("{q}", encodeURIComponent(q))}`, `${domain}/`, 4500);
+        if (!sr || !sr.text) continue;
+        const origin = new URL(sr.url || domain).origin;
+        targetUrl = findBestLiveSearchLink(sr.text, origin, titles, year, type);
+        if (targetUrl) break;
+      }
+      if (targetUrl) break;
+    }
+    if (!targetUrl) return [];
+    if (type === "series" && episode != null) {
+      const eps = await scrapeLiveEpisodes(targetUrl, queries[0]);
+      const epMatch = eps.find((e) => e.episode === episode && e.season === (season || 1)) ||
+                      eps.find((e) => e.episode === episode);
+      if (!epMatch || !epMatch.url) return [];
+      targetUrl = epMatch.url;
+    }
+    const live = await filterPlayableStreams(await resolveLiveStreamsFromPage(targetUrl, site.label), true);
+    if (live.length > 0 && typeof onProviderResult === "function") {
+      try { onProviderResult(site.id, live); } catch (_) {}
+    }
+    return live;
+  } catch (_) {
+    return [];
+  }
+}
+
+function streamPriorityTier(stream) {
+  const label = String((stream && (stream.name || stream.title)) || "").toLowerCase();
+  if (label.includes("cinemana")) return 3;
+  if (/^\s*cee\b/.test(label) || label.includes("cee ")) return 2;
+  if (label.includes("myseed")) return 1;
+  return 0;
+}
+
+function rankTopProvidersFirst(streams) {
+  const deduped = dedupeStreams(streams);
+  const tier3 = [];
+  const tier2 = [];
+  const tier1 = [];
+  const rest = [];
+  for (const s of deduped) {
+    const t = streamPriorityTier(s);
+    if (t === 3) tier3.push(s);
+    else if (t === 2) tier2.push(s);
+    else if (t === 1) tier1.push(s);
+    else rest.push(s);
+  }
+  return [...tier3, ...tier2, ...tier1, ...rest];
+}
 
 function findBestLiveSearchLink(html, baseOrigin, titles, year, type) {
   const re = /<a\b[^>]*?href=["'](https?:\/\/[^"'#]+|\/[^"'#]+)["'][^>]*>([\s\S]*?)<\/a>/gi;
@@ -1686,39 +1751,11 @@ async function searchLiveArabicSites({ titles, year, type, season, episode, excl
   );
   if (sites.length === 0) return [];
 
-  const tasks = sites.map(async (site) => {
-    try {
-      let targetUrl = null;
-      for (const domain of site.domains) {
-        if (isHostCircuitOpen(domain)) continue;
-        for (const q of queries) {
-          const sr = await fetchTextSafe(`${domain}${site.search.replace("{q}", encodeURIComponent(q))}`, `${domain}/`, 3800);
-          if (!sr || !sr.text) continue;
-          const origin = new URL(sr.url || domain).origin;
-          targetUrl = findBestLiveSearchLink(sr.text, origin, titles, year, type);
-          if (targetUrl) break;
-        }
-        if (targetUrl) break;
-      }
-      if (!targetUrl) return [];
-      if (type === "series" && episode != null) {
-        const eps = await scrapeLiveEpisodes(targetUrl, queries[0]);
-        const epMatch = eps.find((e) => e.episode === episode && e.season === (season || 1)) ||
-                        eps.find((e) => e.episode === episode);
-        if (!epMatch || !epMatch.url) return [];
-        targetUrl = epMatch.url;
-      }
-      const live = await filterPlayableStreams(await resolveLiveStreamsFromPage(targetUrl, site.label), true);
-      if (live.length > 0 && typeof onProviderResult === "function") {
-        try { onProviderResult(site.id, live); } catch (_) {}
-      }
-      return live;
-    } catch (_) {
-      return [];
-    }
-  });
+  const tasks = sites.map((site) =>
+    resolveSingleLiveArabicSite(site, { titles, year, type, season, episode, onProviderResult })
+  );
 
-  return dedupeStreams(await awaitAllWithin(tasks, 7200));
+  return dedupeStreams(await awaitAllWithin(tasks, 12000));
 }
 
 let TMDB_API_KEY = "8265bd1679663a7ea12ac168da84d2e8";
@@ -1749,14 +1786,10 @@ async function resolveShabakatyStreams(baseUrl, labelPrefix, providerId, opts = 
       const expectedKind = isMovie ? 1 : 2;
       const yearRange = `1900,${new Date().getFullYear()}`;
       let bestScore = 59;
-      let anyResponse = false;
       const queryResults = await Promise.all(queries.map(async (q) => {
         const searchUrl = `${apiV2}/AdvancedSearch?level=0&videoTitle=${encodeURIComponent(q)}&staffTitle=${encodeURIComponent(q)}&year=${yearRange}&page=0&type=${searchType}&itemsPerPage=12`;
-        const results = await fetchJsonCached(searchUrl, 180000, 3800);
-        if (results !== null) anyResponse = true;
-        return { q, results };
+        return { q, results: await fetchJsonCached(searchUrl, 180000, 3800) };
       }));
-      recordHostOutcome(baseUrl, anyResponse);
       for (const { q, results } of queryResults) {
         if (!Array.isArray(results)) continue;
         for (const item of results) {
@@ -2307,9 +2340,9 @@ async function handleStreamInner(type, rawId, dataBase, respondAndCache, onProgr
   const sourceProvider = detectSourceProvider(baseId, meta, targetUrl);
   const providerLabel = sourceProvider ? sourceProvider.toUpperCase() : "Arabic Nuvio";
 
-  // Scan ALL sources concurrently with generous timeouts so no provider is skipped,
-  // emitting each provider's results immediately as it finishes.
-  const buckets = { source: [], cine: [], cee: [], vix: [], catalog: [] };
+  // Query highest-priority providers (Cinemana, CEE, MySeed) FIRST, then scan ALL remaining providers to completion
+  // without dropping any source, emitting each provider's results immediately as it finishes.
+  const buckets = { source: [], cine: [], cee: [], myseed: [], vix: [], catalog: [] };
   const tasks = [];
   if (targetUrl) {
     tasks.push(resolveLiveStreamsFromPage(targetUrl, providerLabel).then(async (r) => {
@@ -2318,6 +2351,39 @@ async function handleStreamInner(type, rawId, dataBase, respondAndCache, onProgr
       return buckets.source;
     }));
   }
+  // Tier 1 (highest priority): Cinemana, CEE, and MySeed queried first
+  if (shabakatyOpts.imdbId || shabakatyOpts.titles.length) {
+    if (!isDead("cinemana")) {
+      tasks.push(resolveShabakatyStreams("https://cinemana.shabakaty.cc", "Cinemana 🇮🇶", "cinemana", shabakatyOpts).then((r) => {
+        buckets.cine = r || [];
+        emit("cinemana", buckets.cine);
+        return buckets.cine;
+      }));
+    }
+    if (!isDead("cee")) {
+      tasks.push(resolveShabakatyStreams("https://cee.buzz", "CEE 🇮🇶", "cee", shabakatyOpts).then((r) => {
+        buckets.cee = r || [];
+        emit("cee", buckets.cee);
+        return buckets.cee;
+      }));
+    }
+  }
+  if (cleanTitles.length > 0 && sourceProvider !== "myseed" && !isDead("myseed")) {
+    tasks.push(
+      resolveSingleLiveArabicSite(MYSEED_LIVE_SITE, {
+        titles: cleanTitles,
+        year: shabakatyOpts.year,
+        type,
+        season,
+        episode,
+        onProviderResult: emit,
+      }).then((r) => {
+        buckets.myseed = r || [];
+        return buckets.myseed;
+      })
+    );
+  }
+  // Tier 2: all other synced catalog sources, live Arabic sites, and VixSrc scanned in parallel to completion
   if (cleanTitles.length > 0 || directImdb) {
     tasks.push(
       searchOtherCatalogSources({
@@ -2354,22 +2420,6 @@ async function handleStreamInner(type, rawId, dataBase, respondAndCache, onProgr
         return r || [];
       })
     );
-  }
-  if (shabakatyOpts.imdbId || shabakatyOpts.titles.length) {
-    if (!isDead("cinemana")) {
-      tasks.push(resolveShabakatyStreams("https://cinemana.shabakaty.cc", "Cinemana 🇮🇶", "cinemana", shabakatyOpts).then((r) => {
-        buckets.cine = r || [];
-        emit("cinemana", buckets.cine);
-        return buckets.cine;
-      }));
-    }
-    if (!isDead("cee")) {
-      tasks.push(resolveShabakatyStreams("https://cee.buzz", "CEE 🇮🇶", "cee", shabakatyOpts).then((r) => {
-        buckets.cee = r || [];
-        emit("cee", buckets.cee);
-        return buckets.cee;
-      }));
-    }
   }
   if (immediateTmdb && !isDead("vixsrc")) {
     tasks.push(resolveVixSrcStreams(immediateTmdb, type, season, episode, sourceProvider === "flixmomo" || sourceProvider === "cinebymom" ? providerLabel : "VixSrc").then((r) => {
@@ -2423,24 +2473,25 @@ async function handleStreamInner(type, rawId, dataBase, respondAndCache, onProgr
     );
   }
 
-  await awaitAllWithin(tasks, typeof onProgress === "function" ? 14000 : 8500);
+  await awaitAllWithin(tasks, typeof onProgress === "function" ? 18000 : 15000);
 
   let combined;
   if (sourceProvider === "cinemana") {
-    combined = [...buckets.cine, ...buckets.source, ...buckets.cee, ...buckets.catalog, ...buckets.vix];
+    combined = rankTopProvidersFirst([...buckets.cine, ...buckets.source, ...buckets.cee, ...buckets.myseed, ...buckets.catalog, ...buckets.vix]);
   } else if (sourceProvider === "cee") {
-    combined = [...buckets.cee, ...buckets.source, ...buckets.cine, ...buckets.catalog, ...buckets.vix];
+    combined = dedupeStreams([...buckets.cee, ...buckets.source, ...buckets.cine, ...buckets.myseed, ...buckets.catalog, ...buckets.vix]);
+  } else if (sourceProvider === "myseed") {
+    combined = dedupeStreams([...buckets.source, ...buckets.myseed, ...buckets.cine, ...buckets.cee, ...buckets.catalog, ...buckets.vix]);
   } else if (sourceProvider === "ramoflix" || sourceProvider === "flixmomo" || sourceProvider === "cinebymom") {
-    combined = [...buckets.source, ...buckets.vix, ...buckets.cine, ...buckets.cee, ...buckets.catalog];
+    combined = dedupeStreams([...buckets.source, ...rankTopProvidersFirst([...buckets.cine, ...buckets.cee, ...buckets.myseed, ...buckets.vix, ...buckets.catalog])]);
   } else if (sourceProvider) {
-    // Keep verified primary streams first, followed immediately by all other working sources
+    // Keep verified primary streams first, followed immediately by Cinemana -> CEE -> MySeed -> all other working sources
     const srcVerified = buckets.source.filter((s) => s._verified);
     const srcUnverified = buckets.source.filter((s) => !s._verified);
-    combined = [...srcVerified, ...buckets.cine, ...buckets.cee, ...buckets.catalog, ...buckets.vix, ...srcUnverified];
+    combined = dedupeStreams([...srcVerified, ...rankTopProvidersFirst([...buckets.cine, ...buckets.cee, ...buckets.myseed, ...buckets.catalog, ...buckets.vix]), ...srcUnverified]);
   } else {
-    combined = [...buckets.cine, ...buckets.cee, ...buckets.catalog, ...buckets.vix, ...buckets.source];
+    combined = rankTopProvidersFirst([...buckets.cine, ...buckets.cee, ...buckets.myseed, ...buckets.catalog, ...buckets.vix, ...buckets.source]);
   }
-  combined = dedupeStreams(combined);
 
   if (combined.length > 0) {
     return respondAndCache(combined, 300);

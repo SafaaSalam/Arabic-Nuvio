@@ -78,9 +78,11 @@ function getDeadProvidersMapSync() {
   return DEAD_PROVIDERS_CACHE.map || {};
 }
 
-// Direct Arabic CMS sites searched in parallel alongside Cinemana, CEE, VixSrc, EgyBeest, Akwam, RamoFlix & Worker
+// Highest-priority direct Arabic site (queried first alongside Cinemana & CEE)
+var MYSEED_SITE = { label: "MySeed", domains: ["https://myseed.sbs", "https://m.myseed.tv"], search: "/find/?word={q}", prio: 110 };
+
+// Additional direct Arabic CMS sites searched in parallel alongside Cinemana, CEE, MySeed, VixSrc, EgyBeest, Akwam, RamoFlix & Worker
 var DIRECT_CMS_SITES = [
-  { label: "MySeed", domains: ["https://myseed.sbs", "https://m.myseed.tv"], search: "/find/?word={q}", prio: 86 },
   { label: "3isk", domains: ["https://3shq.net", "https://3iskk.xyz"], search: "/?s={q}", prio: 85 },
   { label: "Shahid4U", domains: ["https://shiid4u.here", "https://shahied-4u.net"], search: "/search?s={q}", prio: 85 },
   { label: "FaselHD", domains: ["https://w.fasel-hd.net"], search: "/?s={q}", prio: 84 },
@@ -159,7 +161,8 @@ function fetchWithTimeout(url, options, timeoutMs) {
       if (!settled) {
         settled = true;
         clearTimeout(timer);
-        recordHostStatus(url, Boolean(res && res.ok));
+        if (res && res.ok) recordHostStatus(url, true);
+        else if (res && (res.status >= 500 || res.status === 403 || res.status === 429 || res.status === 0)) recordHostStatus(url, false);
         resolve(res);
       }
     }).catch(function (err) {
@@ -332,6 +335,14 @@ function firstLivePage(urls, timeoutMs) {
       })(urls[i]);
     }
   });
+}
+
+function providerTierRank(s) {
+  var label = String((s && (s.name || s.title)) || "").toLowerCase();
+  if (label.indexOf("cinemana") !== -1) return 3;
+  if (/^\s*cee\b/.test(label) || label.indexOf("cee ") !== -1) return 2;
+  if (label.indexOf("myseed") !== -1) return 1;
+  return 0;
 }
 
 function qualityRank(q) {
@@ -886,7 +897,7 @@ async function resolveShabakaty(baseUrl, sourceLabel, parsed, metaInfo, directNb
         type: isHls ? "hls" : "mp4",
         headers: safeHeaders({ "User-Agent": USER_AGENT, "Referer": baseUrl + "/" }),
         subtitles: subtitles,
-        _priority: 100
+        _priority: sourceLabel.toLowerCase().indexOf("cinemana") !== -1 ? 120 : 115
       });
     }
     return out;
@@ -1205,6 +1216,11 @@ function normalizeWorkerStream(st, idxBase) {
       });
     }
   }
+  var lowerName = cleanName.toLowerCase();
+  var workerPrio = lowerName.indexOf("cinemana") !== -1 ? 120
+    : (/^\s*cee\b/.test(lowerName) || lowerName.indexOf("cee ") !== -1) ? 115
+    : lowerName.indexOf("myseed") !== -1 ? 110
+    : 85;
   return {
     name: cleanName,
     title: cleanTitle,
@@ -1215,7 +1231,7 @@ function normalizeWorkerStream(st, idxBase) {
     type: isHls ? "hls" : "mp4",
     headers: safeHeaders(Object.assign({ "User-Agent": USER_AGENT }, reqHdrs)),
     subtitles: subs,
-    _priority: 85
+    _priority: workerPrio
   };
 }
 
@@ -1381,14 +1397,7 @@ async function getStreams(tmdbId, mediaType, season, episode, options) {
     var deadMap = getDeadProvidersMapSync();
     function isDead(id) { return Boolean(deadMap && deadMap[String(id || "").toLowerCase()]); }
 
-    // ZERO-WATERFALL TRACK A (t = 0ms): Immediately launch Worker & known-ID resolvers without waiting on TMDB!
-    if (!isBareNumericTmdb) {
-      tasks.push(track("worker", resolveFromWorker(parsed, null, emitBatch)));
-    }
-    if (earlyTmdbMatch && !isDead("vixsrc")) {
-      vixLaunchedEarly = true;
-      tasks.push(track("vixsrc", resolveVixSrc(earlyTmdbMatch[1], parsed)));
-    }
+    // ZERO-WATERFALL TRACK A (t = 0ms): Immediately launch highest-priority direct IDs & Worker!
     if (parsed.baseId.indexOf("cine_") === 0 && !isDead("cinemana")) {
       var cNb = parsed.baseId.slice(5).replace(/^cinemana-/, "");
       tasks.push(track("cinemana", resolveShabakaty(DEFAULT_CINEMANA_URL, "Cinemana \uD83C\uDDEE\uD83C\uDDF6", parsed, { titles: [] }, cNb)));
@@ -1396,17 +1405,20 @@ async function getStreams(tmdbId, mediaType, season, episode, options) {
       var eNb = parsed.baseId.slice(4).replace(/^cee-/, "");
       tasks.push(track("cee", resolveShabakaty(DEFAULT_CEE_URL, "CEE \uD83C\uDDEE\uD83C\uDDF6", parsed, { titles: [] }, eNb)));
     }
+    if (!isBareNumericTmdb) {
+      tasks.push(track("worker", resolveFromWorker(parsed, null, emitBatch)));
+    }
+    if (earlyTmdbMatch && !isDead("vixsrc")) {
+      vixLaunchedEarly = true;
+      tasks.push(track("vixsrc", resolveVixSrc(earlyTmdbMatch[1], parsed)));
+    }
 
-    // ZERO-WATERFALL TRACK B (t = 0ms): Fetch English + Arabic TMDB metadata and immediately fan out to ALL sources!
+    // ZERO-WATERFALL TRACK B (t = 0ms): Fetch English + Arabic TMDB metadata, query Cinemana, CEE, and MySeed FIRST,
+    // then scan ALL remaining providers to completion without dropping any source!
     tasks.push(
       resolveTmdbMetadata(parsed).then(function (metaInfo) {
         var fanout = [];
-        if (isBareNumericTmdb) {
-          fanout.push(track("worker", resolveFromWorker(parsed, metaInfo.imdbId, emitBatch)));
-        }
-        if (!vixLaunchedEarly && metaInfo.tmdbId && !isDead("vixsrc")) {
-          fanout.push(track("vixsrc", resolveVixSrc(metaInfo.tmdbId, parsed)));
-        }
+        // Tier 1 (highest priority): Cinemana, CEE, MySeed queried first
         if (parsed.baseId.indexOf("cine_") !== 0 && parsed.baseId.indexOf("cee_") !== 0 && (metaInfo.imdbId || metaInfo.titles.length > 0)) {
           if (!isDead("cinemana")) {
             fanout.push(track("cinemana", resolveShabakaty(DEFAULT_CINEMANA_URL, "Cinemana \uD83C\uDDEE\uD83C\uDDF6", parsed, metaInfo, null)));
@@ -1414,6 +1426,16 @@ async function getStreams(tmdbId, mediaType, season, episode, options) {
           if (!isDead("cee")) {
             fanout.push(track("cee", resolveShabakaty(DEFAULT_CEE_URL, "CEE \uD83C\uDDEE\uD83C\uDDF6", parsed, metaInfo, null)));
           }
+        }
+        if (metaInfo.titles.length > 0 && !isDead("myseed")) {
+          fanout.push(track("myseed", resolveGenericArabicSite(MYSEED_SITE, parsed, metaInfo)));
+        }
+        // Tier 2: Worker, VixSrc, EgyBeest, Akwam, RamoFlix, and all other Arabic CMS sites
+        if (isBareNumericTmdb) {
+          fanout.push(track("worker", resolveFromWorker(parsed, metaInfo.imdbId, emitBatch)));
+        }
+        if (!vixLaunchedEarly && metaInfo.tmdbId && !isDead("vixsrc")) {
+          fanout.push(track("vixsrc", resolveVixSrc(metaInfo.tmdbId, parsed)));
         }
         if (metaInfo.titles.length > 0) {
           if (!isDead("egybeest")) fanout.push(track("egybeest", resolveEgyBeestDirect(parsed, metaInfo)));
@@ -1426,12 +1448,13 @@ async function getStreams(tmdbId, mediaType, season, episode, options) {
             }
           }
         }
-        return awaitAllWithSoftDeadline(fanout, { softMs: 5200, graceMs: 1200, hardMs: 9000 });
+        return awaitAllWithin(fanout, 16000);
       })
     );
 
-    // Return fast once fast sources finish + soft deadline passes, while background tasks keep updating STREAM_CACHE & onProgress
-    var all = await awaitAllWithSoftDeadline(tasks, { softMs: 5500, graceMs: 1200, hardMs: 9500 });
+    // Wait for ALL providers to finish scanning completely (no source dropped),
+    // while fast top-priority links emit immediately via onProgress.
+    var all = await awaitAllWithin(tasks, 18000);
     function buildSortedStreams(items) {
       var seen = {};
       var deduped = [];
@@ -1442,6 +1465,8 @@ async function getStreams(tmdbId, mediaType, season, episode, options) {
         deduped.push(item);
       }
       deduped.sort(function (a, b) {
+        var tierDiff = providerTierRank(b) - providerTierRank(a);
+        if (tierDiff !== 0) return tierDiff;
         var qDiff = qualityRank(b.quality) - qualityRank(a.quality);
         if (qDiff !== 0) return qDiff;
         return (b._priority || 0) - (a._priority || 0);
@@ -1454,22 +1479,9 @@ async function getStreams(tmdbId, mediaType, season, episode, options) {
     if (finalStreams.length > 0) {
       STREAM_CACHE[cacheKey] = { t: Date.now(), streams: finalStreams };
     }
-    // Keep merging any late-finishing providers into STREAM_CACHE in the background
-    Promise.all(tasks.map(function (p) { return Promise.resolve(p).catch(function () { return []; }); })).then(function (lateGroups) {
-      var merged = [];
-      for (var gi = 0; gi < lateGroups.length; gi++) {
-        if (Array.isArray(lateGroups[gi])) {
-          for (var gj = 0; gj < lateGroups[gi].length; gj++) merged.push(lateGroups[gi][gj]);
-        }
-      }
-      var fullSorted = buildSortedStreams(merged);
-      if (fullSorted.length > finalStreams.length) {
-        STREAM_CACHE[cacheKey] = { t: Date.now(), streams: fullSorted };
-      }
-      if (progressCb) {
-        try { progressCb({ provider: "done", streams: [], allStreams: fullSorted.length ? fullSorted : finalStreams, done: true }); } catch (e2) {}
-      }
-    });
+    if (progressCb) {
+      try { progressCb({ provider: "done", streams: [], allStreams: finalStreams, done: true }); } catch (e2) {}
+    }
     return finalStreams;
   } catch (err) {
     console.error("[" + PROVIDER_NAME + "] getStreams error: " + (err && err.message ? err.message : err));

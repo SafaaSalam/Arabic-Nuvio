@@ -369,6 +369,40 @@ global.fetch = async (url) => {
     global.fetch = prevFetch2;
   }
 
+  // 12. Universal search ranks Cinemana -> CEE -> MySeed at the top while keeping all other providers
+  const PRIO_IMDB = "tt8880002";
+  const PRIO_BASE = "https://prio-data.test";
+  mocks[`https://api.themoviedb.org/3/find/${PRIO_IMDB}?api_key=8265bd1679663a7ea12ac168da84d2e8&external_source=imdb_id`] = JSON.stringify({
+    movie_results: [{ id: 777002, title: "Priority Rank Movie", original_title: "Priority Rank Movie", release_date: "2024-05-01" }],
+  });
+  mocks[`https://api.themoviedb.org/3/find/${PRIO_IMDB}?api_key=8265bd1679663a7ea12ac168da84d2e8&external_source=imdb_id&language=ar`] = JSON.stringify({
+    movie_results: [{ id: 777002, title: "فيلم الترتيب", release_date: "2024-05-01" }],
+  });
+  mocks[`https://cinemana.shabakaty.cc/api/android/AdvancedSearch?level=0&videoTitle=Priority%20Rank%20Movie&staffTitle=Priority%20Rank%20Movie&year=1900,${new Date().getFullYear()}&page=0&type=movies&itemsPerPage=12`] = JSON.stringify([
+    { nb: "999", kind: "1", ar_title: "Priority Rank Movie", en_title: "Priority Rank Movie", imdbUrlRef: PRIO_IMDB, year: "2024" },
+  ]);
+  mocks[`https://cee.buzz/api/android/AdvancedSearch?level=0&videoTitle=Priority%20Rank%20Movie&staffTitle=Priority%20Rank%20Movie&year=1900,${new Date().getFullYear()}&page=0&type=movies&itemsPerPage=12`] = JSON.stringify([
+    { nb: "888", kind: "1", ar_title: "Priority Rank Movie", en_title: "Priority Rank Movie", imdbUrlRef: PRIO_IMDB, year: "2024" },
+  ]);
+  mocks["https://myseed.sbs/find/?word=Priority%20Rank%20Movie"] = `<a href="https://myseed.sbs/film/priority-rank-movie-2024/">فيلم Priority Rank Movie (2024) مترجم</a>`;
+  mocks["https://myseed.sbs/film/priority-rank-movie-2024/"] = `<source src="https://cdn.example.com/hls/720p/myseed-prio.m3u8" />`;
+  mocks["https://vixsrc.to/api/movie/777002"] = JSON.stringify({ src: "/embed/777002" });
+  mocks["https://vixsrc.to/embed/777002"] = `<script>window.url: 'https://vix.test/playlist/777002'; 'token': 'tok2', 'expires': '999999'</script>`;
+
+  const rankRes = await worker.fetch(
+    new Request(`https://worker.example/stream/movie/${PRIO_IMDB}.json`),
+    { DATA_RAW_BASE: PRIO_BASE }
+  );
+  assert.strictEqual(rankRes.status, 200);
+  const rankData = await rankRes.json();
+  const names = rankData.streams.map((s) => s.name);
+  const idxCine = names.findIndex((n) => n.startsWith("Cinemana"));
+  const idxCee = names.findIndex((n) => n.startsWith("CEE"));
+  const idxMySeed = names.findIndex((n) => n.startsWith("MYSEED"));
+  const idxVix = names.findIndex((n) => n.startsWith("VixSrc"));
+  assert.ok(idxCine === 0, `expected Cinemana first, got ${JSON.stringify(names)}`);
+  assert.ok(idxCee > idxCine && idxMySeed > idxCee && idxVix > idxMySeed, `expected Cinemana -> CEE -> MYSEED -> VixSrc order, got ${JSON.stringify(names)}`);
+
   console.log("✅ cloudflare worker tests passed");
 })().catch((err) => {
   console.error("❌ worker test failed:", err);

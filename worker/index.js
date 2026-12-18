@@ -16,7 +16,17 @@ const DEFAULT_DATA_BASE = "https://raw.githubusercontent.com/SafaaSalam/Arabic-N
 const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 
 import episodesLib from "../scripts/lib/episodes.js";
+import titleMatchLib from "../scripts/lib/title-match.js";
 const { extractEpisodes, nextEpisodesPage, hasIncompleteEpisodes, findParentSeriesUrl } = episodesLib;
+const {
+  normalizeTitle,
+  cleanTitleVariant,
+  extractYear,
+  scoreTitleMatch,
+  collectUniqueTitles,
+  matchCandidateTitle,
+  parseExternalId,
+} = titleMatchLib;
 
 // Parser version written by the sync; metas scraped with an older parser (or never scraped) get their
 // episode list rebuilt live from the source page so every season and episode shows up in order.
@@ -171,14 +181,7 @@ function jsonResponse(data, status = 200, cacheSeconds = 300) {
 }
 
 function normalizeSearch(s) {
-  return String(s || "")
-    .toLowerCase()
-    .replace(/[ً-ٰٟـ]/g, "")
-    .replace(/[أإآٱ]/g, "ا")
-    .replace(/ى/g, "ي")
-    .replace(/ة/g, "ه")
-    .replace(/[^a-z0-9\u0600-\u06ff]+/g, " ")
-    .trim();
+  return normalizeTitle(s);
 }
 
 function encodeHeaderUrl(url) {
@@ -1452,19 +1455,6 @@ function dedupeStreams(streams) {
   return out;
 }
 
-function cleanTitleVariant(raw) {
-  return String(raw || "")
-    .replace(/\(\s*\d{4}\s*\)/g, " ")
-    .replace(/^(?:مشاهدة|مشاهده|تحميل)\s+/i, "")
-    .replace(/^(?:مسلسل|فيلم|انمي|أنمي|برنامج|كرتون|عرض)\s+/i, "")
-    .replace(/\b(?:الموسم|موسم|الجزء|جزء|الحلقة|الحلقه|حلقة|حلقه)\s+\S+.*$/i, "")
-    .replace(/\b(?:s\d{1,2}[\s._-]*(?:eps?|e)\d{1,4}|eps?\s*\d{1,4}|season\s*\d{1,2}|episode\s*\d{1,4})\b.*$/i, "")
-    .replace(/\b(?:مترجم|مترجمة|مدبلج|مدبلجة|اون\s*لاين|أون\s*لاين|كامل|كاملة|HD|1080p|720p|480p|WEB-?DL|BluRay)\b/gi, " ")
-    .replace(/[-_]+/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
-}
-
 function extractCleanSearchTitles(meta, baseId, tmdbInfo) {
   const out = [];
   const add = (t) => {
@@ -1531,33 +1521,24 @@ async function searchOtherCatalogSources({ imdbId, titles, year, type, season, e
     if (normImdb && m._imdb && m._imdb === normImdb) {
       score = 1500;
     } else {
-      if (numYear && m._year && Math.abs(Number(m._year) - numYear) > 1) continue;
-      const candNorm = m._cleanNorm;
-      if (!candNorm) continue;
-      for (const q of cleanNorms) {
-        if (candNorm === q) {
-          score = Math.max(score, 1000);
-        } else {
-          const paddedCand = ` ${candNorm} `;
-          const paddedQ = ` ${q} `;
-          if (paddedCand.includes(paddedQ) || paddedQ.includes(paddedCand)) {
-            const ratio = Math.min(candNorm.length, q.length) / Math.max(candNorm.length, q.length);
-            if (ratio >= 0.72) score = Math.max(score, 650 + Math.round(ratio * 100));
-          } else {
-            const qTokens = q.split(/\s+/).filter((t) => t.length >= 2);
-            if (qTokens.length >= 2) {
-              const cTokenList = candNorm.split(/\s+/).filter((t) => t.length >= 2);
-              const cTokens = new Set(cTokenList);
-              if (qTokens.every((t) => cTokens.has(t))) {
-                const coverage = qTokens.length / Math.max(qTokens.length, cTokenList.length);
-                if (coverage >= 0.65) score = Math.max(score, 450 + qTokens.length * 10);
-              }
-            }
-          }
+      const match = matchCandidateTitle(
+        { titles: [m.name, m.originalName].filter(Boolean), year: m._year },
+        { titles, year: numYear },
+        { minScore: 68, strict: true }
+      );
+      if (match) {
+        score = match.score * 10;
+      } else {
+        if (numYear && m._year && Math.abs(Number(m._year) - numYear) > 1) continue;
+        const candNorm = m._cleanNorm;
+        if (!candNorm) continue;
+        for (const q of cleanNorms) {
+          const ts = scoreTitleMatch(candNorm, q);
+          if (ts >= 68) score = Math.max(score, ts * 10);
         }
+        if (score < 680) continue;
+        if (numYear && m._year && Number(m._year) === numYear) score += 200;
       }
-      if (score < 450) continue;
-      if (numYear && m._year && Number(m._year) === numYear) score += 100;
     }
 
     const prev = byProvider.get(prov);
@@ -1634,26 +1615,16 @@ async function searchOtherCatalogSources({ imdbId, titles, year, type, season, e
 let TMDB_API_KEY = "8265bd1679663a7ea12ac168da84d2e8";
 
 function normalizeShabakatyTitle(s) {
-  return String(s || "").toLowerCase().replace(/[^a-z0-9\u0600-\u06ff]+/g, " ").trim();
+  return normalizeTitle(cleanTitleVariant(s));
 }
 
 function scoreShabakatyMatch(item, query, targetYear) {
-  const q = normalizeShabakatyTitle(query);
-  if (!q) return 0;
-  let best = 0;
-  for (const field of [item.en_title, item.ar_title, item.other_title]) {
-    const f = normalizeShabakatyTitle(field);
-    if (!f) continue;
-    if (f === q) best = Math.max(best, 100);
-    else if (f.includes(q) || q.includes(f)) best = Math.max(best, 60);
-  }
-  if (best > 0 && targetYear && item.year) {
-    const diff = Math.abs(parseInt(targetYear, 10) - parseInt(item.year, 10));
-    if (diff === 0) best += 25;
-    else if (diff === 1) best += 10;
-    else if (diff > 2) best -= 20;
-  }
-  return best;
+  const match = matchCandidateTitle(
+    { titles: [item.en_title, item.ar_title, item.other_title].filter(Boolean), year: item.year },
+    { titles: Array.isArray(query) ? query : [query], year: targetYear },
+    { minScore: 62, strict: false }
+  );
+  return match ? match.score : 0;
 }
 
 async function resolveShabakatyStreams(baseUrl, labelPrefix, providerId, opts = {}) {
@@ -1764,16 +1735,18 @@ async function resolveTmdbSearchInfo(imdbId, type) {
   const hitAr = listAr && listAr[0];
   if (!hit) return { imdbId, tmdbId: null, titles: [], year: null };
   const rawDate = hit.release_date || hit.first_air_date || "";
-  const titles = [
+  const titles = collectUniqueTitles(
     hit.title || hit.name,
     hit.original_title || hit.original_name,
-    hitAr && (hitAr.title || hitAr.name),
-  ].filter(Boolean);
+    hitAr && (hitAr.title || hitAr.name)
+  );
   return {
     imdbId,
     tmdbId: String(hit.id),
-    titles: [...new Set(titles)],
-    year: (rawDate.match(/^(\d{4})/) || [])[1] || null,
+    originalTitle: hit.original_title || hit.original_name || hit.title || hit.name || null,
+    arabicTitle: (hitAr && (hitAr.title || hitAr.name)) || null,
+    titles,
+    year: extractYear(rawDate) ? String(extractYear(rawDate)) : null,
   };
 }
 
@@ -1786,16 +1759,18 @@ async function resolveTmdbDetailsInfo(tmdbId, type) {
   if (!detEn && !detAr) return null;
   const d = detEn || detAr;
   const rawDate = d.release_date || d.first_air_date || "";
-  const titles = [
+  const titles = collectUniqueTitles(
     detEn && (detEn.title || detEn.name),
     detEn && (detEn.original_title || detEn.original_name),
-    detAr && (detAr.title || detAr.name),
-  ].filter(Boolean);
+    detAr && (detAr.title || detAr.name)
+  );
   return {
     imdbId: (detEn && detEn.external_ids && detEn.external_ids.imdb_id) || d.imdb_id || null,
     tmdbId: String(tmdbId),
-    titles: [...new Set(titles)],
-    year: (rawDate.match(/^(\d{4})/) || [])[1] || null,
+    originalTitle: (detEn && (detEn.original_title || detEn.original_name || detEn.title || detEn.name)) || null,
+    arabicTitle: (detAr && (detAr.title || detAr.name)) || null,
+    titles,
+    year: extractYear(rawDate) ? String(extractYear(rawDate)) : null,
   };
 }
 
@@ -2149,17 +2124,17 @@ async function handleStreamInner(type, rawId, dataBase, respondAndCache, onProgr
     if (streams.length > 0) return respondAndCache(streams, 600);
   }
 
-  // 1. Lookup addon/meta + TMDB info (English + Arabic titles + external_ids) in PARALLEL
-  const isRawImdb = /^tt\d+$/i.test(baseId);
-  const bareTmdbM = baseId.match(/^(?:tmdb:|cinebymom_)?(\d+)$/i);
+  // 1. Lookup addon/meta + resolve external TMDB/IMDb IDs first (supports tt..., imdb:tt..., tmdb:123, bare 123)
+  const extInfo = parseExternalId(baseId);
+  const isRawImdb = extInfo.kind === "imdb";
   const isDirectCineby = /^cinebymom_\d+$/i.test(baseId);
   const [metaJson, tmdbInfoEarly] = await Promise.all([
     isDirectCineby
       ? Promise.resolve(null)
       : fetchJsonCached(`${dataBase}/addon/meta/${type}/${encodeURIComponent(baseId)}.json`, 300000, 5000),
     isRawImdb
-      ? resolveTmdbSearchInfo(baseId, type)
-      : (bareTmdbM ? resolveTmdbDetailsInfo(bareTmdbM[1], type) : Promise.resolve(null)),
+      ? resolveTmdbSearchInfo(extInfo.imdbId, type)
+      : (extInfo.tmdbId ? resolveTmdbDetailsInfo(extInfo.tmdbId, type) : Promise.resolve(null)),
   ]);
 
   let targetUrl = null;
@@ -2194,20 +2169,24 @@ async function handleStreamInner(type, rawId, dataBase, respondAndCache, onProgr
   }
 
   const directImdb = isRawImdb
-    ? baseId
+    ? extInfo.imdbId
     : ((meta && meta.imdb_id) || (tmdbInfoEarly && tmdbInfoEarly.imdbId) || null);
-  const cleanTitles = extractCleanSearchTitles(meta, baseId, tmdbInfoEarly);
+  const cleanTitles = collectUniqueTitles(
+    extractCleanSearchTitles(meta, baseId, tmdbInfoEarly),
+    tmdbInfoEarly && tmdbInfoEarly.originalTitle,
+    tmdbInfoEarly && tmdbInfoEarly.arabicTitle
+  );
   const shabakatyOpts = {
     imdbId: directImdb,
-    tmdbId: tmdbInfoEarly && tmdbInfoEarly.tmdbId ? tmdbInfoEarly.tmdbId : null,
+    tmdbId: (tmdbInfoEarly && tmdbInfoEarly.tmdbId) || extInfo.tmdbId || null,
     titles: cleanTitles,
-    year: (meta && meta.releaseInfo ? (String(meta.releaseInfo).match(/\d{4}/) || [])[0] : null) ||
-          (tmdbInfoEarly && tmdbInfoEarly.year ? tmdbInfoEarly.year : null),
+    year: (meta && meta.releaseInfo ? extractYear(meta.releaseInfo) : null) ||
+          (tmdbInfoEarly && tmdbInfoEarly.year ? extractYear(tmdbInfoEarly.year) : null),
     type,
     season,
     episode,
   };
-  const immediateTmdb = bareTmdbM ? bareTmdbM[1] : shabakatyOpts.tmdbId;
+  const immediateTmdb = extInfo.tmdbId || shabakatyOpts.tmdbId;
 
   const sourceProvider = detectSourceProvider(baseId, meta, targetUrl);
   const providerLabel = sourceProvider ? sourceProvider.toUpperCase() : "Arabic Nuvio";

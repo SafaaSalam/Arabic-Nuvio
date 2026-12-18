@@ -246,14 +246,20 @@ function detectQuality(text) {
   return "HD";
 }
 
-function normalizeTitle(s) {
+function normalizeArabicDigits(s) {
   return String(s || "")
+    .replace(/[\u0660-\u0669]/g, function (d) { return String(d.charCodeAt(0) - 0x0660); })
+    .replace(/[\u06F0-\u06F9]/g, function (d) { return String(d.charCodeAt(0) - 0x06F0); });
+}
+
+function normalizeTitle(s) {
+  return normalizeArabicDigits(s)
     .toLowerCase()
-    .replace(/[ً-ٰٟـ]/g, "")
-    .replace(/[أإآٱ]/g, "ا")
-    .replace(/ى/g, "ي")
-    .replace(/ة/g, "ه")
-    .replace(/[^a-z0-9\u0600-\u06ff]+/g, " ")
+    .replace(/[\u064B-\u065F\u0670\u0640]/g, "")
+    .replace(/[\u0623\u0625\u0622\u0671]/g, "\u0627")
+    .replace(/\u0649/g, "\u064A")
+    .replace(/\u0629/g, "\u0647")
+    .replace(/[^a-z0-9\u0600-\u06FF]+/g, " ")
     .trim();
 }
 
@@ -436,18 +442,24 @@ function parseInputId(rawId, mediaType, season, episode) {
 
 async function resolveTmdbMetadata(parsed) {
   var key = getTmdbKey();
-  var out = { imdbId: null, tmdbId: null, titles: [], year: null };
+  var out = { imdbId: null, tmdbId: null, originalTitle: null, arabicTitle: null, titles: [], year: null };
+  var seenNorm = {};
   var addTitle = function (t) {
     var v = String(t || "").trim();
-    if (v && out.titles.indexOf(v) === -1) out.titles.push(v);
+    if (!v) return;
+    var nk = normalizeTitle(stripBoilerplateTitle(v)) || normalizeTitle(v);
+    if (!nk || seenNorm[nk]) return;
+    seenNorm[nk] = true;
+    out.titles.push(v);
   };
   var id = parsed.baseId;
   var epType = parsed.type === "movie" ? "movie" : "tv";
-  if (/^tt\d+$/i.test(id)) {
-    out.imdbId = id;
+  var imdbM = id.match(/^(?:imdb:)?(tt\d+)$/i);
+  if (imdbM) {
+    out.imdbId = imdbM[1].toLowerCase();
     var pair = await Promise.all([
-      safeJsonFetch("https://api.themoviedb.org/3/find/" + encodeURIComponent(id) + "?api_key=" + key + "&external_source=imdb_id", { timeoutMs: 7000 }),
-      safeJsonFetch("https://api.themoviedb.org/3/find/" + encodeURIComponent(id) + "?api_key=" + key + "&external_source=imdb_id&language=ar", { timeoutMs: 7000 })
+      safeJsonFetch("https://api.themoviedb.org/3/find/" + encodeURIComponent(out.imdbId) + "?api_key=" + key + "&external_source=imdb_id", { timeoutMs: 7000 }),
+      safeJsonFetch("https://api.themoviedb.org/3/find/" + encodeURIComponent(out.imdbId) + "?api_key=" + key + "&external_source=imdb_id&language=ar", { timeoutMs: 7000 })
     ]);
     var listEn = pair[0] && (parsed.type === "movie" ? pair[0].movie_results : pair[0].tv_results);
     var listAr = pair[1] && (parsed.type === "movie" ? pair[1].movie_results : pair[1].tv_results);
@@ -455,6 +467,7 @@ async function resolveTmdbMetadata(parsed) {
     var hitAr = listAr && listAr[0];
     if (hit) {
       out.tmdbId = String(hit.id);
+      out.originalTitle = hit.original_title || hit.original_name || hit.title || hit.name || null;
       addTitle(hit.title || hit.name);
       addTitle(hit.original_title || hit.original_name);
       var rd = hit.release_date || hit.first_air_date || "";
@@ -463,7 +476,8 @@ async function resolveTmdbMetadata(parsed) {
     }
     if (hitAr) {
       if (!out.tmdbId && hitAr.id) out.tmdbId = String(hitAr.id);
-      addTitle(hitAr.title || hitAr.name);
+      out.arabicTitle = hitAr.title || hitAr.name || null;
+      addTitle(out.arabicTitle);
     }
     return out;
   }
@@ -479,6 +493,7 @@ async function resolveTmdbMetadata(parsed) {
     if (det) {
       if (det.external_ids && det.external_ids.imdb_id) out.imdbId = det.external_ids.imdb_id;
       else if (det.imdb_id) out.imdbId = det.imdb_id;
+      out.originalTitle = det.original_title || det.original_name || det.title || det.name || null;
       addTitle(det.title || det.name);
       addTitle(det.original_title || det.original_name);
       var rd2 = det.release_date || det.first_air_date || "";
@@ -486,10 +501,49 @@ async function resolveTmdbMetadata(parsed) {
       if (ym2) out.year = ym2[1];
     }
     if (detAr) {
-      addTitle(detAr.title || detAr.name);
+      out.arabicTitle = detAr.title || detAr.name || null;
+      addTitle(out.arabicTitle);
     }
   }
   return out;
+}
+
+function levenshteinSimilarity(a, b) {
+  if (!a || !b) return 0;
+  if (a === b) return 1;
+  var m = a.length;
+  var n = b.length;
+  var maxLen = Math.max(m, n);
+  var minLen = Math.min(m, n);
+  if (maxLen === 0 || minLen / maxLen < 0.55) return 0;
+  var prev = new Array(n + 1);
+  var curr = new Array(n + 1);
+  for (var j = 0; j <= n; j++) prev[j] = j;
+  for (var i = 1; i <= m; i++) {
+    curr[0] = i;
+    var ca = a.charCodeAt(i - 1);
+    for (var k = 1; k <= n; k++) {
+      var cost = ca === b.charCodeAt(k - 1) ? 0 : 1;
+      curr[k] = Math.min(prev[k] + 1, curr[k - 1] + 1, prev[k - 1] + cost);
+    }
+    var tmp = prev;
+    prev = curr;
+    curr = tmp;
+  }
+  return 1 - prev[n] / maxLen;
+}
+
+function tokenSimilarity(a, b) {
+  var aTokens = a.split(/\s+/).filter(function (w) { return w.length >= 2; });
+  var bTokens = b.split(/\s+/).filter(function (w) { return w.length >= 2; });
+  if (aTokens.length === 0 || bTokens.length === 0) return 0;
+  var bMap = {};
+  for (var j = 0; j < bTokens.length; j++) bMap[bTokens[j]] = true;
+  var hits = 0;
+  for (var i = 0; i < aTokens.length; i++) {
+    if (bMap[aTokens[i]]) hits++;
+  }
+  return hits === 0 ? 0 : (2 * hits) / (aTokens.length + bTokens.length);
 }
 
 function getScore(candidateTitle, query) {
@@ -510,10 +564,15 @@ function getScore(candidateTitle, query) {
     for (var i = 0; i < qTokens.length; i++) {
       if (tTokens.indexOf(qTokens[i]) === -1) { allHit = false; break; }
     }
-    if (allHit && (qTokens.length / Math.max(qTokens.length, tTokens.length)) >= 0.65) {
-      return 75;
+    var cov = qTokens.length / Math.max(qTokens.length, tTokens.length);
+    if (allHit && cov >= 0.65) {
+      return 75 + Math.round(cov * 13);
     }
   }
+  var dice = tokenSimilarity(tl, ql);
+  if (dice >= 0.72) return 65 + Math.round(dice * 20);
+  var lev = levenshteinSimilarity(tl, ql);
+  if (lev >= 0.78) return 62 + Math.round(lev * 28);
   return 0;
 }
 

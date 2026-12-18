@@ -536,7 +536,28 @@ function settleFast(promises, { graceMs = 800, maxMs = 3600 } = {}) {
   });
 }
 
-async function fetchWithTimeout(url, options = {}, timeoutMs = 4500) {
+const DISCOVERY_SUBREQUEST_LIMIT = 36;
+const SUBREQUEST_LIMIT = 43;
+let ACTIVE_REQUESTS = 0;
+let SUBREQ_USED = 0;
+
+function hasSubrequestBudget(reserve = 0) {
+  return SUBREQ_USED + reserve < DISCOVERY_SUBREQUEST_LIMIT;
+}
+
+function consumeSubrequest(isProbe = false) {
+  const cap = isProbe ? SUBREQUEST_LIMIT : DISCOVERY_SUBREQUEST_LIMIT;
+  if (SUBREQ_USED >= cap) return false;
+  SUBREQ_USED += 1;
+  return true;
+}
+
+async function fetchWithTimeout(url, options = {}, timeoutMs = 4500, isProbe = false) {
+  if (!consumeSubrequest(isProbe)) {
+    const err = new Error("SubrequestBudgetExhausted");
+    err.name = "AbortError";
+    throw err;
+  }
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
@@ -591,12 +612,12 @@ function extractCookieHeader(headers) {
   return "";
 }
 
-async function fetchTextSafe(url, referer, timeoutMs = 4500) {
+async function fetchTextSafe(url, referer, timeoutMs = 4500, isReserved = false) {
   if (isHostCircuitOpen(url)) return null;
   try {
     const headers = { "User-Agent": UA, Accept: "text/html,*/*", "Accept-Language": "ar,en-US;q=0.9,en;q=0.8" };
     if (referer) headers.Referer = encodeHeaderUrl(referer);
-    const res = await fetchWithTimeout(encodeHeaderUrl(url), { headers, redirect: "follow" }, timeoutMs);
+    const res = await fetchWithTimeout(encodeHeaderUrl(url), { headers, redirect: "follow" }, timeoutMs, isReserved);
     if (!res.ok) {
       if (res.status >= 500 || res.status === 403 || res.status === 429) recordHostOutcome(url, false);
       return null;
@@ -920,8 +941,8 @@ async function resolveEshqStreams(html, pageUrl) {
     if (wRes) for (const m of wRes.text.matchAll(/go\.php\?id=(\d+)/gi)) goIds.add(m[1]);
   }
   const tasks = [];
-  for (const id of [...goIds].slice(0, 2)) {
-    for (const serv of [0, 1, 2, 3]) {
+  for (const id of [...goIds].slice(0, 1)) {
+    for (const serv of [0, 1, 2]) {
       tasks.push((async () => {
         const goRef = `${origin}/go.php?id=${id}&serv=${serv}`;
         const d = await fetchJsonSafe(`${origin}/proxy.php?id=${id}&serv=${serv}&emb=true`, 6000);
@@ -976,8 +997,8 @@ async function resolveEgybeestStreams(html, watchUrl, initialCookie = "") {
     ...(cookie ? { Cookie: cookie } : {}),
   };
 
-  // Pipeline each token end-to-end (resolve -> mirror -> embed) in parallel without cutting off slower servers
-  return awaitAllWithin(tokens.slice(0, 8).map(async (tok, idx) => {
+  // Pipeline top 3 tokens end-to-end (resolve -> mirror -> embed) to stay under Cloudflare's 50-subrequest limit
+  return awaitAllWithin(tokens.slice(0, 3).map(async (tok, idx) => {
     try {
       const r = await fetchWithTimeout(resolveEndpoint, {
         method: "POST",
@@ -1068,8 +1089,8 @@ async function resolveLiveStreamsFromPage(pageUrl, labelPrefix) {
     seenRaw.add(item.url);
     dedupFound.push(item);
   }
-  const toExpand = dedupFound.slice(0, 6);
-  const restItems = dedupFound.slice(6, 30);
+  const toExpand = dedupFound.slice(0, 2);
+  const restItems = dedupFound.slice(2, 24);
   const hlsExpanded = await Promise.all(toExpand.map((item) => expandHlsMaster(item)));
   for (const list of hlsExpanded) {
     for (const item of list) {
@@ -1381,9 +1402,9 @@ async function probeStreamPlayable(stream, isLive = false) {
   const reqHeaders = sanitizeHeaderMap((stream.behaviorHints && stream.behaviorHints.proxyHeaders && stream.behaviorHints.proxyHeaders.request) || { "User-Agent": UA });
   const probeTimeout = isLive ? 850 : 1400;
   try {
-    let res = await fetchWithTimeout(stream.url, { method: "HEAD", headers: reqHeaders, redirect: "follow" }, probeTimeout);
+    let res = await fetchWithTimeout(stream.url, { method: "HEAD", headers: reqHeaders, redirect: "follow" }, probeTimeout, true);
     if (res.status === 405 || res.status === 501) {
-      res = await fetchWithTimeout(stream.url, { method: "GET", headers: { ...reqHeaders, Range: "bytes=0-511" }, redirect: "follow" }, probeTimeout);
+      res = await fetchWithTimeout(stream.url, { method: "GET", headers: { ...reqHeaders, Range: "bytes=0-511" }, redirect: "follow" }, probeTimeout, true);
     }
     if (res.status === 400 || res.status === 401 || res.status === 404 || res.status === 410 || res.status >= 500) {
       return { ok: false, verified: false };
@@ -1465,9 +1486,10 @@ async function getAllSearchCatalogs(type, dataBase) {
 
 async function filterPlayableStreams(streams, isLive = false) {
   if (!Array.isArray(streams) || streams.length === 0) return [];
-  // Probe top 6 streams to stay well within Cloudflare Workers' 50-subrequest limit
-  const toProbe = streams.slice(0, 6);
-  const tail = streams.slice(6, 20);
+  // Probe top 3 streams using reserved slots (38..45) so total subrequests stay under Cloudflare's 50 limit
+  const toProbe = streams.slice(0, 3);
+  const tail = streams.slice(toProbe.length, 20);
+  if (toProbe.length === 0) return tail;
   const checks = await Promise.all(
     toProbe.map(async (s) => {
       const p = await probeStreamPlayable(s, isLive);
@@ -1682,15 +1704,18 @@ async function resolveSingleLiveArabicSite(site, { titles, year, type, season, e
   try {
     let targetUrl = null;
     for (const domain of site.domains) {
-      if (isHostCircuitOpen(domain)) continue;
+      if (isHostCircuitOpen(domain) || !hasSubrequestBudget(2)) continue;
+      let domainResponded = false;
       for (const q of queries) {
+        if (!hasSubrequestBudget(2)) break;
         const sr = await fetchTextSafe(`${domain}${site.search.replace("{q}", encodeURIComponent(q))}`, `${domain}/`, 4500);
         if (!sr || !sr.text) continue;
+        domainResponded = true;
         const origin = new URL(sr.url || domain).origin;
         targetUrl = findBestLiveSearchLink(sr.text, origin, titles, year, type);
         if (targetUrl) break;
       }
-      if (targetUrl) break;
+      if (targetUrl || domainResponded) break;
     }
     if (!targetUrl) return [];
     if (type === "series" && episode != null) {
@@ -1952,13 +1977,13 @@ async function resolveVixSrcStreams(tmdbId, type, season, episode, label = "VixS
     const base = "https://vixsrc.to";
     const isMovie = type === "movie";
     const apiPath = isMovie ? `movie/${tmdbId}` : `tv/${tmdbId}/${season || 1}/${episode || 1}`;
-    const apiRes = await fetchWithTimeout(`${base}/api/${apiPath}`, {
+    const t0Res = await fetchWithTimeout(`${base}/api/${apiPath}`, {
       headers: { "User-Agent": UA, Referer: `${base}/` },
-    }, 7500);
-    if (!apiRes || !apiRes.ok) return [];
-    const api = await apiRes.json();
+    }, 7500, true);
+    if (!t0Res || !t0Res.ok) return [];
+    const api = await t0Res.json();
     if (!api || !api.src) return [];
-    const embed = await fetchTextSafe(`${base}${api.src}`, `${base}/`, 7500);
+    const embed = await fetchTextSafe(`${base}${api.src}`, `${base}/`, 7500, true);
     if (!embed || !embed.text) return [];
     const token = embed.text.match(/'token':\s*'([^']+)'/);
     const expires = embed.text.match(/'expires':\s*'([^']+)'/);
@@ -2533,6 +2558,8 @@ export default {
     if (request.method === "OPTIONS") {
       return new Response(null, { status: 204, headers: CORS_HEADERS });
     }
+    if (ACTIVE_REQUESTS === 0) SUBREQ_USED = 0;
+    ACTIVE_REQUESTS += 1;
     try {
 
     if (env && env.TMDB_API_KEY && String(env.TMDB_API_KEY).trim()) {
@@ -2778,6 +2805,9 @@ export default {
     return jsonResponse({ error: "Not Found", path: pathname }, 404, 0);
     } catch (err) {
       return jsonResponse({ error: String((err && err.message) || err), streams: [] }, 500, 0);
+    } finally {
+      ACTIVE_REQUESTS = Math.max(0, ACTIVE_REQUESTS - 1);
+      if (ACTIVE_REQUESTS === 0) SUBREQ_USED = 0;
     }
   },
 };

@@ -290,6 +290,7 @@ global.fetch = async (url) => {
   // 10. Progressive NDJSON & SSE streaming for an external title (raw IMDb ID with no addon meta)
   const EXT_IMDB = "tt8880001";
   const EXT_BASE = "https://ext-data.test";
+  mocks[`${EXT_BASE}/addon/search-index-movie.json`] = JSON.stringify({ items: [] });
   mocks[`https://api.themoviedb.org/3/find/${EXT_IMDB}?api_key=8265bd1679663a7ea12ac168da84d2e8&external_source=imdb_id`] = JSON.stringify({
     movie_results: [{ id: 777001, title: "External Stream Test", original_title: "External Stream Test", release_date: "2024-05-01" }],
   });

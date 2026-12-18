@@ -241,12 +241,12 @@
         "id": "folder-src_egybet_movies",
         "title": "EGYBET — Movies",
         "name": "EGYBET — Movies",
-        "coverImageUrl": "https://live.metahub.space/poster/small/tt39385923/img",
+        "coverImageUrl": "https://egybesttv.net/wp-content/uploads/2026/12/فيلم-كثيب-الجزء-الثالث-2026-مدبلج-23635.jpg",
         "focusGifEnabled": true,
         "coverEmoji": "🎬",
         "tileShape": "POSTER",
         "hideTitle": false,
-        "heroBackdropUrl": "https://live.metahub.space/background/medium/tt39385923/img",
+        "heroBackdropUrl": "https://egybesttv.net/wp-content/uploads/2026/12/فيلم-كثيب-الجزء-الثالث-2026-مدبلج-23635.jpg",
         "titleLogoUrl": "https://www.google.com/s2/favicons?domain=egibest.info&sz=128",
         "sources": [
           {
@@ -604,12 +604,12 @@
         "id": "folder-src_egybet_series",
         "title": "EGYBET — Series",
         "name": "EGYBET — Series",
-        "coverImageUrl": "https://egybesttv.net/wp-content/uploads/2026/12/مسلسل-ايام-مشمسة-الحلقة-1-الاولي-مترجمة-23581.jpg",
+        "coverImageUrl": "https://egybesttv.net/wp-content/uploads/2026/12/مسلسل-شراب-التوت-الحلقة-151-مترجمة-23866.jpg",
         "focusGifEnabled": true,
         "coverEmoji": "📺",
         "tileShape": "POSTER",
         "hideTitle": false,
-        "heroBackdropUrl": "https://egybesttv.net/wp-content/uploads/2026/12/مسلسل-ايام-مشمسة-الحلقة-1-الاولي-مترجمة-23581.jpg",
+        "heroBackdropUrl": "https://egybesttv.net/wp-content/uploads/2026/12/مسلسل-شراب-التوت-الحلقة-151-مترجمة-23866.jpg",
         "titleLogoUrl": "https://www.google.com/s2/favicons?domain=egibest.info&sz=128",
         "sources": [
           {
@@ -832,12 +832,12 @@
         "id": "folder-src_alooytv_series",
         "title": "AlooyTv — Series",
         "name": "AlooyTv — Series",
-        "coverImageUrl": "https://p.alooytv19.xyz/uploads/video_thumb/2053.jpg",
+        "coverImageUrl": "https://p.alooytv19.xyz/uploads/video_thumb/2024.jpg",
         "focusGifEnabled": true,
         "coverEmoji": "📺",
         "tileShape": "POSTER",
         "hideTitle": false,
-        "heroBackdropUrl": "https://p.alooytv19.xyz/uploads/video_thumb/2053.jpg",
+        "heroBackdropUrl": "https://p.alooytv19.xyz/uploads/video_thumb/2024.jpg",
         "titleLogoUrl": "https://fitnur.com/uploads/avatars/c5ae8dadf88bcea9549657ec451a1563.jpg",
         "sources": [
           {
@@ -859,12 +859,12 @@
         "id": "folder-src_lodynet_series",
         "title": "LodyNet — Series",
         "name": "LodyNet — Series",
-        "coverImageUrl": "https://lodynet.watch/wp-content/uploads/2026/12/عبير-عشقك1-220x220.webp",
+        "coverImageUrl": "https://lodynet.top/wp-content/uploads/2026/12/عبير-عشقك1-220x220.webp",
         "focusGifEnabled": true,
         "coverEmoji": "📺",
         "tileShape": "POSTER",
         "hideTitle": false,
-        "heroBackdropUrl": "https://lodynet.watch/wp-content/uploads/2026/12/عبير-عشقك1-220x220.webp",
+        "heroBackdropUrl": "https://lodynet.top/wp-content/uploads/2026/12/عبير-عشقك1-220x220.webp",
         "titleLogoUrl": "https://lodynet.watch/wp-content/themes/Lodynet2020/Img/Logo.webp",
         "sources": [
           {
@@ -942,7 +942,7 @@
     "id": "asian-drama-collection",
     "title": "Korean & Asian Drama",
     "name": "Korean & Asian Drama",
-    "backdropImageUrl": "https://ww1.asia2tv.pw/wp-content/uploads/2026/11/ArBAPE_4f-238x320.jpg",
+    "backdropImageUrl": "https://ww1.asia2tv.pw/wp-content/uploads/2026/11/7r35Nr_3f-238x320.jpg",
     "pinToTop": false,
     "focusGlowEnabled": true,
     "viewMode": "TABBED_GRID",
@@ -952,12 +952,12 @@
         "id": "folder-src_aia2tv_series",
         "title": "Asia2TV — Series",
         "name": "Asia2TV — Series",
-        "coverImageUrl": "https://ww1.asia2tv.pw/wp-content/uploads/2026/11/ArBAPE_4f-238x320.jpg",
+        "coverImageUrl": "https://ww1.asia2tv.pw/wp-content/uploads/2026/11/7r35Nr_3f-238x320.jpg",
         "focusGifEnabled": true,
         "coverEmoji": "📺",
         "tileShape": "POSTER",
         "hideTitle": false,
-        "heroBackdropUrl": "https://ww1.asia2tv.pw/wp-content/uploads/2026/11/ArBAPE_4f-238x320.jpg",
+        "heroBackdropUrl": "https://ww1.asia2tv.pw/wp-content/uploads/2026/11/7r35Nr_3f-238x320.jpg",
         "titleLogoUrl": "https://media.licdn.com/dms/image/v2/C4D0BAQEhyYSi351HRw/company-logo_200_200/company-logo_200_200/0/1630489719119?e=2147483647&v=beta&t=Br69OJ2AwT5vdJHgl-DTvliEqOmp6VQLYwUWcFqG4u4",
         "sources": [
           {

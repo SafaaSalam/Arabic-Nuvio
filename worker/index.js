@@ -644,36 +644,50 @@ async function fetchTextPost(url, body, referer, timeoutMs = 6000) {
 
 function collectCandidateEmbeds(html, pageUrl) {
   const embeds = [];
-  const pushEmbed = (raw) => {
-    if (!raw) return;
+  let pageHost = "";
+  let pageNoHash = "";
+  try {
+    const pu = new URL(pageUrl);
+    pageHost = pu.hostname.toLowerCase();
+    pageNoHash = `${pu.origin}${pu.pathname}`.toLowerCase();
+  } catch (_) {}
+  const pushEmbed = (raw, allowSameHost = true) => {
+    if (!raw || embeds.length >= 16) return;
     const b64P = String(raw).match(/[?&](?:url|id)=(aHR0cHM[A-Za-z0-9+/=%_-]+)/);
     if (b64P) {
       const dec = decodeB64(decodeURIComponent(b64P[1])).trim();
-      if (/^https?:\/\//i.test(dec)) { pushEmbed(dec); return; }
+      if (/^https?:\/\//i.test(dec)) { pushEmbed(dec, true); return; }
     }
     const u = absUrl(raw, pageUrl);
     if (!u || !u.startsWith("http") || u.includes("about:blank") || isNonEmbedAsset(u) || embeds.includes(u)) return;
+    try {
+      const parsed = new URL(u);
+      const uNoHash = `${parsed.origin}${parsed.pathname}`.toLowerCase();
+      // Never re-fetch the same page or loop on same-host episode/series pages
+      if (pageNoHash && uNoHash === pageNoHash && !/[?&](?:embed|player|serv)=/i.test(parsed.search)) return;
+      if (!allowSameHost && pageHost && parsed.hostname.toLowerCase() === pageHost && !/(?:embed|player|watch\.php|go\.php)/i.test(u)) return;
+    } catch (_) { return; }
     embeds.push(u);
   };
   for (const m of html.matchAll(/(?:<iframe[^>]+(?:data-src|src)|data-(?:embed|watch|server|url|iframe|video))=["']([^"']+)["']/gi)) {
-    pushEmbed(m[1]);
+    pushEmbed(m[1], false);
   }
   for (const m of html.matchAll(/loadIframe\s*\([^,]+,\s*["'](https?:\/\/[^"']+)["']\)/gi)) {
-    pushEmbed(m[1]);
+    pushEmbed(m[1], true);
   }
   for (const m of html.matchAll(/data-link=["']([^"']+)["']/gi)) {
     const rev = m[1].split("&")[0].split("").reverse().join("");
     const bi = rev.indexOf("aHR0cHM6");
     if (bi !== -1) {
       const dec = decodeB64(rev.slice(bi)).trim();
-      if (/^https?:\/\//i.test(dec)) pushEmbed(dec);
+      if (/^https?:\/\//i.test(dec)) pushEmbed(dec, true);
     } else if (m[1].startsWith("http")) {
-      pushEmbed(m[1]);
+      pushEmbed(m[1], false);
     }
   }
   for (const m of html.matchAll(/"(?:Embed|embed|EmbedUrl|url)"\s*:\s*"(aHR0cHM[A-Za-z0-9+/=\\]+)"/g)) {
     const dec = decodeB64(m[1].replace(/\\\//g, "/")).trim();
-    if (/^https?:\/\//i.test(dec)) pushEmbed(dec);
+    if (/^https?:\/\//i.test(dec)) pushEmbed(dec, true);
   }
   for (const m of html.matchAll(/href=["']([^"']*[?&]post=([A-Za-z0-9+/=%]+)[^"']*)["']/gi)) {
     try {
@@ -681,18 +695,16 @@ function collectCandidateEmbeds(html, pageUrl) {
       for (const s of (qJson && qJson.servers) || []) {
         const sId = String(s.id || "").trim();
         const tpl = QESEN_SERVERS[String(s.name || "").toLowerCase().trim()];
-        if (tpl && sId) pushEmbed(tpl.replace("{id}", encodeURIComponent(sId)));
+        if (tpl && sId) pushEmbed(tpl.replace("{id}", encodeURIComponent(sId)), true);
       }
-      pushEmbed(m[1]);
+      pushEmbed(m[1], false);
     } catch (_) {}
   }
-  let pageHost = "";
-  try { pageHost = new URL(pageUrl).hostname.toLowerCase(); } catch (_) {}
   for (const m of html.matchAll(/href=["'](https?:\/\/[^"']+\/(?:e|d|v|f|embed|embed-[^"'/]+)\/?[A-Za-z0-9_-]*[^"']*)["']/gi)) {
     try {
       const h = new URL(m[1]).hostname.toLowerCase();
       if (h !== pageHost && !/twitter|whatsapp|telegram|pinterest/i.test(h)) {
-        pushEmbed(m[1].replace(/\/d\/([A-Za-z0-9]+).*$/, "/e/$1"));
+        pushEmbed(m[1].replace(/\/d\/([A-Za-z0-9]+).*$/, "/e/$1"), true);
       }
     } catch (_) {}
   }
@@ -767,11 +779,21 @@ async function resolveEmbedPage(embUrl, referer, label, qualityOverride, allowHo
 
   let items = extractMediaUrls(ePage.text, finalUrl, qualityOverride).map((x) => ({ ...x, label }));
   if (items.length === 0 && allowHop) {
-    const innerList = collectCandidateEmbeds(ePage.text, finalUrl).filter((u) => u !== finalUrl).slice(0, 3);
+    let finalHost = "";
+    try { finalHost = new URL(finalUrl).hostname.toLowerCase(); } catch (_) {}
+    const innerList = collectCandidateEmbeds(ePage.text, finalUrl)
+      .filter((u) => {
+        if (u === finalUrl) return false;
+        try {
+          if (finalHost && new URL(u).hostname.toLowerCase() === finalHost && !/(?:embed|player)/i.test(u)) return false;
+        } catch (_) { return false; }
+        return true;
+      })
+      .slice(0, 2);
     if (innerList.length > 0) {
       items = await awaitAllWithin(
         innerList.map((inner) => resolveEmbedPage(inner, finalUrl, label, qualityOverride, false)),
-        7000
+        5500
       );
     }
   }
@@ -1029,7 +1051,7 @@ async function resolveLiveStreamsFromPage(pageUrl, labelPrefix) {
     const embeds = collectCandidateEmbeds(html, finalUrl);
     const embedMedia = embeds.length > 0
       ? await awaitAllWithin(
-          embeds.slice(0, 10).map((emb, idx) => resolveEmbedPage(emb, finalUrl, `Server ${idx + 1}`, null, true)),
+          embeds.slice(0, 4).map((emb, idx) => resolveEmbedPage(emb, finalUrl, `Server ${idx + 1}`, null, true)),
           5500
         )
       : [];
@@ -1443,8 +1465,11 @@ async function getAllSearchCatalogs(type, dataBase) {
 
 async function filterPlayableStreams(streams, isLive = false) {
   if (!Array.isArray(streams) || streams.length === 0) return [];
+  // Probe top 6 streams to stay well within Cloudflare Workers' 50-subrequest limit
+  const toProbe = streams.slice(0, 6);
+  const tail = streams.slice(6, 20);
   const checks = await Promise.all(
-    streams.slice(0, 40).map(async (s) => {
+    toProbe.map(async (s) => {
       const p = await probeStreamPlayable(s, isLive);
       if (!p.ok) return null;
       return p.verified ? { ...s, _verified: true } : s;
@@ -1453,7 +1478,7 @@ async function filterPlayableStreams(streams, isLive = false) {
   const kept = checks.filter(Boolean);
   const verified = kept.filter((s) => s._verified);
   const unverified = kept.filter((s) => !s._verified);
-  return [...verified, ...unverified];
+  return [...verified, ...unverified, ...tail];
 }
 
 function dedupeStreams(streams) {
@@ -1577,8 +1602,8 @@ async function searchOtherCatalogSources({ imdbId, titles, year, type, season, e
     }
   }
 
-  // Query ALL matching providers in parallel (no source cap!)
-  const candidates = [...byProvider.values()].sort((a, b) => b.score - a.score);
+  // Query top 4 matching catalog providers in parallel to keep total subrequests well under Cloudflare's 50-subrequest limit
+  const candidates = [...byProvider.values()].sort((a, b) => b.score - a.score).slice(0, 4);
   if (candidates.length === 0) return [];
 
   const emit = (prov, list) => {
@@ -2508,6 +2533,7 @@ export default {
     if (request.method === "OPTIONS") {
       return new Response(null, { status: 204, headers: CORS_HEADERS });
     }
+    try {
 
     if (env && env.TMDB_API_KEY && String(env.TMDB_API_KEY).trim()) {
       TMDB_API_KEY = String(env.TMDB_API_KEY).trim();
@@ -2750,5 +2776,8 @@ export default {
     }
 
     return jsonResponse({ error: "Not Found", path: pathname }, 404, 0);
+    } catch (err) {
+      return jsonResponse({ error: String((err && err.message) || err), streams: [] }, 500, 0);
+    }
   },
 };

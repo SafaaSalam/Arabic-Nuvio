@@ -465,15 +465,15 @@ function isHostCircuitOpen(url) {
 
 function recordHostOutcome(url, ok) {
   const host = getHostKey(url);
-  if (!host) return;
+  if (!host || host.includes("githubusercontent.com") || host.includes("themoviedb.org")) return;
   if (ok) {
     HOST_HEALTH.delete(host);
     return;
   }
   const h = HOST_HEALTH.get(host) || { fails: 0, openUntil: 0 };
   h.fails += 1;
-  // Open circuit for 90s after 3 consecutive failures/timeouts on the same embed host
-  if (h.fails >= 3) h.openUntil = Date.now() + 90 * 1000;
+  // Open circuit for 3 minutes after 2 consecutive failures/timeouts on the same host
+  if (h.fails >= 2) h.openUntil = Date.now() + 180 * 1000;
   if (HOST_HEALTH.size > 300) HOST_HEALTH.delete(HOST_HEALTH.keys().next().value);
   HOST_HEALTH.set(host, h);
 }
@@ -586,13 +586,19 @@ function extractCookieHeader(headers) {
 }
 
 async function fetchTextSafe(url, referer, timeoutMs = 4500) {
+  if (isHostCircuitOpen(url)) return null;
   try {
     const headers = { "User-Agent": UA, Accept: "text/html,*/*", "Accept-Language": "ar,en-US;q=0.9,en;q=0.8" };
     if (referer) headers.Referer = encodeHeaderUrl(referer);
     const res = await fetchWithTimeout(encodeHeaderUrl(url), { headers, redirect: "follow" }, timeoutMs);
-    if (!res.ok) return null;
+    if (!res.ok) {
+      if (res.status >= 500 || res.status === 403 || res.status === 429) recordHostOutcome(url, false);
+      return null;
+    }
+    recordHostOutcome(url, true);
     return { text: await res.text(), url: res.url || url, cookie: extractCookieHeader(res.headers) };
   } catch (_) {
+    recordHostOutcome(url, false);
     return null;
   }
 }
@@ -723,7 +729,7 @@ function extractMediaUrls(html, pageUrl, qualityOverride) {
 
 async function resolveEmbedPage(embUrl, referer, label, qualityOverride, allowHop = true) {
   if (isHostCircuitOpen(embUrl)) return [];
-  const ePage = await fetchTextSafe(embUrl, referer, 6000);
+  const ePage = await fetchTextSafe(embUrl, referer, 4200);
   if (!ePage || !ePage.text) {
     recordHostOutcome(embUrl, false);
     return [];
@@ -1017,8 +1023,8 @@ async function resolveLiveStreamsFromPage(pageUrl, labelPrefix) {
     const embeds = collectCandidateEmbeds(html, finalUrl);
     const embedMedia = embeds.length > 0
       ? await awaitAllWithin(
-          embeds.slice(0, 12).map((emb, idx) => resolveEmbedPage(emb, finalUrl, `Server ${idx + 1}`, null, true)),
-          9000
+          embeds.slice(0, 10).map((emb, idx) => resolveEmbedPage(emb, finalUrl, `Server ${idx + 1}`, null, true)),
+          5500
         )
       : [];
     found = [...directMedia, ...embedMedia];
@@ -1620,14 +1626,99 @@ async function searchOtherCatalogSources({ imdbId, titles, year, type, season, e
       }
 
       const altStreamId = type === "series" && episode != null ? `${altId}:${season || 1}:${episode}` : altId;
-      const stJson = await fetchJsonCached(`${dataBase}/addon/stream/${type}/${encodeURIComponent(altStreamId)}.json`, 120000, 5500);
+      const stJson = await fetchJsonCached(`${dataBase}/addon/stream/${type}/${encodeURIComponent(altStreamId)}.json`, 120000, 3500);
       return emit(prov, await filterPlayableStreams((stJson && stJson.streams) || [], false));
     } catch (_) {
       return [];
     }
   });
 
-  return dedupeStreams(await awaitAllWithin(tasks, 14000));
+  return dedupeStreams(await awaitAllWithin(tasks, 7500));
+}
+
+const LIVE_DIRECT_SITES = [
+  { id: "egybeest", label: "EGYBEEST", domains: ["https://ayjybist.net", "https://egybeest.com"], search: "/search?s={q}" },
+  { id: "shahid4u", label: "SHAHID4U", domains: ["https://shiid4u.here", "https://shahied-4u.net"], search: "/search?s={q}" },
+  { id: "myseed", label: "MYSEED", domains: ["https://myseed.sbs", "https://m.myseed.tv"], search: "/find/?word={q}" },
+  { id: "akwam", label: "AKWAM", domains: ["https://akwam.ss"], search: "/search?q={q}" },
+  { id: "ramoflix", label: "RAMOFLIX", domains: ["https://ramoflix.org"], search: "/?s={q}" },
+];
+
+function findBestLiveSearchLink(html, baseOrigin, titles, year, type) {
+  const re = /<a\b[^>]*?href=["'](https?:\/\/[^"'#]+|\/[^"'#]+)["'][^>]*>([\s\S]*?)<\/a>/gi;
+  let baseHost = "";
+  try { baseHost = new URL(baseOrigin).hostname.toLowerCase().split(".").slice(-2).join("."); } catch (_) {}
+  let bestUrl = null;
+  let bestScore = 0;
+  let m;
+  while ((m = re.exec(html)) !== null) {
+    const u = absUrl(m[1], baseOrigin);
+    if (!u) continue;
+    let uh = "";
+    try { uh = new URL(u).hostname.toLowerCase().split(".").slice(-2).join("."); } catch (_) { continue; }
+    if (baseHost && uh !== baseHost) continue;
+    if (/\/(?:category|tag|genre|actor|cast|director|year|page|search|login|register|wp-admin|wp-content|author|feed)(?:\/|\?|$)/i.test(u)) continue;
+    const decoded = (() => { try { return decodeURIComponent(u); } catch (_) { return u; } })();
+    const txt = m[2].replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+    if (type === "movie") {
+      if (/\/(?:series|selary|episode|episodes|seasons|tvshows|diziler)\//i.test(decoded)) continue;
+      if (/(?:الحلقة|الحلقه|\bepisode\s*\d|\bs\d{1,2}e\d{1,3}\b)/i.test(`${txt} ${decoded}`)) continue;
+    }
+    const matched = matchCandidateTitle(
+      { titles: [txt, decoded.replace(/^https?:\/\/[^/]+/i, " ")], year: extractYear(`${txt} ${decoded}`) },
+      { titles, year },
+      { minScore: 74, strict: true }
+    );
+    if (matched && matched.score > bestScore) {
+      bestScore = matched.score;
+      bestUrl = u;
+    }
+  }
+  return bestUrl;
+}
+
+async function searchLiveArabicSites({ titles, year, type, season, episode, excludeProvider, deadProviders, onProviderResult }) {
+  const queries = collectUniqueTitles(titles).slice(0, 2);
+  if (queries.length === 0) return [];
+  const sites = LIVE_DIRECT_SITES.filter((s) =>
+    (!excludeProvider || s.id !== excludeProvider) &&
+    (!deadProviders || !deadProviders.has(s.id))
+  );
+  if (sites.length === 0) return [];
+
+  const tasks = sites.map(async (site) => {
+    try {
+      let targetUrl = null;
+      for (const domain of site.domains) {
+        if (isHostCircuitOpen(domain)) continue;
+        for (const q of queries) {
+          const sr = await fetchTextSafe(`${domain}${site.search.replace("{q}", encodeURIComponent(q))}`, `${domain}/`, 3800);
+          if (!sr || !sr.text) continue;
+          const origin = new URL(sr.url || domain).origin;
+          targetUrl = findBestLiveSearchLink(sr.text, origin, titles, year, type);
+          if (targetUrl) break;
+        }
+        if (targetUrl) break;
+      }
+      if (!targetUrl) return [];
+      if (type === "series" && episode != null) {
+        const eps = await scrapeLiveEpisodes(targetUrl, queries[0]);
+        const epMatch = eps.find((e) => e.episode === episode && e.season === (season || 1)) ||
+                        eps.find((e) => e.episode === episode);
+        if (!epMatch || !epMatch.url) return [];
+        targetUrl = epMatch.url;
+      }
+      const live = await filterPlayableStreams(await resolveLiveStreamsFromPage(targetUrl, site.label), true);
+      if (live.length > 0 && typeof onProviderResult === "function") {
+        try { onProviderResult(site.id, live); } catch (_) {}
+      }
+      return live;
+    } catch (_) {
+      return [];
+    }
+  });
+
+  return dedupeStreams(await awaitAllWithin(tasks, 7200));
 }
 
 let TMDB_API_KEY = "8265bd1679663a7ea12ac168da84d2e8";
@@ -1646,6 +1737,7 @@ function scoreShabakatyMatch(item, query, targetYear) {
 }
 
 async function resolveShabakatyStreams(baseUrl, labelPrefix, providerId, opts = {}) {
+  if (isHostCircuitOpen(baseUrl)) return [];
   try {
     const apiV2 = `${baseUrl}/api/android`;
     const isMovie = String(opts.type || "movie").toLowerCase() === "movie";
@@ -1657,10 +1749,14 @@ async function resolveShabakatyStreams(baseUrl, labelPrefix, providerId, opts = 
       const expectedKind = isMovie ? 1 : 2;
       const yearRange = `1900,${new Date().getFullYear()}`;
       let bestScore = 59;
+      let anyResponse = false;
       const queryResults = await Promise.all(queries.map(async (q) => {
         const searchUrl = `${apiV2}/AdvancedSearch?level=0&videoTitle=${encodeURIComponent(q)}&staffTitle=${encodeURIComponent(q)}&year=${yearRange}&page=0&type=${searchType}&itemsPerPage=12`;
-        return { q, results: await fetchJsonCached(searchUrl, 180000, 6500) };
+        const results = await fetchJsonCached(searchUrl, 180000, 3800);
+        if (results !== null) anyResponse = true;
+        return { q, results };
       }));
+      recordHostOutcome(baseUrl, anyResponse);
       for (const { q, results } of queryResults) {
         if (!Array.isArray(results)) continue;
         for (const item of results) {
@@ -2237,8 +2333,25 @@ async function handleStreamInner(type, rawId, dataBase, respondAndCache, onProgr
         deadProviders,
         onProviderResult: emit,
       }).then((r) => {
-        buckets.catalog = r || [];
-        return buckets.catalog;
+        buckets.catalog = [...buckets.catalog, ...(r || [])];
+        return r || [];
+      })
+    );
+  }
+  if (cleanTitles.length > 0) {
+    tasks.push(
+      searchLiveArabicSites({
+        titles: cleanTitles,
+        year: shabakatyOpts.year,
+        type,
+        season,
+        episode,
+        excludeProvider: sourceProvider,
+        deadProviders,
+        onProviderResult: emit,
+      }).then((r) => {
+        buckets.catalog = [...buckets.catalog, ...(r || [])];
+        return r || [];
       })
     );
   }
@@ -2310,7 +2423,7 @@ async function handleStreamInner(type, rawId, dataBase, respondAndCache, onProgr
     );
   }
 
-  await awaitAllWithin(tasks, 16000);
+  await awaitAllWithin(tasks, typeof onProgress === "function" ? 14000 : 8500);
 
   let combined;
   if (sourceProvider === "cinemana") {

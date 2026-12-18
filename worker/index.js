@@ -1294,9 +1294,7 @@ function prepareSearchIndexItems(rawItems, type) {
   for (const m of rawItems || []) {
     if (!m || !m.id || !m.name || seen.has(m.id)) continue;
     seen.add(m.id);
-    const isImdb = /^tt\d+$/i.test(m.id);
-    const norm = normalizeSearch(m.name);
-    const cleanNorm = normalizeSearch(cleanTitleVariant(m.name));
+    const isImdb = m.id.charCodeAt(0) === 116 && m.id.charCodeAt(1) === 116 && /^tt\d+$/i.test(m.id);
     out.push({
       id: m.id,
       type: m.type || type,
@@ -1306,8 +1304,9 @@ function prepareSearchIndexItems(rawItems, type) {
       ...(m.imdb_id ? { imdb_id: m.imdb_id } : {}),
       ...(m.website ? { website: m.website } : {}),
       ...(m.description ? { description: m.description } : {}),
-      _norm: norm,
-      _cleanNorm: cleanNorm,
+      _lower: m.name.toLowerCase(),
+      _norm: null,
+      _cleanNorm: null,
       _prov: detectSourceProvider(m.id, m, m.website),
       _year: m.releaseInfo ? ((String(m.releaseInfo).match(/\d{4}/) || [])[0] || null) : null,
       _imdb: (m.imdb_id && String(m.imdb_id).toLowerCase()) || (isImdb ? m.id.toLowerCase() : null),
@@ -1316,9 +1315,49 @@ function prepareSearchIndexItems(rawItems, type) {
   return out;
 }
 
+function ensureItemNormalized(m) {
+  if (m._norm === null) {
+    m._norm = normalizeSearch(m.name);
+    m._cleanNorm = normalizeSearch(cleanTitleVariant(m.name));
+  }
+  return m;
+}
+
 function toPublicMeta(item) {
-  const { _norm, _cleanNorm, _prov, _year, _imdb, ...pub } = item;
+  const { _lower, _norm, _cleanNorm, _prov, _year, _imdb, ...pub } = item;
   return pub;
+}
+
+const STREAM_CATALOG_FALLBACK = {
+  movie: [
+    "arabic_latest_movies",
+    "src_akwam_movies",
+    "src_3isk_movies",
+    "src_myseed_movies",
+  ],
+  series: [
+    "arabic_latest_series",
+    "src_alooytv_series",
+    "src_krmzy_series",
+    "src_akwam_series",
+  ],
+};
+
+async function loadStreamCatalogMetas(type, dataBase) {
+  const cacheKey = `${dataBase}:${type}:stream-lite`;
+  const hit = SEARCH_INDEX_MEM_CACHE.get(cacheKey);
+  if (hit && Date.now() - hit.t < 300000) return hit.items;
+  const ids = STREAM_CATALOG_FALLBACK[type] || STREAM_CATALOG_FALLBACK.movie;
+  const pages = await Promise.all(
+    ids.map((catId) => fetchJsonCached(`${dataBase}/addon/catalog/${type}/${catId}.json`, 300000, 3000))
+  );
+  const raw = [];
+  for (const p of pages) {
+    if (p && Array.isArray(p.metas)) raw.push(...p.metas);
+  }
+  const items = prepareSearchIndexItems(raw, type);
+  SEARCH_INDEX_MEM_CACHE.set(cacheKey, { t: Date.now(), items });
+  return items;
 }
 
 async function loadCatalogMetasForSearch(type, dataBase) {
@@ -1367,9 +1406,22 @@ async function handleSearch(type, query, dataBase, workerOrigin) {
   const tokens = normQ.split(/\s+/).filter((t) => t.length >= 2);
   const items = await loadCatalogMetasForSearch(type, dataBase);
 
+  const rawLowerQ = String(query || "").trim().toLowerCase();
+  const hasArabicQ = /[\u0600-\u06FF]/.test(rawLowerQ);
   const scored = [];
   const paddedQ = ` ${normQ} `;
   for (const m of items) {
+    // Cheap pre-filter for ASCII queries; normalize Arabic items lazily so hamza/tashkeel variants still match
+    if (m._norm === null) {
+      if (!hasArabicQ) {
+        const hasRaw = m._lower.includes(rawLowerQ) || m._lower.includes(normQ) || (tokens.length > 0 && tokens.some((t) => m._lower.includes(t)));
+        const hasDesc = m.description && m.description.toLowerCase().includes(rawLowerQ);
+        if (!hasRaw && !hasDesc) continue;
+      } else if (!/[\u0600-\u06FF]/.test(m._lower) && !(m.description && /[\u0600-\u06FF]/.test(m.description))) {
+        continue;
+      }
+      ensureItemNormalized(m);
+    }
     const titleNorm = m._norm;
     const cleanNorm = m._cleanNorm;
     if (!titleNorm) continue;
@@ -1581,9 +1633,20 @@ async function loadDeadProviders(dataBase) {
 }
 
 async function searchOtherCatalogSources({ imdbId, titles, year, type, season, episode, excludeProvider, excludeBaseId, dataBase, deadProviders, onProviderResult }) {
-  const cleanNorms = (titles || []).map((t) => normalizeSearch(cleanTitleVariant(t))).filter((t) => t.length >= 2);
+  const cleanNorms = [];
+  const seenQ = new Set();
+  for (const t of titles || []) {
+    const n = normalizeSearch(cleanTitleVariant(t));
+    if (n && n.length >= 2 && !seenQ.has(n)) {
+      seenQ.add(n);
+      const toks = n.split(/\s+/).filter((w) => w.length >= 2);
+      cleanNorms.push({ n, len: n.length, padded: ` ${n} `, toks });
+    }
+  }
   if (cleanNorms.length === 0 && !imdbId) return [];
-  const items = await loadCatalogMetasForSearch(type, dataBase);
+  // Use lightweight catalog JSONs (~150KB total) instead of the 3.7-9.7MB full search index
+  // so /stream/ always stays well under Cloudflare Workers Free Plan's 10ms CPU limit.
+  const items = await loadStreamCatalogMetas(type, dataBase);
 
   const byProvider = new Map();
   const normImdb = imdbId ? String(imdbId).toLowerCase() : null;
@@ -1598,24 +1661,47 @@ async function searchOtherCatalogSources({ imdbId, titles, year, type, season, e
     if (normImdb && m._imdb && m._imdb === normImdb) {
       score = 1500;
     } else {
-      const match = matchCandidateTitle(
-        { titles: [m.name, m.originalName].filter(Boolean), year: m._year },
-        { titles, year: numYear },
-        { minScore: 68, strict: true }
-      );
-      if (match) {
-        score = match.score * 10;
-      } else {
-        if (numYear && m._year && Math.abs(Number(m._year) - numYear) > 1) continue;
-        const candNorm = m._cleanNorm;
-        if (!candNorm) continue;
-        for (const q of cleanNorms) {
-          const ts = scoreTitleMatch(candNorm, q);
-          if (ts >= 68) score = Math.max(score, ts * 10);
+      if (numYear && m._year && Math.abs(Number(m._year) - numYear) > 1) continue;
+      ensureItemNormalized(m);
+      const candNorm = m._cleanNorm;
+      if (!candNorm) continue;
+      const cLen = candNorm.length;
+      const cPadded = ` ${candNorm} `;
+      let cToks = null;
+      for (let qi = 0; qi < cleanNorms.length; qi++) {
+        const q = cleanNorms[qi];
+        if (candNorm === q.n) {
+          score = 1000;
+          break;
         }
-        if (score < 680) continue;
-        if (numYear && m._year && Number(m._year) === numYear) score += 200;
+        const minLen = cLen < q.len ? cLen : q.len;
+        const maxLen = cLen > q.len ? cLen : q.len;
+        if (minLen / maxLen >= 0.72 && (cPadded.includes(q.padded) || q.padded.includes(cPadded))) {
+          const s = 800 + Math.round((minLen / maxLen) * 150);
+          if (s > score) score = s;
+        } else if (q.toks.length >= 2 && minLen / maxLen >= 0.5) {
+          if (!cToks) cToks = candNorm.split(/\s+/);
+          let hits = 0;
+          for (let ti = 0; ti < q.toks.length; ti++) {
+            if (cToks.indexOf(q.toks[ti]) !== -1) hits++;
+          }
+          if (hits === q.toks.length) {
+            const cov = hits / (cToks.length > hits ? cToks.length : hits);
+            if (cov >= 0.65) {
+              const s = 750 + Math.round(cov * 130);
+              if (s > score) score = s;
+            }
+          } else if (hits > 0) {
+            const dice = (2 * hits) / (q.toks.length + cToks.length);
+            if (dice >= 0.72) {
+              const s = 680 + Math.round(dice * 180);
+              if (s > score) score = s;
+            }
+          }
+        }
       }
+      if (score < 680) continue;
+      if (numYear && m._year && Number(m._year) === numYear) score += 200;
     }
 
     const prev = byProvider.get(prov);
@@ -1763,10 +1849,19 @@ function findBestLiveSearchLink(html, baseOrigin, titles, year, type) {
   const re = /<a\b[^>]*?href=["'](https?:\/\/[^"'#]+|\/[^"'#]+)["'][^>]*>([\s\S]*?)<\/a>/gi;
   let baseHost = "";
   try { baseHost = new URL(baseOrigin).hostname.toLowerCase().split(".").slice(-2).join("."); } catch (_) {}
+  const qNorms = [];
+  for (const t of titles || []) {
+    const n = normalizeSearch(cleanTitleVariant(t));
+    if (n && n.length >= 2) qNorms.push({ n, len: n.length, padded: ` ${n} `, toks: n.split(/\s+/).filter((w) => w.length >= 2) });
+  }
+  if (qNorms.length === 0) return null;
+  const numYear = year ? Number(year) : null;
   let bestUrl = null;
   let bestScore = 0;
+  let checked = 0;
   let m;
-  while ((m = re.exec(html)) !== null) {
+  while ((m = re.exec(html)) !== null && checked < 250) {
+    checked++;
     const u = absUrl(m[1], baseOrigin);
     if (!u) continue;
     let uh = "";
@@ -1775,18 +1870,47 @@ function findBestLiveSearchLink(html, baseOrigin, titles, year, type) {
     if (/\/(?:category|tag|genre|actor|cast|director|year|page|search|login|register|wp-admin|wp-content|author|feed)(?:\/|\?|$)/i.test(u)) continue;
     const decoded = (() => { try { return decodeURIComponent(u); } catch (_) { return u; } })();
     const txt = m[2].replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+    if (!txt && decoded.length < 10) continue;
+    const combined = `${txt} ${decoded}`;
     if (type === "movie") {
       if (/\/(?:series|selary|episode|episodes|seasons|tvshows|diziler)\//i.test(decoded)) continue;
-      if (/(?:الحلقة|الحلقه|\bepisode\s*\d|\bs\d{1,2}e\d{1,3}\b)/i.test(`${txt} ${decoded}`)) continue;
+      if (/(?:الحلقة|الحلقه|\bepisode\s*\d|\bs\d{1,2}e\d{1,3}\b)/i.test(combined)) continue;
     }
-    const matched = matchCandidateTitle(
-      { titles: [txt, decoded.replace(/^https?:\/\/[^/]+/i, " ")], year: extractYear(`${txt} ${decoded}`) },
-      { titles, year },
-      { minScore: 74, strict: true }
-    );
-    if (matched && matched.score > bestScore) {
-      bestScore = matched.score;
-      bestUrl = u;
+    const candYear = extractYear(combined);
+    if (numYear && candYear && Math.abs(candYear - numYear) > 1) continue;
+    const candNorm = normalizeSearch(cleanTitleVariant(txt));
+    const pathNorm = normalizeSearch(cleanTitleVariant(decoded.replace(/^https?:\/\/[^/]+/i, " ")));
+    let sc = 0;
+    for (let qi = 0; qi < qNorms.length; qi++) {
+      const q = qNorms[qi];
+      for (const cn of [candNorm, pathNorm]) {
+        if (!cn) continue;
+        if (cn === q.n) { sc = 100; break; }
+        const minLen = cn.length < q.len ? cn.length : q.len;
+        const maxLen = cn.length > q.len ? cn.length : q.len;
+        if (minLen / maxLen >= 0.72 && (` ${cn} `.includes(q.padded) || q.padded.includes(` ${cn} `))) {
+          const s = 80 + Math.round((minLen / maxLen) * 15);
+          if (s > sc) sc = s;
+        } else if (q.toks.length >= 2 && minLen / maxLen >= 0.5) {
+          const cToks = cn.split(/\s+/);
+          let hits = 0;
+          for (let ti = 0; ti < q.toks.length; ti++) {
+            if (cToks.indexOf(q.toks[ti]) !== -1) hits++;
+          }
+          if (hits === q.toks.length && (hits / Math.max(cToks.length, hits)) >= 0.65) {
+            const s = 75 + Math.round((hits / Math.max(cToks.length, hits)) * 13);
+            if (s > sc) sc = s;
+          }
+        }
+      }
+      if (sc === 100) break;
+    }
+    if (sc >= 74) {
+      if (numYear && candYear && candYear === numYear) sc += 20;
+      if (sc > bestScore) {
+        bestScore = sc;
+        bestUrl = u;
+      }
     }
   }
   return bestUrl;

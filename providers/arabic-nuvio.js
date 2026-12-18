@@ -629,6 +629,75 @@ async function resolveTmdbMetadata(parsed) {
       out.arabicTitle = detAr.title || detAr.name || null;
       addTitle(out.arabicTitle);
     }
+    return out;
+  }
+
+  // Custom Arabic catalog IDs (eseek_, 3isk_, alooy_, akwam_, myseed_, krmzy_, qdrama_, egybeest_, ...)
+  // Resolve meta from the Worker so Cinemana, CEE, and MySeed are searched directly on the user's Iraqi IP
+  // alongside all Worker streams.
+  if (id.indexOf("cine_") !== 0 && id.indexOf("cee_") !== 0) {
+    try {
+      var metaJson = await safeJsonFetch(
+        getWorkerBase() + "/meta/" + parsed.stremioType + "/" + encodeURIComponent(id) + ".json",
+        { timeoutMs: 4500 }
+      );
+      var meta = metaJson && metaJson.meta;
+      if (meta) {
+        if (meta.imdb_id && /^tt\d+$/i.test(String(meta.imdb_id))) {
+          out.imdbId = String(meta.imdb_id).toLowerCase();
+        }
+        if (meta.releaseInfo) {
+          var mym = String(meta.releaseInfo).match(/\b((?:19|20)\d{2})\b/);
+          if (mym) out.year = mym[1];
+        }
+        if (meta.name) {
+          var rawName = String(meta.name).trim();
+          var splitNames = rawName.split(/\s*[|\/]\s*/);
+          for (var sni = 0; sni < splitNames.length; sni++) {
+            addTitle(stripBoilerplateTitle(splitNames[sni]) || splitNames[sni]);
+          }
+          addTitle(stripBoilerplateTitle(rawName) || rawName);
+        }
+      }
+    } catch (me) {}
+
+    // Fallback: decode title from slug (e.g. 3isk_~d9~85~d8~b3..., alooy_al-nasab, eseek_clarus-tasak-bu-deniz)
+    if (out.titles.length === 0 && id.indexOf("_") !== -1) {
+      var slugPart = id.slice(id.indexOf("_") + 1).replace(/~([0-9a-fA-F]{2})/g, "%$1");
+      var decodedSlug = safeDecode(slugPart).replace(/__/g, " ").replace(/[-_]+/g, " ").trim();
+      var cleanedSlug = stripBoilerplateTitle(decodedSlug);
+      if (cleanedSlug && cleanedSlug.length >= 2) addTitle(cleanedSlug);
+    }
+
+    // If the addon meta gave us an IMDb ID, enrich with English + Arabic titles and TMDB ID
+    if (out.imdbId) {
+      try {
+        var extPair = await Promise.all([
+          safeJsonFetch("https://api.themoviedb.org/3/find/" + encodeURIComponent(out.imdbId) + "?api_key=" + key + "&external_source=imdb_id", { timeoutMs: 4500 }),
+          safeJsonFetch("https://api.themoviedb.org/3/find/" + encodeURIComponent(out.imdbId) + "?api_key=" + key + "&external_source=imdb_id&language=ar", { timeoutMs: 4500 })
+        ]);
+        var extEn = extPair[0] && (parsed.type === "movie" ? extPair[0].movie_results : extPair[0].tv_results);
+        var extAr = extPair[1] && (parsed.type === "movie" ? extPair[1].movie_results : extPair[1].tv_results);
+        var eHit = (extEn && extEn[0]) || (extAr && extAr[0]);
+        var eHitAr = extAr && extAr[0];
+        if (eHit) {
+          out.tmdbId = String(eHit.id);
+          out.originalTitle = eHit.original_title || eHit.original_name || eHit.title || eHit.name || null;
+          addTitle(eHit.title || eHit.name);
+          addTitle(eHit.original_title || eHit.original_name);
+          if (!out.year) {
+            var erd = eHit.release_date || eHit.first_air_date || "";
+            var eym = erd.match(/^(\d{4})/);
+            if (eym) out.year = eym[1];
+          }
+        }
+        if (eHitAr) {
+          if (!out.tmdbId && eHitAr.id) out.tmdbId = String(eHitAr.id);
+          out.arabicTitle = eHitAr.title || eHitAr.name || null;
+          addTitle(out.arabicTitle);
+        }
+      } catch (te) {}
+    }
   }
   return out;
 }

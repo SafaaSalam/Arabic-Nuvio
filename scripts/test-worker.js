@@ -287,6 +287,59 @@ global.fetch = async (url) => {
   assert.strictEqual(arIdxData.metas.length, 1);
   assert.strictEqual(arIdxData.metas[0].id, "myseed_deep_page_movie");
 
+  // 10. Progressive NDJSON & SSE streaming for an external title (raw IMDb ID with no addon meta)
+  const EXT_IMDB = "tt8880001";
+  const EXT_BASE = "https://ext-data.test";
+  mocks[`https://api.themoviedb.org/3/find/${EXT_IMDB}?api_key=8265bd1679663a7ea12ac168da84d2e8&external_source=imdb_id`] = JSON.stringify({
+    movie_results: [{ id: 777001, title: "External Stream Test", original_title: "External Stream Test", release_date: "2024-05-01" }],
+  });
+  mocks[`https://api.themoviedb.org/3/find/${EXT_IMDB}?api_key=8265bd1679663a7ea12ac168da84d2e8&external_source=imdb_id&language=ar`] = JSON.stringify({
+    movie_results: [{ id: 777001, title: "اختبار البث الخارجي", release_date: "2024-05-01" }],
+  });
+  mocks[`https://cinemana.shabakaty.cc/api/android/AdvancedSearch?level=0&videoTitle=External%20Stream%20Test&staffTitle=External%20Stream%20Test&year=1900,${new Date().getFullYear()}&page=0&type=movies&itemsPerPage=12`] = JSON.stringify([
+    { nb: "999", kind: "1", ar_title: "External Stream Test", en_title: "External Stream Test", imdbUrlRef: EXT_IMDB, year: "2024" },
+  ]);
+  mocks["https://vixsrc.to/api/movie/777001"] = JSON.stringify({ src: "/embed/777001" });
+  mocks["https://vixsrc.to/embed/777001"] = `<script>window.url: 'https://vix.test/playlist/777001'; 'token': 'tok1', 'expires': '999999'</script>`;
+
+  const prevFetch = global.fetch;
+  global.fetch = async (url, opts) => {
+    if (String(url).includes("vixsrc.to/api/movie/777001")) {
+      await new Promise((r) => setTimeout(r, 120));
+    }
+    return prevFetch(url, opts);
+  };
+  try {
+    const ndRes = await worker.fetch(
+      new Request(`https://worker.example/stream/movie/${EXT_IMDB}.ndjson`),
+      { DATA_RAW_BASE: EXT_BASE }
+    );
+    assert.strictEqual(ndRes.status, 200);
+    assert.ok((ndRes.headers.get("content-type") || "").includes("application/x-ndjson"), "expected ndjson content-type");
+    const ndText = await ndRes.text();
+    const events = ndText.trim().split("\n").map((l) => JSON.parse(l));
+    const batchEvents = events.filter((e) => e.type === "batch");
+    const doneEvent = events.find((e) => e.type === "done");
+    assert.ok(batchEvents.some((e) => e.provider === "cinemana"), "expected cinemana batch");
+    assert.ok(batchEvents.some((e) => e.provider === "vixsrc"), "expected vixsrc batch");
+    assert.ok(
+      batchEvents.findIndex((e) => e.provider === "cinemana") < batchEvents.findIndex((e) => e.provider === "vixsrc"),
+      "fast provider (cinemana) must emit before slower provider (vixsrc)"
+    );
+    assert.ok(doneEvent && doneEvent.totalStreams >= 3, `expected done event with all streams, got ${JSON.stringify(events)}`);
+
+    const sseRes = await worker.fetch(
+      new Request(`https://worker.example/stream/movie/${EXT_IMDB}.sse`),
+      { DATA_RAW_BASE: EXT_BASE }
+    );
+    assert.strictEqual(sseRes.status, 200);
+    assert.ok((sseRes.headers.get("content-type") || "").includes("text/event-stream"), "expected sse content-type");
+    const sseText = await sseRes.text();
+    assert.ok(sseText.includes("event: batch") && sseText.includes("event: done"), "SSE response must include batch and done events");
+  } finally {
+    global.fetch = prevFetch;
+  }
+
   console.log("✅ cloudflare worker tests passed");
 })().catch((err) => {
   console.error("❌ worker test failed:", err);

@@ -720,7 +720,7 @@ function extractMediaUrls(html, pageUrl, qualityOverride) {
 
 async function resolveEmbedPage(embUrl, referer, label, qualityOverride, allowHop = true) {
   if (isHostCircuitOpen(embUrl)) return [];
-  const ePage = await fetchTextSafe(embUrl, referer, 2800);
+  const ePage = await fetchTextSafe(embUrl, referer, 6000);
   if (!ePage || !ePage.text) {
     recordHostOutcome(embUrl, false);
     return [];
@@ -752,11 +752,11 @@ async function resolveEmbedPage(embUrl, referer, label, qualityOverride, allowHo
 
   let items = extractMediaUrls(ePage.text, finalUrl, qualityOverride).map((x) => ({ ...x, label }));
   if (items.length === 0 && allowHop) {
-    const innerList = collectCandidateEmbeds(ePage.text, finalUrl).filter((u) => u !== finalUrl).slice(0, 2);
+    const innerList = collectCandidateEmbeds(ePage.text, finalUrl).filter((u) => u !== finalUrl).slice(0, 3);
     if (innerList.length > 0) {
-      items = await settleFast(
+      items = await awaitAllWithin(
         innerList.map((inner) => resolveEmbedPage(inner, finalUrl, label, qualityOverride, false)),
-        { graceMs: 600, maxMs: 3200 }
+        7000
       );
     }
   }
@@ -809,22 +809,22 @@ async function resolveMySeedStreams(watchHtml, watchUrl) {
   const csrf = csrfM[1], postId = postM[1];
   const qs = [...new Set([...watchHtml.matchAll(/data-quality=["'](\d{3,4})["']/gi)].map((m) => m[1]))];
   const qualities = qs.length ? qs : ["1080", "720", "480"];
-  return settleFast(qualities.map(async (q) => {
-    const ws = await fetchJsonPost(`${origin}/get__watch__server/`, `post_id=${postId}&quality=${q}&server=0&csrf_token=${encodeURIComponent(csrf)}`, watchUrl, 3500);
+  return awaitAllWithin(qualities.map(async (q) => {
+    const ws = await fetchJsonPost(`${origin}/get__watch__server/`, `post_id=${postId}&quality=${q}&server=0&csrf_token=${encodeURIComponent(csrf)}`, watchUrl, 6000);
     if (!ws || ws.type !== "success" || !ws.server) return [];
     const srvUrl = absUrl(String(ws.server).replace(/\\\//g, "/"), watchUrl);
     if (!srvUrl) return [];
     if (srvUrl.includes("/vids.php")) {
-      const vRes = await fetchTextSafe(srvUrl, watchUrl, 3500);
+      const vRes = await fetchTextSafe(srvUrl, watchUrl, 6000);
       const gwM = vRes && vRes.text.match(/https?:\/\/[^"'\s]+\/player-gateway\.php[^"'\s]*/i);
       if (gwM) {
-        const gwRes = await fetchTextSafe(gwM[0].replace(/&amp;/g, "&"), srvUrl, 3500);
+        const gwRes = await fetchTextSafe(gwM[0].replace(/&amp;/g, "&"), srvUrl, 6000);
         if (gwRes) return extractMediaUrls(gwRes.text, gwRes.url, `${q}p`).map((x) => ({ ...x, label: "MySeed Direct" }));
       }
       return [];
     }
     return resolveEmbedPage(srvUrl, watchUrl, "MySeed", `${q}p`, false);
-  }), { graceMs: 1200, maxMs: 4200 });
+  }), 10000);
 }
 
 async function resolve3iskkStreams(html, pageUrl) {
@@ -832,21 +832,21 @@ async function resolve3iskkStreams(html, pageUrl) {
                        html.match(/<a[^>]*href=["']([^"']+)["'][^>]*class=["'][^"']*single-watch-btn[^"']*["']/i);
   if (watchAnchorM && watchAnchorM[1]) {
     const watchUrl = absUrl(watchAnchorM[1], pageUrl);
-    const wPage = await fetchTextSafe(watchUrl, pageUrl, 4000);
+    const wPage = await fetchTextSafe(watchUrl, pageUrl, 6500);
     if (wPage && wPage.text) {
       const ifrM = wPage.text.match(/<iframe[^>]*src=["']([^"']*\?embed=true&(?:amp;)?id=(\d+)[^"']*)["']/i);
       if (ifrM && ifrM[2]) {
         const embBase = absUrl(ifrM[1].replace(/&amp;/g, "&").replace(/([?&]serv=)\d+/i, ""), wPage.url || watchUrl);
         const sep = embBase.includes("?") ? "&" : "?";
-        const fast = await settleFast([0, 1, 2, 3].map(async (s) => {
+        const allServers = await awaitAllWithin([0, 1, 2, 3].map(async (s) => {
           const su = `${embBase}${sep}serv=${s}`;
-          const sp = await fetchTextSafe(su, wPage.url || watchUrl, 3200);
+          const sp = await fetchTextSafe(su, wPage.url || watchUrl, 6000);
           const inner = sp && sp.text.match(/<iframe[^>]*src=["']([^"']+)["']/i);
           if (!inner || !inner[1]) return [];
           const embUrl = absUrl(inner[1], su);
           return embUrl ? resolveEmbedPage(embUrl, su, `Server ${s + 1}`, null, true) : [];
-        }), { graceMs: 1000, maxMs: 4200 });
-        if (fast.length > 0) return fast;
+        }), 10000);
+        if (allServers.length > 0) return allServers;
       }
     }
   }
@@ -862,16 +862,16 @@ async function resolve3iskkStreams(html, pageUrl) {
     pairs.push(`${encodeURIComponent(m[1])}=${encodeURIComponent(m[2])}`);
   }
   pairs.push("submit=submit");
-  const r1 = await fetchTextPost(actM[1], pairs.join("&"), pageUrl, 4000);
+  const r1 = await fetchTextPost(actM[1], pairs.join("&"), pageUrl, 6500);
   const myUrlM = r1 && r1.text.match(/var\s+myUrl\s*=\s*["']([^"']+)["']/i);
   const newsM = r1 && r1.text.match(/myInput\.value\s*=\s*["']([^"']+)["']/i);
   if (!myUrlM || !newsM) return [];
-  const r2 = await fetchTextPost(myUrlM[1], `news=${encodeURIComponent(newsM[1])}&u=&submit=submit`, r1.url, 4000);
+  const r2 = await fetchTextPost(myUrlM[1], `news=${encodeURIComponent(newsM[1])}&u=&submit=submit`, r1.url, 6500);
   const ifrM = r2 && r2.text.match(/<iframe[^>]*src=["']([^"']+)["']/i);
   if (!ifrM) return [];
   const pat = ifrM[1].match(/^(https?:\/\/[^/]+\/embed\/)(\d+)\/(.*)$/i);
   const embUrls = pat ? [1, 2, 3].map((n) => `${pat[1]}${n}/${pat[3]}`) : [ifrM[1]];
-  return settleFast(embUrls.map((u, idx) => resolveEmbedPage(u, r2.url, `Server ${idx + 1}`, null, true)), { graceMs: 1000, maxMs: 4200 });
+  return awaitAllWithin(embUrls.map((u, idx) => resolveEmbedPage(u, r2.url, `Server ${idx + 1}`, null, true)), 10000);
 }
 
 async function resolveEshqStreams(html, pageUrl) {
@@ -879,7 +879,7 @@ async function resolveEshqStreams(html, pageUrl) {
   const goIds = new Set([...html.matchAll(/go\.php\?id=(\d+)/gi)].map((m) => m[1]));
   const wM = html.match(/data-watch-url=["']([^"']+)["']/i);
   if (wM) {
-    const wRes = await fetchTextSafe(absUrl(wM[1].replace(/&#038;/g, "&"), pageUrl), pageUrl, 3500);
+    const wRes = await fetchTextSafe(absUrl(wM[1].replace(/&#038;/g, "&"), pageUrl), pageUrl, 6000);
     if (wRes) for (const m of wRes.text.matchAll(/go\.php\?id=(\d+)/gi)) goIds.add(m[1]);
   }
   const tasks = [];
@@ -887,7 +887,7 @@ async function resolveEshqStreams(html, pageUrl) {
     for (const serv of [0, 1, 2, 3]) {
       tasks.push((async () => {
         const goRef = `${origin}/go.php?id=${id}&serv=${serv}`;
-        const d = await fetchJsonSafe(`${origin}/proxy.php?id=${id}&serv=${serv}&emb=true`, 3200);
+        const d = await fetchJsonSafe(`${origin}/proxy.php?id=${id}&serv=${serv}&emb=true`, 6000);
         if (!d || !d.success) return [];
         if (d.stream_url && (d.type === "hls" || d.type === "mp4")) {
           return [{ url: d.stream_url, quality: detectQuality(d.stream_url, ""), referer: d.iframe_url || goRef, label: `Server ${serv + 1}` }];
@@ -896,7 +896,7 @@ async function resolveEshqStreams(html, pageUrl) {
       })());
     }
   }
-  return settleFast(tasks, { graceMs: 1000, maxMs: 4200 });
+  return awaitAllWithin(tasks, 10000);
 }
 
 async function resolveEgybeestStreams(html, watchUrl, initialCookie = "") {
@@ -939,14 +939,14 @@ async function resolveEgybeestStreams(html, watchUrl, initialCookie = "") {
     ...(cookie ? { Cookie: cookie } : {}),
   };
 
-  // Pipeline each token end-to-end (resolve -> mirror -> embed) in parallel with early settlement
-  return settleFast(tokens.slice(0, 6).map(async (tok, idx) => {
+  // Pipeline each token end-to-end (resolve -> mirror -> embed) in parallel without cutting off slower servers
+  return awaitAllWithin(tokens.slice(0, 8).map(async (tok, idx) => {
     try {
       const r = await fetchWithTimeout(resolveEndpoint, {
         method: "POST",
         headers: hdrs,
         body: JSON.stringify({ key: keyM[1], token: tok }),
-      }, 3200);
+      }, 6000);
       if (!r || !r.ok) return [];
       const j = await r.json();
       if (!j || !j.url) return [];
@@ -954,7 +954,7 @@ async function resolveEgybeestStreams(html, watchUrl, initialCookie = "") {
       const mr = await fetchWithTimeout(mu, {
         headers: { "User-Agent": UA, Referer: encodeHeaderUrl(watchUrl), ...(cookie ? { Cookie: cookie } : {}) },
         redirect: "follow",
-      }, 3200);
+      }, 6000);
       if (!mr || !mr.ok) return [];
       const mt = await mr.text();
       const ifrM = mt.match(/<iframe[^>]*src=["']([^"']+)["']/i);
@@ -965,11 +965,11 @@ async function resolveEgybeestStreams(html, watchUrl, initialCookie = "") {
     } catch (_) {
       return [];
     }
-  }), { graceMs: 1000, maxMs: 4200 });
+  }), 10000);
 }
 
 async function resolveLiveStreamsFromPage(pageUrl, labelPrefix) {
-  const page = await fetchTextSafe(pageUrl, null, 3500);
+  const page = await fetchTextSafe(pageUrl, null, 7500);
   if (!page || !page.text) return [];
   let html = page.text;
   let finalUrl = page.url;
@@ -992,7 +992,7 @@ async function resolveLiveStreamsFromPage(pageUrl, labelPrefix) {
     if (watchLinkM && watchLinkM[1]) {
       const wUrl = absUrl(watchLinkM[1], finalUrl);
       if (wUrl && wUrl !== finalUrl) {
-        const wPage = await fetchTextSafe(wUrl, finalUrl, 3500);
+        const wPage = await fetchTextSafe(wUrl, finalUrl, 7000);
         if (wPage && wPage.text) {
           if (wPage.text.includes("watchResolveKey") && wPage.text.includes("data-token=")) {
             found = await resolveEgybeestStreams(wPage.text, wPage.url, wPage.cookie || pageCookie);
@@ -1014,8 +1014,8 @@ async function resolveLiveStreamsFromPage(pageUrl, labelPrefix) {
     const embeds = collectCandidateEmbeds(html, finalUrl);
     const embedMedia = embeds.length > 0
       ? await awaitAllWithin(
-          embeds.slice(0, 10).map((emb, idx) => resolveEmbedPage(emb, finalUrl, `Server ${idx + 1}`, null, true)),
-          3100
+          embeds.slice(0, 12).map((emb, idx) => resolveEmbedPage(emb, finalUrl, `Server ${idx + 1}`, null, true)),
+          9000
         )
       : [];
     found = [...directMedia, ...embedMedia];
@@ -1514,7 +1514,7 @@ async function resolveTmdbByTitle(titles, type, year) {
   return null;
 }
 
-async function searchOtherCatalogSources({ imdbId, titles, year, type, season, episode, excludeProvider, excludeBaseId, dataBase }) {
+async function searchOtherCatalogSources({ imdbId, titles, year, type, season, episode, excludeProvider, excludeBaseId, dataBase, onProviderResult }) {
   const cleanNorms = (titles || []).map((t) => normalizeSearch(cleanTitleVariant(t))).filter((t) => t.length >= 2);
   if (cleanNorms.length === 0 && !imdbId) return [];
   const items = await loadCatalogMetasForSearch(type, dataBase);
@@ -1566,27 +1566,34 @@ async function searchOtherCatalogSources({ imdbId, titles, year, type, season, e
     }
   }
 
-  // Query ALL matching providers in parallel (no 4-source cap!)
-  const candidates = [...byProvider.values()].sort((a, b) => b.score - a.score).slice(0, 24);
+  // Query ALL matching providers in parallel (no source cap!)
+  const candidates = [...byProvider.values()].sort((a, b) => b.score - a.score);
   if (candidates.length === 0) return [];
+
+  const emit = (prov, list) => {
+    if (typeof onProviderResult === "function" && Array.isArray(list) && list.length > 0) {
+      try { onProviderResult(prov, list); } catch (_) {}
+    }
+    return list;
+  };
 
   const tasks = candidates.map(async ({ prov, meta: altMeta }) => {
     try {
       const altId = altMeta.id;
       if (altId.startsWith("cine_")) {
         const nb = altId.slice(5).replace(/^cinemana-/, "");
-        return await resolveShabakatyStreams("https://cinemana.shabakaty.cc", "Cinemana 🇮🇶", "cinemana", { directNb: nb, type, season, episode });
+        return emit(prov, await resolveShabakatyStreams("https://cinemana.shabakaty.cc", "Cinemana 🇮🇶", "cinemana", { directNb: nb, type, season, episode }));
       }
       if (altId.startsWith("cee_")) {
         const nb = altId.slice(4).replace(/^cee-/, "");
-        return await resolveShabakatyStreams("https://cee.buzz", "CEE 🇮🇶", "cee", { directNb: nb, type, season, episode });
+        return emit(prov, await resolveShabakatyStreams("https://cee.buzz", "CEE 🇮🇶", "cee", { directNb: nb, type, season, episode }));
       }
       const cm = altId.match(/^cinebymom_(\d+)$/i);
       if (cm) {
-        return await resolveVixSrcStreams(cm[1], type, season, episode, "CINEBYMOM");
+        return emit(prov, await resolveVixSrcStreams(cm[1], type, season, episode, "CINEBYMOM"));
       }
 
-      const fullMetaJson = await fetchJsonCached(`${dataBase}/addon/meta/${type}/${encodeURIComponent(altId)}.json`, 300000, 1800);
+      const fullMetaJson = await fetchJsonCached(`${dataBase}/addon/meta/${type}/${encodeURIComponent(altId)}.json`, 300000, 5500);
       const fm = (fullMetaJson && fullMetaJson.meta) || altMeta;
       let altUrl = null;
       if (type === "series" && episode != null) {
@@ -1610,18 +1617,18 @@ async function searchOtherCatalogSources({ imdbId, titles, year, type, season, e
 
       if (altUrl) {
         const live = await filterPlayableStreams(await resolveLiveStreamsFromPage(altUrl, prov.toUpperCase()), true);
-        if (live.length > 0) return live;
+        if (live.length > 0) return emit(prov, live);
       }
 
       const altStreamId = type === "series" && episode != null ? `${altId}:${season || 1}:${episode}` : altId;
-      const stJson = await fetchJsonCached(`${dataBase}/addon/stream/${type}/${encodeURIComponent(altStreamId)}.json`, 120000, 1600);
-      return await filterPlayableStreams((stJson && stJson.streams) || [], false);
+      const stJson = await fetchJsonCached(`${dataBase}/addon/stream/${type}/${encodeURIComponent(altStreamId)}.json`, 120000, 5500);
+      return emit(prov, await filterPlayableStreams((stJson && stJson.streams) || [], false));
     } catch (_) {
       return [];
     }
   });
 
-  return dedupeStreams(await awaitAllWithin(tasks, 4200));
+  return dedupeStreams(await awaitAllWithin(tasks, 14000));
 }
 
 let TMDB_API_KEY = "8265bd1679663a7ea12ac168da84d2e8";
@@ -1663,7 +1670,7 @@ async function resolveShabakatyStreams(baseUrl, labelPrefix, providerId, opts = 
       let bestScore = 59;
       const queryResults = await Promise.all(queries.map(async (q) => {
         const searchUrl = `${apiV2}/AdvancedSearch?level=0&videoTitle=${encodeURIComponent(q)}&staffTitle=${encodeURIComponent(q)}&year=${yearRange}&page=0&type=${searchType}&itemsPerPage=12`;
-        return { q, results: await fetchJsonCached(searchUrl, 180000, 2400) };
+        return { q, results: await fetchJsonCached(searchUrl, 180000, 6500) };
       }));
       for (const { q, results } of queryResults) {
         if (!Array.isArray(results)) continue;
@@ -1691,7 +1698,7 @@ async function resolveShabakatyStreams(baseUrl, labelPrefix, providerId, opts = 
 
     let videoNb = baseNb;
     if (!isMovie && opts.episode != null) {
-      const eps = await fetchJsonCached(`${apiV2}/videoSeason/id/${baseNb}`, 600000, 2500);
+      const eps = await fetchJsonCached(`${apiV2}/videoSeason/id/${baseNb}`, 600000, 6500);
       if (!Array.isArray(eps) || eps.length === 0) return [];
       const wantS = opts.season != null ? Number(opts.season) : 1;
       const wantE = Number(opts.episode);
@@ -1702,8 +1709,8 @@ async function resolveShabakatyStreams(baseUrl, labelPrefix, providerId, opts = 
     }
 
     const [files, trans] = await Promise.all([
-      fetchJsonSafe(`${apiV2}/transcoddedFiles/id/${videoNb}`, 3200),
-      fetchJsonSafe(`${apiV2}/translationFiles/id/${videoNb}`, 2500),
+      fetchJsonSafe(`${apiV2}/transcoddedFiles/id/${videoNb}`, 7500),
+      fetchJsonSafe(`${apiV2}/translationFiles/id/${videoNb}`, 6000),
     ]);
     if (!Array.isArray(files) || files.length === 0) return [];
 
@@ -1748,8 +1755,8 @@ async function resolveShabakatyStreams(baseUrl, labelPrefix, providerId, opts = 
 async function resolveTmdbSearchInfo(imdbId, type) {
   const normType = type === "movie" ? "movie" : "tv";
   const [findEn, findAr] = await Promise.all([
-    fetchJsonCached(`https://api.themoviedb.org/3/find/${imdbId}?api_key=${TMDB_API_KEY}&external_source=imdb_id`, 1800000, 2600),
-    fetchJsonCached(`https://api.themoviedb.org/3/find/${imdbId}?api_key=${TMDB_API_KEY}&external_source=imdb_id&language=ar`, 1800000, 2600),
+    fetchJsonCached(`https://api.themoviedb.org/3/find/${imdbId}?api_key=${TMDB_API_KEY}&external_source=imdb_id`, 1800000, 6000),
+    fetchJsonCached(`https://api.themoviedb.org/3/find/${imdbId}?api_key=${TMDB_API_KEY}&external_source=imdb_id&language=ar`, 1800000, 6000),
   ]);
   const listEn = findEn && (normType === "movie" ? findEn.movie_results : findEn.tv_results);
   const listAr = findAr && (normType === "movie" ? findAr.movie_results : findAr.tv_results);
@@ -1773,8 +1780,8 @@ async function resolveTmdbSearchInfo(imdbId, type) {
 async function resolveTmdbDetailsInfo(tmdbId, type) {
   const normType = type === "movie" ? "movie" : "tv";
   const [detEn, detAr] = await Promise.all([
-    fetchJsonCached(`https://api.themoviedb.org/3/${normType}/${tmdbId}?api_key=${TMDB_API_KEY}&append_to_response=external_ids`, 1800000, 2600),
-    fetchJsonCached(`https://api.themoviedb.org/3/${normType}/${tmdbId}?api_key=${TMDB_API_KEY}&language=ar`, 1800000, 2600),
+    fetchJsonCached(`https://api.themoviedb.org/3/${normType}/${tmdbId}?api_key=${TMDB_API_KEY}&append_to_response=external_ids`, 1800000, 6000),
+    fetchJsonCached(`https://api.themoviedb.org/3/${normType}/${tmdbId}?api_key=${TMDB_API_KEY}&language=ar`, 1800000, 6000),
   ]);
   if (!detEn && !detAr) return null;
   const d = detEn || detAr;
@@ -1800,11 +1807,11 @@ async function resolveVixSrcStreams(tmdbId, type, season, episode, label = "VixS
     const apiPath = isMovie ? `movie/${tmdbId}` : `tv/${tmdbId}/${season || 1}/${episode || 1}`;
     const apiRes = await fetchWithTimeout(`${base}/api/${apiPath}`, {
       headers: { "User-Agent": UA, Referer: `${base}/` },
-    }, 5500);
+    }, 7500);
     if (!apiRes || !apiRes.ok) return [];
     const api = await apiRes.json();
     if (!api || !api.src) return [];
-    const embed = await fetchTextSafe(`${base}${api.src}`, `${base}/`, 5500);
+    const embed = await fetchTextSafe(`${base}${api.src}`, `${base}/`, 7500);
     if (!embed || !embed.text) return [];
     const token = embed.text.match(/'token':\s*'([^']+)'/);
     const expires = embed.text.match(/'expires':\s*'([^']+)'/);
@@ -1929,7 +1936,123 @@ function reconstructTargetUrl(baseId) {
   return `${base}/${encodeURI(slug)}/`;
 }
 
+function wantsProgressiveFormat(request, pathname) {
+  if (/\.sse$/i.test(pathname)) return "sse";
+  if (/\.ndjson$/i.test(pathname)) return "ndjson";
+  if (!request) return null;
+  try {
+    const u = new URL(request.url);
+    const fmt = (u.searchParams.get("format") || "").toLowerCase();
+    if (fmt === "sse") return "sse";
+    if (fmt === "ndjson") return "ndjson";
+    if (u.searchParams.get("stream") === "1" || u.searchParams.get("progressive") === "1") return "ndjson";
+    const accept = (request.headers.get("accept") || "").toLowerCase();
+    if (accept.includes("text/event-stream")) return "sse";
+    if (accept.includes("application/x-ndjson")) return "ndjson";
+  } catch (_) {}
+  return null;
+}
+
+function handleProgressiveStream(type, rawId, dataBase, request, ctx, format) {
+  const memKey = `${type}:${rawId}`;
+  const isSse = format === "sse";
+  const contentType = isSse ? "text/event-stream; charset=utf-8" : "application/x-ndjson; charset=utf-8";
+  const encoder = new TextEncoder();
+
+  const encodeEvent = (eventName, payload) => {
+    const body = JSON.stringify(payload);
+    return encoder.encode(isSse ? `event: ${eventName}\ndata: ${body}\n\n` : `${body}\n`);
+  };
+
+  const jsonCacheKey = request
+    ? new Request(request.url.replace(/\.(?:sse|ndjson)(\?.*)?$/i, ".json"), { method: "GET" })
+    : null;
+  const cache = typeof caches !== "undefined" ? caches.default : null;
+
+  const stream = new ReadableStream({
+    async start(controller) {
+      const seenUrls = new Set();
+      let emittedCount = 0;
+
+      const send = (eventName, payload) => {
+        try { controller.enqueue(encodeEvent(eventName, payload)); } catch (_) {}
+      };
+
+      const memHit = cacheGet(STREAM_MEM_CACHE, memKey);
+      if (memHit !== undefined) {
+        if (memHit.length > 0) {
+          send("batch", { type: "batch", provider: "cache", streams: memHit, count: memHit.length });
+        }
+        send("done", { type: "done", totalStreams: memHit.length, cached: true });
+        try { controller.close(); } catch (_) {}
+        return;
+      }
+
+      const emitBatch = (provider, rawList) => {
+        if (!Array.isArray(rawList) || rawList.length === 0) return;
+        const fresh = [];
+        for (const item of rawList) {
+          const clean = stripInternalFields(item);
+          if (!clean || !clean.url || seenUrls.has(clean.url)) continue;
+          seenUrls.add(clean.url);
+          fresh.push(clean);
+        }
+        if (fresh.length === 0) return;
+        emittedCount += fresh.length;
+        send("batch", { type: "batch", provider, streams: fresh, count: fresh.length });
+      };
+
+      const finish = (finalStreams, ttlSec = 300) => {
+        const cleanStreams = (finalStreams || []).map(stripInternalFields);
+        cacheSet(STREAM_MEM_CACHE, memKey, cleanStreams, cleanStreams.length > 0 ? Math.min(ttlSec, 180) * 1000 : 20000, 300);
+        if (cache && jsonCacheKey && cleanStreams.length > 0 && ctx && typeof ctx.waitUntil === "function") {
+          const toCache = new Response(JSON.stringify({ streams: cleanStreams }), {
+            status: 200,
+            headers: {
+              ...CORS_HEADERS,
+              "Content-Type": "application/json; charset=utf-8",
+              "Cache-Control": `public, max-age=${ttlSec}`,
+            },
+          });
+          ctx.waitUntil(cache.put(jsonCacheKey, toCache));
+        }
+        return cleanStreams;
+      };
+
+      try {
+        const finalStreams = await handleStreamInner(type, rawId, dataBase, finish, emitBatch);
+        // Emit any fallback/late streams not previously emitted
+        if (Array.isArray(finalStreams) && finalStreams.length > 0) {
+          emitBatch("final", finalStreams);
+        }
+        send("done", { type: "done", totalStreams: emittedCount, cached: false });
+      } catch (err) {
+        send("error", { type: "error", message: String((err && err.message) || err) });
+        send("done", { type: "done", totalStreams: emittedCount, cached: false });
+      } finally {
+        try { controller.close(); } catch (_) {}
+      }
+    },
+  });
+
+  return new Response(stream, {
+    status: 200,
+    headers: {
+      ...CORS_HEADERS,
+      "Content-Type": contentType,
+      "Cache-Control": "no-store, no-transform",
+      Connection: "keep-alive",
+    },
+  });
+}
+
 async function handleStream(type, rawId, dataBase, request, ctx) {
+  const pathname = request ? new URL(request.url).pathname : "";
+  const progressiveFormat = wantsProgressiveFormat(request, pathname);
+  if (progressiveFormat) {
+    return handleProgressiveStream(type, rawId, dataBase, request, ctx, progressiveFormat);
+  }
+
   const cache = typeof caches !== "undefined" ? caches.default : null;
   const cacheKey = request ? new Request(request.url, { method: "GET" }) : null;
   if (cache && cacheKey) {
@@ -1979,7 +2102,7 @@ async function handleStream(type, rawId, dataBase, request, ctx) {
     return respondAndCache(cleanStreams, ttlSec);
   };
   try {
-    return await handleStreamInner(type, rawId, dataBase, finish);
+    return await handleStreamInner(type, rawId, dataBase, finish, null);
   } finally {
     if (!resolved) {
       resolved = true;
@@ -1989,7 +2112,12 @@ async function handleStream(type, rawId, dataBase, request, ctx) {
   }
 }
 
-async function handleStreamInner(type, rawId, dataBase, respondAndCache) {
+async function handleStreamInner(type, rawId, dataBase, respondAndCache, onProgress) {
+  const emit = (provider, list) => {
+    if (typeof onProgress === "function" && Array.isArray(list) && list.length > 0) {
+      try { onProgress(provider, list); } catch (_) {}
+    }
+  };
 
   const id = decodeURIComponent(rawId);
   let baseId = id;
@@ -2028,7 +2156,7 @@ async function handleStreamInner(type, rawId, dataBase, respondAndCache) {
   const [metaJson, tmdbInfoEarly] = await Promise.all([
     isDirectCineby
       ? Promise.resolve(null)
-      : fetchJsonCached(`${dataBase}/addon/meta/${type}/${encodeURIComponent(baseId)}.json`, 300000, 2200),
+      : fetchJsonCached(`${dataBase}/addon/meta/${type}/${encodeURIComponent(baseId)}.json`, 300000, 5000),
     isRawImdb
       ? resolveTmdbSearchInfo(baseId, type)
       : (bareTmdbM ? resolveTmdbDetailsInfo(bareTmdbM[1], type) : Promise.resolve(null)),
@@ -2084,12 +2212,14 @@ async function handleStreamInner(type, rawId, dataBase, respondAndCache) {
   const sourceProvider = detectSourceProvider(baseId, meta, targetUrl);
   const providerLabel = sourceProvider ? sourceProvider.toUpperCase() : "Arabic Nuvio";
 
-  // High-priority Wave 1: query ALL sources concurrently without cutting off slower sources early
+  // Scan ALL sources concurrently with generous timeouts so no provider is skipped,
+  // emitting each provider's results immediately as it finishes.
   const buckets = { source: [], cine: [], cee: [], vix: [], catalog: [] };
   const tasks = [];
   if (targetUrl) {
     tasks.push(resolveLiveStreamsFromPage(targetUrl, providerLabel).then(async (r) => {
       buckets.source = await filterPlayableStreams(r || [], true);
+      emit(sourceProvider || "source", buckets.source);
       return buckets.source;
     }));
   }
@@ -2105,6 +2235,7 @@ async function handleStreamInner(type, rawId, dataBase, respondAndCache) {
         excludeProvider: sourceProvider,
         excludeBaseId: baseId,
         dataBase,
+        onProviderResult: emit,
       }).then((r) => {
         buckets.catalog = r || [];
         return buckets.catalog;
@@ -2114,16 +2245,19 @@ async function handleStreamInner(type, rawId, dataBase, respondAndCache) {
   if (shabakatyOpts.imdbId || shabakatyOpts.titles.length) {
     tasks.push(resolveShabakatyStreams("https://cinemana.shabakaty.cc", "Cinemana 🇮🇶", "cinemana", shabakatyOpts).then((r) => {
       buckets.cine = r || [];
+      emit("cinemana", buckets.cine);
       return buckets.cine;
     }));
     tasks.push(resolveShabakatyStreams("https://cee.buzz", "CEE 🇮🇶", "cee", shabakatyOpts).then((r) => {
       buckets.cee = r || [];
+      emit("cee", buckets.cee);
       return buckets.cee;
     }));
   }
   if (immediateTmdb) {
     tasks.push(resolveVixSrcStreams(immediateTmdb, type, season, episode, sourceProvider === "flixmomo" || sourceProvider === "cinebymom" ? providerLabel : "VixSrc").then((r) => {
       buckets.vix = r || [];
+      emit("vixsrc", buckets.vix);
       return buckets.vix;
     }));
   } else if (directImdb && !tmdbInfoEarly) {
@@ -2132,6 +2266,7 @@ async function handleStreamInner(type, rawId, dataBase, respondAndCache) {
         if (!ti || !ti.tmdbId) return [];
         return resolveVixSrcStreams(ti.tmdbId, type, season, episode, "VixSrc").then((r) => {
           buckets.vix = r || [];
+          emit("vixsrc", buckets.vix);
           return buckets.vix;
         });
       })
@@ -2144,6 +2279,7 @@ async function handleStreamInner(type, rawId, dataBase, respondAndCache) {
         const subTasks = [
           resolveVixSrcStreams(ti.tmdbId, type, season, episode, "VixSrc").then((r) => {
             buckets.vix = [...buckets.vix, ...(r || [])];
+            emit("vixsrc", r || []);
             return r || [];
           }),
         ];
@@ -2151,19 +2287,21 @@ async function handleStreamInner(type, rawId, dataBase, respondAndCache) {
           const opts = { ...shabakatyOpts, imdbId: ti.imdbId, tmdbId: ti.tmdbId, titles: [...new Set([...cleanTitles, ...(ti.titles || [])])] };
           subTasks.push(resolveShabakatyStreams("https://cinemana.shabakaty.cc", "Cinemana 🇮🇶", "cinemana", opts).then((r) => {
             if (buckets.cine.length === 0) buckets.cine = r || [];
+            emit("cinemana", r || []);
             return r || [];
           }));
           subTasks.push(resolveShabakatyStreams("https://cee.buzz", "CEE 🇮🇶", "cee", opts).then((r) => {
             if (buckets.cee.length === 0) buckets.cee = r || [];
+            emit("cee", r || []);
             return r || [];
           }));
         }
-        return await awaitAllWithin(subTasks, 3400);
+        return await awaitAllWithin(subTasks, 10000);
       })
     );
   }
 
-  await awaitAllWithin(tasks, 5000);
+  await awaitAllWithin(tasks, 16000);
 
   let combined;
   if (sourceProvider === "cinemana") {
@@ -2187,7 +2325,7 @@ async function handleStreamInner(type, rawId, dataBase, respondAndCache) {
   }
 
   // 2. Fallback to static addon/stream from `data` branch (filtering out expired / HTML error links)
-  const staticJson = await fetchJsonCached(`${dataBase}/addon/stream/${type}/${encodeURIComponent(id)}.json`, 120000, 2600);
+  const staticJson = await fetchJsonCached(`${dataBase}/addon/stream/${type}/${encodeURIComponent(id)}.json`, 120000, 5500);
   const validStatic = await filterPlayableStreams((staticJson && staticJson.streams) || []);
   return respondAndCache(validStatic, 60);
 }
@@ -2424,8 +2562,8 @@ export default {
       });
     }
 
-    // /stream/:type/:id.json
-    const streamMatch = pathname.match(/^\/stream\/(movie|series)\/(.+)\.json$/);
+    // /stream/:type/:id.json (or .sse / .ndjson for progressive streaming)
+    const streamMatch = pathname.match(/^\/stream\/(movie|series)\/(.+)\.(json|sse|ndjson)$/);
     if (streamMatch) {
       const [, type, rawId] = streamMatch;
       return handleStream(type, rawId, dataBase, request, ctx);

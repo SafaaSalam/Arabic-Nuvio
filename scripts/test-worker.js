@@ -340,6 +340,35 @@ global.fetch = async (url) => {
     global.fetch = prevFetch;
   }
 
+  // 11. /status.json endpoint and skipping dead providers listed in status.json
+  const HEALTH_BASE = "https://health-data.test";
+  mocks[`${HEALTH_BASE}/status.json`] = JSON.stringify({
+    updatedAt: "2026-12-18T17:00:00.000Z",
+    deadProviders: ["cinemana"],
+    providers: { cinemana: { status: "dead_domain" } },
+  });
+  const statusRes = await worker.fetch(new Request("https://worker.example/status.json"), { DATA_RAW_BASE: HEALTH_BASE });
+  assert.strictEqual(statusRes.status, 200);
+  const statusJson = await statusRes.json();
+  assert.deepStrictEqual(statusJson.deadProviders, ["cinemana"]);
+
+  let calledCinemana = false;
+  const prevFetch2 = global.fetch;
+  global.fetch = async (url, opts) => {
+    if (String(url).includes("cinemana.shabakaty.cc")) calledCinemana = true;
+    return prevFetch2(url, opts);
+  };
+  try {
+    const skipRes = await worker.fetch(
+      new Request(`https://worker.example/stream/movie/${EXT_IMDB}.json?skip_test=1`),
+      { DATA_RAW_BASE: HEALTH_BASE }
+    );
+    assert.strictEqual(skipRes.status, 200);
+    assert.strictEqual(calledCinemana, false, "worker must skip provider marked dead in status.json");
+  } finally {
+    global.fetch = prevFetch2;
+  }
+
   console.log("✅ cloudflare worker tests passed");
 })().catch((err) => {
   console.error("❌ worker test failed:", err);

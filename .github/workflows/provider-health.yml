@@ -1,0 +1,115 @@
+name: Provider Health Check
+
+on:
+  schedule:
+    # Every 12 hours
+    - cron: "0 */12 * * *"
+  workflow_dispatch:
+    inputs:
+      imdb_id:
+        description: "Sample IMDb ID to test"
+        required: false
+        default: "tt0137523"
+      tmdb_id:
+        description: "Sample TMDB ID to test"
+        required: false
+        default: "550"
+      title:
+        description: "Sample title label"
+        required: false
+        default: "Fight Club"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: arabic-nuvio-health-check
+  cancel-in-progress: false
+
+jobs:
+  check-providers:
+    runs-on: ${{ vars.SYNC_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository (main)
+        uses: actions/checkout@v4
+
+      - name: Checkout generated data branch (data)
+        id: data-checkout
+        continue-on-error: true
+        uses: actions/checkout@v4
+        with:
+          ref: data
+          path: _data_branch
+          fetch-depth: 1
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Run health check against all providers
+        run: |
+          node scripts/check-providers-health.js \
+            --out status.json \
+            --timeout 15000 \
+            --concurrency 6 \
+            --imdb "${{ github.event.inputs.imdb_id || 'tt0137523' }}" \
+            --tmdb "${{ github.event.inputs.tmdb_id || '550' }}" \
+            --title "${{ github.event.inputs.title || 'Fight Club' }}"
+
+      - name: Write job summary
+        if: always()
+        run: |
+          if [ ! -f status.json ]; then
+            echo "status.json was not generated." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          node -e '
+            const fs = require("fs");
+            const s = JSON.parse(fs.readFileSync("status.json", "utf8"));
+            const lines = [
+              "## Provider Health Check",
+              "",
+              `Updated: \`${s.updatedAt}\``,
+              `Query: ${s.sampleQuery.title} (TMDB \`${s.sampleQuery.tmdbId}\` / \`${s.sampleQuery.imdbId}\`)`,
+              "",
+              `- Healthy: ${s.summary.healthy}`,
+              `- Degraded (reachable, 0 streams): ${s.summary.degraded}`,
+              `- Dead domain: ${s.summary.dead_domain}`,
+              `- Broken scraper: ${s.summary.broken_scraper}`,
+              "",
+              "### Skipped (dead/broken)",
+              s.deadProviders.length ? s.deadProviders.map((id) => `- \`${id}\`: ${s.providers[id].reason}`).join("\n") : "_None_",
+            ];
+            fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, lines.join("\n") + "\n");
+          '
+
+      - name: Commit and push status.json to data branch
+        run: |
+          if [ ! -d "_data_branch/.git" ]; then
+            mkdir -p _data_branch
+            cd _data_branch
+            git init
+            git remote add origin "$(git -C .. remote get-url origin)"
+            git checkout --orphan data
+            cd ..
+          fi
+
+          cp status.json _data_branch/status.json
+          cd _data_branch
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add status.json
+          if git diff --staged --quiet; then
+            echo "No status.json changes to commit."
+            exit 0
+          fi
+          git commit -m "chore(health): update provider status.json"
+          for attempt in 1 2 3 4; do
+            if git push -u origin data; then exit 0; fi
+            echo "push rejected (attempt $attempt) - rebasing"
+            git pull --rebase --autostash -X theirs origin data || git rebase --abort
+            sleep $((attempt * 5))
+          done
+          echo "could not push status.json to data branch after retries" && exit 1

@@ -1504,7 +1504,24 @@ async function resolveTmdbByTitle(titles, type, year) {
   return null;
 }
 
-async function searchOtherCatalogSources({ imdbId, titles, year, type, season, episode, excludeProvider, excludeBaseId, dataBase, onProviderResult }) {
+async function loadDeadProviders(dataBase) {
+  const status = await fetchJsonCached(`${dataBase}/status.json`, 300000, 3500);
+  const dead = new Set();
+  if (status && Array.isArray(status.deadProviders)) {
+    for (const id of status.deadProviders) {
+      if (id) dead.add(String(id).toLowerCase());
+    }
+  } else if (status && status.providers && typeof status.providers === "object") {
+    for (const [id, info] of Object.entries(status.providers)) {
+      if (info && (info.status === "dead_domain" || info.status === "broken_scraper")) {
+        dead.add(String(id).toLowerCase());
+      }
+    }
+  }
+  return dead;
+}
+
+async function searchOtherCatalogSources({ imdbId, titles, year, type, season, episode, excludeProvider, excludeBaseId, dataBase, deadProviders, onProviderResult }) {
   const cleanNorms = (titles || []).map((t) => normalizeSearch(cleanTitleVariant(t))).filter((t) => t.length >= 2);
   if (cleanNorms.length === 0 && !imdbId) return [];
   const items = await loadCatalogMetasForSearch(type, dataBase);
@@ -1516,6 +1533,7 @@ async function searchOtherCatalogSources({ imdbId, titles, year, type, season, e
     if (m.id === excludeBaseId) continue;
     const prov = m._prov;
     if (!prov || (excludeProvider && prov === excludeProvider)) continue;
+    if (deadProviders && deadProviders.has(String(prov).toLowerCase())) continue;
 
     let score = 0;
     if (normImdb && m._imdb && m._imdb === normImdb) {
@@ -2124,18 +2142,20 @@ async function handleStreamInner(type, rawId, dataBase, respondAndCache, onProgr
     if (streams.length > 0) return respondAndCache(streams, 600);
   }
 
-  // 1. Lookup addon/meta + resolve external TMDB/IMDb IDs first (supports tt..., imdb:tt..., tmdb:123, bare 123)
+  // 1. Lookup addon/meta + resolve external TMDB/IMDb IDs first + load provider health status in parallel
   const extInfo = parseExternalId(baseId);
   const isRawImdb = extInfo.kind === "imdb";
   const isDirectCineby = /^cinebymom_\d+$/i.test(baseId);
-  const [metaJson, tmdbInfoEarly] = await Promise.all([
+  const [metaJson, tmdbInfoEarly, deadProviders] = await Promise.all([
     isDirectCineby
       ? Promise.resolve(null)
       : fetchJsonCached(`${dataBase}/addon/meta/${type}/${encodeURIComponent(baseId)}.json`, 300000, 5000),
     isRawImdb
       ? resolveTmdbSearchInfo(extInfo.imdbId, type)
       : (extInfo.tmdbId ? resolveTmdbDetailsInfo(extInfo.tmdbId, type) : Promise.resolve(null)),
+    loadDeadProviders(dataBase),
   ]);
+  const isDead = (id) => Boolean(deadProviders && deadProviders.has(String(id || "").toLowerCase()));
 
   let targetUrl = null;
   if (baseId.startsWith("egybeest_")) {
@@ -2214,6 +2234,7 @@ async function handleStreamInner(type, rawId, dataBase, respondAndCache, onProgr
         excludeProvider: sourceProvider,
         excludeBaseId: baseId,
         dataBase,
+        deadProviders,
         onProviderResult: emit,
       }).then((r) => {
         buckets.catalog = r || [];
@@ -2222,24 +2243,28 @@ async function handleStreamInner(type, rawId, dataBase, respondAndCache, onProgr
     );
   }
   if (shabakatyOpts.imdbId || shabakatyOpts.titles.length) {
-    tasks.push(resolveShabakatyStreams("https://cinemana.shabakaty.cc", "Cinemana 🇮🇶", "cinemana", shabakatyOpts).then((r) => {
-      buckets.cine = r || [];
-      emit("cinemana", buckets.cine);
-      return buckets.cine;
-    }));
-    tasks.push(resolveShabakatyStreams("https://cee.buzz", "CEE 🇮🇶", "cee", shabakatyOpts).then((r) => {
-      buckets.cee = r || [];
-      emit("cee", buckets.cee);
-      return buckets.cee;
-    }));
+    if (!isDead("cinemana")) {
+      tasks.push(resolveShabakatyStreams("https://cinemana.shabakaty.cc", "Cinemana 🇮🇶", "cinemana", shabakatyOpts).then((r) => {
+        buckets.cine = r || [];
+        emit("cinemana", buckets.cine);
+        return buckets.cine;
+      }));
+    }
+    if (!isDead("cee")) {
+      tasks.push(resolveShabakatyStreams("https://cee.buzz", "CEE 🇮🇶", "cee", shabakatyOpts).then((r) => {
+        buckets.cee = r || [];
+        emit("cee", buckets.cee);
+        return buckets.cee;
+      }));
+    }
   }
-  if (immediateTmdb) {
+  if (immediateTmdb && !isDead("vixsrc")) {
     tasks.push(resolveVixSrcStreams(immediateTmdb, type, season, episode, sourceProvider === "flixmomo" || sourceProvider === "cinebymom" ? providerLabel : "VixSrc").then((r) => {
       buckets.vix = r || [];
       emit("vixsrc", buckets.vix);
       return buckets.vix;
     }));
-  } else if (directImdb && !tmdbInfoEarly) {
+  } else if (directImdb && !tmdbInfoEarly && !isDead("vixsrc")) {
     tasks.push(
       resolveTmdbSearchInfo(directImdb, type).then((ti) => {
         if (!ti || !ti.tmdbId) return [];
@@ -2255,25 +2280,30 @@ async function handleStreamInner(type, rawId, dataBase, respondAndCache, onProgr
     tasks.push(
       resolveTmdbByTitle(cleanTitles, type, shabakatyOpts.year).then(async (ti) => {
         if (!ti || !ti.tmdbId) return [];
-        const subTasks = [
-          resolveVixSrcStreams(ti.tmdbId, type, season, episode, "VixSrc").then((r) => {
+        const subTasks = [];
+        if (!isDead("vixsrc")) {
+          subTasks.push(resolveVixSrcStreams(ti.tmdbId, type, season, episode, "VixSrc").then((r) => {
             buckets.vix = [...buckets.vix, ...(r || [])];
             emit("vixsrc", r || []);
             return r || [];
-          }),
-        ];
+          }));
+        }
         if (ti.imdbId && buckets.cine.length === 0 && buckets.cee.length === 0) {
           const opts = { ...shabakatyOpts, imdbId: ti.imdbId, tmdbId: ti.tmdbId, titles: [...new Set([...cleanTitles, ...(ti.titles || [])])] };
-          subTasks.push(resolveShabakatyStreams("https://cinemana.shabakaty.cc", "Cinemana 🇮🇶", "cinemana", opts).then((r) => {
-            if (buckets.cine.length === 0) buckets.cine = r || [];
-            emit("cinemana", r || []);
-            return r || [];
-          }));
-          subTasks.push(resolveShabakatyStreams("https://cee.buzz", "CEE 🇮🇶", "cee", opts).then((r) => {
-            if (buckets.cee.length === 0) buckets.cee = r || [];
-            emit("cee", r || []);
-            return r || [];
-          }));
+          if (!isDead("cinemana")) {
+            subTasks.push(resolveShabakatyStreams("https://cinemana.shabakaty.cc", "Cinemana 🇮🇶", "cinemana", opts).then((r) => {
+              if (buckets.cine.length === 0) buckets.cine = r || [];
+              emit("cinemana", r || []);
+              return r || [];
+            }));
+          }
+          if (!isDead("cee")) {
+            subTasks.push(resolveShabakatyStreams("https://cee.buzz", "CEE 🇮🇶", "cee", opts).then((r) => {
+              if (buckets.cee.length === 0) buckets.cee = r || [];
+              emit("cee", r || []);
+              return r || [];
+            }));
+          }
         }
         return await awaitAllWithin(subTasks, 10000);
       })
@@ -2329,6 +2359,13 @@ export default {
 
     if (pathname === "/" || pathname === "/manifest.json") {
       return withEdgeCache(request, ctx, 300, () => handleManifest(dataBase));
+    }
+
+    if (pathname === "/status.json") {
+      return withEdgeCache(request, ctx, 300, async () => {
+        const status = await fetchJsonCached(`${dataBase}/status.json`, 300000, 3500);
+        return jsonResponse(status || { updatedAt: null, deadProviders: [], providers: {} }, 200, 300);
+      });
     }
 
     // /catalog/:type/:id.json or /catalog/:type/:id/:extra.json

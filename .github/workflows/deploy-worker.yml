@@ -8,6 +8,7 @@ on:
     paths:
       - "worker/**"
       - "scripts/lib/episodes.js"
+      - "scripts/lib/title-match.js"
       - "wrangler.toml"
       - ".github/workflows/deploy-worker.yml"
 
@@ -31,6 +32,7 @@ jobs:
       - name: Run Worker unit tests
         run: |
           node scripts/test-episodes.js
+          node scripts/test-title-match.js
           node scripts/test-worker.js
 
       - name: Deploy Worker with Wrangler (when CLOUDFLARE_API_TOKEN secret is configured)

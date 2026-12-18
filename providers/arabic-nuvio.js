@@ -26,6 +26,25 @@ var DEFAULT_TMDB_API_KEY = "8265bd1679663a7ea12ac168da84d2e8";
 var USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 
 var STREAM_CACHE = {};
+var DEAD_PROVIDERS_CACHE = { t: 0, map: {} };
+
+async function getDeadProvidersMap() {
+  if (DEAD_PROVIDERS_CACHE.t && (Date.now() - DEAD_PROVIDERS_CACHE.t) < 300000) {
+    return DEAD_PROVIDERS_CACHE.map;
+  }
+  var map = {};
+  try {
+    var data = await safeJsonFetch(getWorkerBase() + "/status.json", { timeoutMs: 3500 });
+    if (data && Array.isArray(data.deadProviders)) {
+      for (var i = 0; i < data.deadProviders.length; i++) {
+        var id = String(data.deadProviders[i] || "").toLowerCase();
+        if (id) map[id] = true;
+      }
+    }
+  } catch (e) {}
+  DEAD_PROVIDERS_CACHE = { t: Date.now(), map: map };
+  return map;
+}
 
 // Direct Arabic CMS sites searched in parallel alongside Cinemana, CEE, VixSrc, EgyBeest, Akwam, RamoFlix & Worker
 var DIRECT_CMS_SITES = [
@@ -1264,19 +1283,21 @@ async function getStreams(tmdbId, mediaType, season, episode, options) {
     var isBareNumericTmdb = /^\d+$/.test(parsed.baseId);
     var earlyTmdbMatch = parsed.baseId.match(/^(?:tmdb:|cinebymom_)?(\d+)$/i);
     var vixLaunchedEarly = false;
+    var deadMap = await getDeadProvidersMap();
+    function isDead(id) { return Boolean(deadMap && deadMap[String(id || "").toLowerCase()]); }
 
     // ZERO-WATERFALL TRACK A (t = 0ms): Immediately launch Worker & known-ID resolvers without waiting on TMDB!
     if (!isBareNumericTmdb) {
       tasks.push(track("worker", resolveFromWorker(parsed, null, emitBatch)));
     }
-    if (earlyTmdbMatch) {
+    if (earlyTmdbMatch && !isDead("vixsrc")) {
       vixLaunchedEarly = true;
       tasks.push(track("vixsrc", resolveVixSrc(earlyTmdbMatch[1], parsed)));
     }
-    if (parsed.baseId.indexOf("cine_") === 0) {
+    if (parsed.baseId.indexOf("cine_") === 0 && !isDead("cinemana")) {
       var cNb = parsed.baseId.slice(5).replace(/^cinemana-/, "");
       tasks.push(track("cinemana", resolveShabakaty(DEFAULT_CINEMANA_URL, "Cinemana \uD83C\uDDEE\uD83C\uDDF6", parsed, { titles: [] }, cNb)));
-    } else if (parsed.baseId.indexOf("cee_") === 0) {
+    } else if (parsed.baseId.indexOf("cee_") === 0 && !isDead("cee")) {
       var eNb = parsed.baseId.slice(4).replace(/^cee-/, "");
       tasks.push(track("cee", resolveShabakaty(DEFAULT_CEE_URL, "CEE \uD83C\uDDEE\uD83C\uDDF6", parsed, { titles: [] }, eNb)));
     }
@@ -1288,19 +1309,26 @@ async function getStreams(tmdbId, mediaType, season, episode, options) {
         if (isBareNumericTmdb) {
           fanout.push(track("worker", resolveFromWorker(parsed, metaInfo.imdbId, emitBatch)));
         }
-        if (!vixLaunchedEarly && metaInfo.tmdbId) {
+        if (!vixLaunchedEarly && metaInfo.tmdbId && !isDead("vixsrc")) {
           fanout.push(track("vixsrc", resolveVixSrc(metaInfo.tmdbId, parsed)));
         }
         if (parsed.baseId.indexOf("cine_") !== 0 && parsed.baseId.indexOf("cee_") !== 0 && (metaInfo.imdbId || metaInfo.titles.length > 0)) {
-          fanout.push(track("cinemana", resolveShabakaty(DEFAULT_CINEMANA_URL, "Cinemana \uD83C\uDDEE\uD83C\uDDF6", parsed, metaInfo, null)));
-          fanout.push(track("cee", resolveShabakaty(DEFAULT_CEE_URL, "CEE \uD83C\uDDEE\uD83C\uDDF6", parsed, metaInfo, null)));
+          if (!isDead("cinemana")) {
+            fanout.push(track("cinemana", resolveShabakaty(DEFAULT_CINEMANA_URL, "Cinemana \uD83C\uDDEE\uD83C\uDDF6", parsed, metaInfo, null)));
+          }
+          if (!isDead("cee")) {
+            fanout.push(track("cee", resolveShabakaty(DEFAULT_CEE_URL, "CEE \uD83C\uDDEE\uD83C\uDDF6", parsed, metaInfo, null)));
+          }
         }
         if (metaInfo.titles.length > 0) {
-          fanout.push(track("egybeest", resolveEgyBeestDirect(parsed, metaInfo)));
-          fanout.push(track("akwam", resolveAkwamDirect(parsed, metaInfo)));
-          fanout.push(track("ramoflix", resolveRamoFlixDirect(parsed, metaInfo)));
+          if (!isDead("egybeest")) fanout.push(track("egybeest", resolveEgyBeestDirect(parsed, metaInfo)));
+          if (!isDead("akwam")) fanout.push(track("akwam", resolveAkwamDirect(parsed, metaInfo)));
+          if (!isDead("ramoflix")) fanout.push(track("ramoflix", resolveRamoFlixDirect(parsed, metaInfo)));
           for (var si = 0; si < DIRECT_CMS_SITES.length; si++) {
-            fanout.push(track(DIRECT_CMS_SITES[si].label.toLowerCase(), resolveGenericArabicSite(DIRECT_CMS_SITES[si], parsed, metaInfo)));
+            var cmsId = DIRECT_CMS_SITES[si].label.toLowerCase();
+            if (!isDead(cmsId)) {
+              fanout.push(track(cmsId, resolveGenericArabicSite(DIRECT_CMS_SITES[si], parsed, metaInfo)));
+            }
           }
         }
         return awaitAllWithin(fanout, 22000);

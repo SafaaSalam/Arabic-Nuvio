@@ -241,9 +241,10 @@ function awaitAllWithin(promises, maxMs) {
       (function (i) {
         Promise.resolve(promises[i]).then(function (val) {
           results[i] = Array.isArray(val) ? val : [];
-        }).catch(function () {
+          settled++;
+          if (settled >= promises.length) finish();
+        }, function () {
           results[i] = [];
-        }).finally(function () {
           settled++;
           if (settled >= promises.length) finish();
         });
@@ -300,9 +301,10 @@ function awaitAllWithSoftDeadline(promises, opts) {
               graceTimer = setTimeout(finish, graceMs);
             }
           }
-        }).catch(function () {
+          settled++;
+          if (settled >= promises.length) finish();
+        }, function () {
           results[i] = [];
-        }).finally(function () {
           settled++;
           if (settled >= promises.length) finish();
         });
@@ -388,14 +390,20 @@ function normalizeTitle(s) {
 }
 
 function stripBoilerplateTitle(raw) {
-  return String(raw || "")
+  var s = String(raw || "")
     .replace(/\(\s*(?:19|20)\d{2}\s*\)/g, " ")
-    .replace(/(?<![a-z0-9\u0600-\u06ff])(?:مشاهدة|مشاهده|ومشاهدة|ومشاهده|تحميل|وتحميل|فيلم|افلام|أفلام|مسلسل|مسلسلات|انمي|أنمي|برنامج|مترجم|مترجمة|مترجمه|مدبلج|مدبلجة|مدبلجه|اون|أون|لاين|كامل|كاملة|كامله|جودة|جوده|بجودة|بجوده|عالية|عاليه|حصريا|حصرياً|مباشرة|مباشره|اجنبي|أجنبي|اجنبية|اجنبيه|الاجنبية|الأجنبية|عربي|عربية|عربيه|العربية|تركي|تركية|تركيه|التركية|هندي|هندية|هنديه|الهندية|كوري|كورية|كوريه|الكورية|اسيوي|آسيوي|اسيوية|اسيويه|الاسيوية|الآسيوية|hd|fhd|uhd|4k|1080p|720p|480p|360p|bluray|web-?dl|dvdrip|brrip|hdtv)(?![a-z0-9\u0600-\u06ff])/gi, " ")
     .replace(/\b(?:الموسم|موسم|الجزء|جزء|الحلقة|الحلقه|حلقة|حلقه)\s+\S+.*$/i, " ")
-    .replace(/\b(?:s\d{1,2}[\s._-]*(?:eps?|e)\d{1,4}|season\s*\d{1,2}|episode\s*\d{1,4})\b.*$/i, " ")
-    .replace(/[-_]+/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
+    .replace(/\b(?:s\d{1,2}[\s._-]*(?:eps?|e)\d{1,4}|season\s*\d{1,2}|episode\s*\d{1,4})\b.*$/i, " ");
+  // No ES2018 lookbehind (?<!) so NuvioTV's QuickJS 1.0.5 parses this file without SyntaxError.
+  var bpRe = /(^|[^a-z0-9\u0600-\u06ff])(?:مشاهدة|مشاهده|ومشاهدة|ومشاهده|تحميل|وتحميل|فيلم|افلام|أفلام|مسلسل|مسلسلات|انمي|أنمي|برنامج|مترجم|مترجمة|مترجمه|مدبلج|مدبلجة|مدبلجه|اون|أون|لاين|كامل|كاملة|كامله|جودة|جوده|بجودة|بجوده|عالية|عاليه|حصريا|حصرياً|مباشرة|مباشره|اجنبي|أجنبي|اجنبية|اجنبيه|الاجنبية|الأجنبية|عربي|عربية|عربيه|العربية|تركي|تركية|تركيه|التركية|هندي|هندية|هنديه|الهندية|كوري|كورية|كوريه|الكورية|اسيوي|آسيوي|اسيوية|اسيويه|الاسيوية|الآسيوية|hd|fhd|uhd|4k|1080p|720p|480p|360p|bluray|web-?dl|dvdrip|brrip|hdtv)(?=$|[^a-z0-9\u0600-\u06ff])/gi;
+  var prev;
+  var guard = 0;
+  do {
+    prev = s;
+    s = s.replace(bpRe, "$1 ");
+    guard++;
+  } while (s !== prev && guard < 4);
+  return s.replace(/[-_]+/g, " ").replace(/\s+/g, " ").trim();
 }
 
 function extractOrigin(u) {

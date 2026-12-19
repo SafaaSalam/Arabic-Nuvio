@@ -83,6 +83,7 @@ var MYSEED_SITE = { label: "MySeed", domains: ["https://myseed.sbs", "https://m.
 
 // Additional direct Arabic CMS sites searched in parallel alongside Cinemana, CEE, MySeed, VixSrc, EgyBeest, Akwam, RamoFlix & Worker
 var DIRECT_CMS_SITES = [
+  { label: "QDrama", domains: ["https://hd.q-drama.com", "https://w3.q-drama.com"], search: "/search.php?keywords={q}", prio: 86 },
   { label: "3isk", domains: ["https://3shq.net", "https://3iskk.xyz"], search: "/?s={q}", prio: 85 },
   { label: "Shahid4U", domains: ["https://shiid4u.here", "https://shahied-4u.net"], search: "/search?s={q}", prio: 85 },
   { label: "FaselHD", domains: ["https://w.fasel-hd.net"], search: "/?s={q}", prio: 84 },
@@ -1038,7 +1039,7 @@ async function resolveVixSrc(tmdbId, parsed) {
     var master = pl[1] + sep + "token=" + token[1] + "&expires=" + expires[1];
     return [{
       name: "VixSrc 1080p",
-      title: "VixSrc \u2022 1080p (HLS, multi-audio + subtitles)",
+      title: "VixSrc \u2022 CinebyMom \u2022 FlixMomo \u2022 1080p (HLS, multi-audio + subtitles)",
       url: master,
       quality: "1080p",
       language: "ar",

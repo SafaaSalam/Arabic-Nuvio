@@ -1788,9 +1788,10 @@ const MYSEED_LIVE_SITE = { id: "myseed", label: "MYSEED", domains: ["https://mys
 
 const LIVE_DIRECT_SITES = [
   { id: "egybeest", label: "EGYBEEST", domains: ["https://ayjybist.net", "https://egybeest.com"], search: "/search?s={q}" },
+  { id: "ramoflix", label: "RAMOFLIX", domains: ["https://ramoflix.org"], search: "/?s={q}" },
+  { id: "qdrama", label: "QDRAMA", domains: ["https://hd.q-drama.com", "https://w3.q-drama.com"], search: "/search.php?keywords={q}" },
   { id: "shahid4u", label: "SHAHID4U", domains: ["https://shiid4u.here", "https://shahied-4u.net"], search: "/search?s={q}" },
   { id: "akwam", label: "AKWAM", domains: ["https://akwam.ss"], search: "/search?q={q}" },
-  { id: "ramoflix", label: "RAMOFLIX", domains: ["https://ramoflix.org"], search: "/?s={q}" },
 ];
 
 async function resolveSingleLiveArabicSite(site, { titles, year, type, season, episode, onProviderResult }) {
@@ -2134,7 +2135,7 @@ async function resolveVixSrcStreams(tmdbId, type, season, episode, label = "VixS
     const master = `${pl[1]}${sep}token=${token[1]}&expires=${expires[1]}`;
     return [{
       name: `${label} ⚡ 1080p`,
-      title: "VixSrc • 1080p (HLS, multi-audio + subtitles)",
+      title: "VixSrc • CinebyMom • FlixMomo • 1080p (HLS, multi-audio + subtitles)",
       url: master,
       behaviorHints: {
         notWebReady: true,

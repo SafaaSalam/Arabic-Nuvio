@@ -8,6 +8,8 @@ Official **Arabic Streaming Providers**, **IMDb-Linked Catalog Addon**, and **Co
 
 The architecture separates **content discovery** (Catalog Add-on with standardized `tt...` IMDb IDs, Cinemeta metadata/posters, and full multi-page `addon/search-index.json`) from **stream playback** (a **single unified `Arabic Nuvio` JS Stream Provider** that searches all 48+ sources in parallel and groups every verified playback link under one clean `Arabic Nuvio` tab).
 
+https://t.me/Arabic_Nuvio
+
 ---
 
 ## 🔗 Quick Setup Links for Nuvio

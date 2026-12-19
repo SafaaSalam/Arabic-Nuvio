@@ -549,7 +549,11 @@ function parseInputId(rawId, mediaType, season, episode) {
   var sn = season != null ? parseInt(season, 10) : null;
   var ep = episode != null ? parseInt(episode, 10) : null;
   var parts = s.split(":");
-  if (parts.length >= 3 && /^\d+$/.test(parts[1]) && /^\d+$/.test(parts[2])) {
+  if (parts.length >= 4 && /^(?:tmdb|imdb)$/i.test(parts[0])) {
+    baseId = parts[0] + ":" + parts[1];
+    if (sn == null || isNaN(sn)) sn = parseInt(parts[2], 10);
+    if (ep == null || isNaN(ep)) ep = parseInt(parts[3], 10);
+  } else if (parts.length >= 3 && /^\d+$/.test(parts[1]) && /^\d+$/.test(parts[2])) {
     baseId = parts[0];
     if (sn == null || isNaN(sn)) sn = parseInt(parts[1], 10);
     if (ep == null || isNaN(ep)) ep = parseInt(parts[2], 10);

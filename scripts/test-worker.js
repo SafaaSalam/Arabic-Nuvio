@@ -404,6 +404,23 @@ global.fetch = async (url) => {
   assert.ok(idxCine === 0, `expected Cinemana first, got ${JSON.stringify(names)}`);
   assert.ok(idxCee > idxCine && idxMySeed > idxCee && idxVix > idxMySeed, `expected Cinemana -> CEE -> MYSEED -> VixSrc order, got ${JSON.stringify(names)}`);
 
+  // 13. tmdb:<id>:<season>:<episode> IDs must parse baseId="tmdb:<id>", season, episode correctly (not baseId="tmdb")
+  mocks["https://api.themoviedb.org/3/tv/555111?api_key=8265bd1679663a7ea12ac168da84d2e8&append_to_response=external_ids"] = JSON.stringify({
+    id: 555111, name: "Prefixed TMDB Show", original_name: "Prefixed TMDB Show", first_air_date: "2025-01-01", external_ids: { imdb_id: "tt5551110" },
+  });
+  mocks["https://api.themoviedb.org/3/tv/555111?api_key=8265bd1679663a7ea12ac168da84d2e8&language=ar"] = JSON.stringify({
+    id: 555111, name: "مسلسل تي إم دي بي", first_air_date: "2025-01-01",
+  });
+  mocks["https://vixsrc.to/api/tv/555111/1/12"] = JSON.stringify({ src: "/embed/555111" });
+  mocks["https://vixsrc.to/embed/555111"] = `<script>window.url: 'https://vix.test/playlist/555111'; 'token': 'tok3', 'expires': '999999'</script>`;
+  const tmdbEpRes = await worker.fetch(
+    new Request("https://worker.example/stream/series/tmdb%3A555111%3A1%3A12.json"),
+    { DATA_RAW_BASE: PRIO_BASE }
+  );
+  assert.strictEqual(tmdbEpRes.status, 200);
+  const tmdbEpData = await tmdbEpRes.json();
+  assert.ok(tmdbEpData.streams.some((s) => s.url.includes("555111")), `expected stream for tmdb:555111:1:12, got ${JSON.stringify(tmdbEpData)}`);
+
   console.log("✅ cloudflare worker tests passed");
 })().catch((err) => {
   console.error("❌ worker test failed:", err);

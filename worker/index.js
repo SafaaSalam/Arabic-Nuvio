@@ -1226,15 +1226,24 @@ async function handleManifest(dataBase) {
     const out = Array.isArray(arr) ? arr.slice() : [];
     if (!out.includes("cinebymom_")) out.push("cinebymom_");
     if (!out.includes("egybeest_")) out.push("egybeest_");
+    if (!out.includes("tmdb:")) out.push("tmdb:");
+    if (!out.includes("imdb:")) out.push("imdb:");
     return out;
   };
 
   const resources = (Array.isArray(base.resources) && base.resources.length > 0
     ? base.resources
     : ["catalog", "meta", "stream"]
-  ).map((r) => (r && typeof r === "object" && Array.isArray(r.idPrefixes)
-    ? { ...r, idPrefixes: ensurePrefixes(r.idPrefixes) }
-    : r));
+  ).map((r) => {
+    if (r && typeof r === "object" && r.name === "stream") {
+      // Accept all movie/series IDs (tt, tmdb:, imdb:, bare numeric TMDB, and all Arabic prefixes)
+      // so Nuvio always queries this addon when a title is opened externally.
+      return { name: "stream", types: Array.isArray(r.types) ? r.types : ["movie", "series"] };
+    }
+    return r && typeof r === "object" && Array.isArray(r.idPrefixes)
+      ? { ...r, idPrefixes: ensurePrefixes(r.idPrefixes) }
+      : r;
+  });
 
   const idPrefixes = Array.isArray(base.idPrefixes) ? ensurePrefixes(base.idPrefixes) : undefined;
 
@@ -2420,7 +2429,11 @@ async function handleStreamInner(type, rawId, dataBase, respondAndCache, onProgr
   let season = null;
   let episode = null;
   const colonParts = id.split(":");
-  if (colonParts.length >= 3) {
+  if (colonParts.length >= 4 && /^(?:tmdb|imdb)$/i.test(colonParts[0])) {
+    baseId = `${colonParts[0]}:${colonParts[1]}`;
+    season = parseInt(colonParts[2], 10);
+    episode = parseInt(colonParts[3], 10);
+  } else if (colonParts.length >= 3 && /^\d+$/.test(colonParts[1]) && /^\d+$/.test(colonParts[2])) {
     baseId = colonParts[0];
     season = parseInt(colonParts[1], 10);
     episode = parseInt(colonParts[2], 10);

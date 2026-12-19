@@ -1888,7 +1888,15 @@ function findBestLiveSearchLink(html, baseOrigin, titles, year, type) {
     const candYear = extractYear(combined);
     if (numYear && candYear && Math.abs(candYear - numYear) > 1) continue;
     const candNorm = normalizeSearch(cleanTitleVariant(txt));
-    const pathNorm = normalizeSearch(cleanTitleVariant(decoded.replace(/^https?:\/\/[^/]+/i, " ")));
+    const pathNorm = normalizeSearch(
+      cleanTitleVariant(
+        decoded
+          .replace(/^https?:\/\/[^/]+/i, " ")
+          .replace(/\/(?:film|movie|movies|series|tv|show|shows|selary|episode|episodes|watch|anime)\//gi, " ")
+          .replace(/(?:^|[^a-z0-9])(?:19|20)\d{2}(?=$|[^a-z0-9])/g, " ")
+          .replace(/[-_]+/g, " ")
+      )
+    );
     let sc = 0;
     for (let qi = 0; qi < qNorms.length; qi++) {
       const q = qNorms[qi];

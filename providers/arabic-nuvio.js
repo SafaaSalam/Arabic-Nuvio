@@ -423,10 +423,11 @@ function normalizeTitle(s) {
 function stripBoilerplateTitle(raw) {
   var s = String(raw || "")
     .replace(/\(\s*(?:19|20)\d{2}\s*\)/g, " ")
+    .replace(/(?:^|[^a-z0-9])(?:19|20)\d{2}(?=$|[^a-z0-9])/g, " ")
     .replace(/\b(?:الموسم|موسم|الجزء|جزء|الحلقة|الحلقه|حلقة|حلقه)\s+\S+.*$/i, " ")
     .replace(/\b(?:s\d{1,2}[\s._-]*(?:eps?|e)\d{1,4}|season\s*\d{1,2}|episode\s*\d{1,4})\b.*$/i, " ");
   // No ES2018 lookbehind (?<!) so NuvioTV's QuickJS 1.0.5 parses this file without SyntaxError.
-  var bpRe = /(^|[^a-z0-9\u0600-\u06ff])(?:مشاهدة|مشاهده|ومشاهدة|ومشاهده|تحميل|وتحميل|فيلم|افلام|أفلام|مسلسل|مسلسلات|انمي|أنمي|برنامج|مترجم|مترجمة|مترجمه|مدبلج|مدبلجة|مدبلجه|اون|أون|لاين|كامل|كاملة|كامله|جودة|جوده|بجودة|بجوده|عالية|عاليه|حصريا|حصرياً|مباشرة|مباشره|اجنبي|أجنبي|اجنبية|اجنبيه|الاجنبية|الأجنبية|عربي|عربية|عربيه|العربية|تركي|تركية|تركيه|التركية|هندي|هندية|هنديه|الهندية|كوري|كورية|كوريه|الكورية|اسيوي|آسيوي|اسيوية|اسيويه|الاسيوية|الآسيوية|hd|fhd|uhd|4k|1080p|720p|480p|360p|bluray|web-?dl|dvdrip|brrip|hdtv)(?=$|[^a-z0-9\u0600-\u06ff])/gi;
+  var bpRe = /(^|[^a-z0-9\u0600-\u06ff])(?:film|films|movie|movies|series|tv|show|shows|selary|episode|episodes|watch|anime|مشاهدة|مشاهده|ومشاهدة|ومشاهده|تحميل|وتحميل|فيلم|افلام|أفلام|مسلسل|مسلسلات|انمي|أنمي|برنامج|مترجم|مترجمة|مترجمه|مدبلج|مدبلجة|مدبلجه|اون|أون|لاين|كامل|كاملة|كامله|جودة|جوده|بجودة|بجوده|عالية|عاليه|حصريا|حصرياً|مباشرة|مباشره|اجنبي|أجنبي|اجنبية|اجنبيه|الاجنبية|الأجنبية|عربي|عربية|عربيه|العربية|تركي|تركية|تركيه|التركية|هندي|هندية|هنديه|الهندية|كوري|كورية|كوريه|الكورية|اسيوي|آسيوي|اسيوية|اسيويه|الاسيوية|الآسيوية|hd|fhd|uhd|4k|1080p|720p|480p|360p|bluray|web-?dl|dvdrip|brrip|hdtv)(?=$|[^a-z0-9\u0600-\u06ff])/gi;
   var prev;
   var guard = 0;
   do {
@@ -825,9 +826,10 @@ function scoreStrictCandidate(candText, candUrl, metaInfo, parsed) {
     var ym = combined.match(/\b((?:19|20)\d{2})\b/);
     if (ym && Math.abs(parseInt(ym[1], 10) - parseInt(metaInfo.year, 10)) > 1) return 0;
   }
+  var pathForScore = decoded.replace(/^https?:\/\/[^/]+/i, " ").replace(/\/(?:film|movie|movies|series|tv|show|shows|selary|episode|episodes|watch|anime)\//gi, " ").replace(/[-_]+/g, " ");
   var best = 0;
   for (var i = 0; i < metaInfo.titles.length; i++) {
-    var sc = Math.max(getScore(candText, metaInfo.titles[i]), getScore(decoded.replace(/^https?:\/\/[^/]+/i, " "), metaInfo.titles[i]));
+    var sc = Math.max(getScore(candText, metaInfo.titles[i]), getScore(pathForScore, metaInfo.titles[i]));
     if (sc > best) best = sc;
   }
   if (best >= 75 && metaInfo.year) {

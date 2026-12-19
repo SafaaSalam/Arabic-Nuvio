@@ -148,25 +148,53 @@ function safeDecode(s) {
   try { return decodeURIComponent(String(s || "")); } catch (e) { return String(s || ""); }
 }
 
+var HAS_TIMERS = (typeof setTimeout === "function" && typeof clearTimeout === "function");
+
+function safeSetTimeout(fn, ms) {
+  if (!HAS_TIMERS) return null;
+  try { return setTimeout(fn, ms); } catch (e) { return null; }
+}
+
+function safeClearTimeout(id) {
+  if (!HAS_TIMERS || id == null) return;
+  try { clearTimeout(id); } catch (e) {}
+}
+
+function isResponseOk(res) {
+  if (!res) return false;
+  if (typeof res.ok === "boolean") return res.ok;
+  return typeof res.status === "number" && res.status >= 200 && res.status < 300;
+}
+
 function fetchWithTimeout(url, options, timeoutMs) {
   if (isHostDead(url)) return Promise.reject(new Error("CircuitOpen"));
   var safeUrl = encodeHeaderUrl(url);
   var ms = timeoutMs || 4800;
   return new Promise(function (resolve, reject) {
     var settled = false;
-    var timer = setTimeout(function () {
+    var timer = safeSetTimeout(function () {
       if (!settled) { settled = true; recordHostStatus(url, false); reject(new Error("Timeout")); }
     }, ms);
-    Promise.resolve(fetch(safeUrl, options || {})).then(function (res) {
+    var p;
+    try {
+      p = Promise.resolve(fetch(safeUrl, options || {}));
+    } catch (syncErr) {
+      settled = true;
+      safeClearTimeout(timer);
+      recordHostStatus(url, false);
+      reject(syncErr);
+      return;
+    }
+    p.then(function (res) {
       if (!settled) {
         settled = true;
-        clearTimeout(timer);
-        if (res && res.ok) recordHostStatus(url, true);
+        safeClearTimeout(timer);
+        if (isResponseOk(res)) recordHostStatus(url, true);
         else if (res && (res.status >= 500 || res.status === 403 || res.status === 429 || res.status === 0)) recordHostStatus(url, false);
         resolve(res);
       }
-    }).catch(function (err) {
-      if (!settled) { settled = true; clearTimeout(timer); recordHostStatus(url, false); reject(err); }
+    }, function (err) {
+      if (!settled) { settled = true; safeClearTimeout(timer); recordHostStatus(url, false); reject(err); }
     });
   });
 }
@@ -178,13 +206,16 @@ async function safeJsonFetch(url, options) {
       "User-Agent": USER_AGENT,
       "Accept": "application/json, text/plain, */*"
     }, opts.headers || {}));
-    var res = await fetchWithTimeout(url, {
+    var reqOpts = {
       method: opts.method || "GET",
-      headers: headers,
-      body: opts.body
-    }, opts.timeoutMs || 4800);
-    if (!res || !res.ok || res.status === 0) return null;
-    return await res.json();
+      headers: headers
+    };
+    if (opts.body != null) reqOpts.body = opts.body;
+    var res = await fetchWithTimeout(url, reqOpts, opts.timeoutMs || 4800);
+    if (!isResponseOk(res) || res.status === 0) return null;
+    if (typeof res.json === "function") return await res.json();
+    if (typeof res.text === "function") return JSON.parse(await res.text());
+    return null;
   } catch (e) {
     return null;
   }
@@ -197,12 +228,13 @@ async function safeTextFetch(url, options) {
       "User-Agent": USER_AGENT,
       "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
     }, opts.headers || {}));
-    var res = await fetchWithTimeout(url, {
+    var reqOpts = {
       method: opts.method || "GET",
-      headers: headers,
-      body: opts.body
-    }, opts.timeoutMs || 4500);
-    if (!res || !res.ok || res.status === 0) return null;
+      headers: headers
+    };
+    if (opts.body != null) reqOpts.body = opts.body;
+    var res = await fetchWithTimeout(url, reqOpts, opts.timeoutMs || 4500);
+    if (!isResponseOk(res) || res.status === 0) return null;
     var cookie = "";
     try {
       if (res.headers && typeof res.headers.get === "function") {
@@ -227,7 +259,7 @@ function awaitAllWithin(promises, maxMs) {
     function finish() {
       if (done) return;
       done = true;
-      clearTimeout(hardTimer);
+      safeClearTimeout(hardTimer);
       var flat = [];
       for (var i = 0; i < results.length; i++) {
         if (Array.isArray(results[i])) {
@@ -236,7 +268,7 @@ function awaitAllWithin(promises, maxMs) {
       }
       resolve(flat);
     }
-    var hardTimer = setTimeout(finish, limit);
+    var hardTimer = safeSetTimeout(finish, limit);
     for (var idx = 0; idx < promises.length; idx++) {
       (function (i) {
         Promise.resolve(promises[i]).then(function (val) {
@@ -273,9 +305,9 @@ function awaitAllWithSoftDeadline(promises, opts) {
     function finish() {
       if (done) return;
       done = true;
-      clearTimeout(softTimer);
-      clearTimeout(hardTimer);
-      if (graceTimer) clearTimeout(graceTimer);
+      safeClearTimeout(softTimer);
+      safeClearTimeout(hardTimer);
+      safeClearTimeout(graceTimer);
       var flat = [];
       for (var i = 0; i < results.length; i++) {
         if (Array.isArray(results[i])) {
@@ -285,12 +317,11 @@ function awaitAllWithSoftDeadline(promises, opts) {
       resolve(flat);
     }
 
-    var softTimer = setTimeout(function () {
+    var softTimer = safeSetTimeout(function () {
       softPassed = true;
       if (hasStreams) finish();
     }, softMs);
-    var hardTimer = setTimeout(finish, hardMs);
-
+    var hardTimer = safeSetTimeout(finish, hardMs);
     for (var idx = 0; idx < promises.length; idx++) {
       (function (i) {
         Promise.resolve(promises[i]).then(function (val) {
@@ -298,7 +329,7 @@ function awaitAllWithSoftDeadline(promises, opts) {
           if (results[i].length > 0) {
             hasStreams = true;
             if (softPassed && !graceTimer && !done) {
-              graceTimer = setTimeout(finish, graceMs);
+              graceTimer = safeSetTimeout(finish, graceMs);
             }
           }
           settled++;
@@ -1508,17 +1539,18 @@ async function getStreams(tmdbId, mediaType, season, episode, options) {
             fanout.push(track("cee", resolveShabakaty(DEFAULT_CEE_URL, "CEE \uD83C\uDDEE\uD83C\uDDF6", parsed, metaInfo, null)));
           }
         }
-        if (metaInfo.titles.length > 0 && !isDead("myseed")) {
+        if (metaInfo.titles.length > 0 && HAS_TIMERS && !isDead("myseed")) {
           fanout.push(track("myseed", resolveGenericArabicSite(MYSEED_SITE, parsed, metaInfo)));
         }
-        // Tier 2: Worker, VixSrc, EgyBeest, Akwam, RamoFlix, and all other Arabic CMS sites
+        // Tier 2: Worker (handles MySeed + all 45+ Arabic catalogs + live sites in 1 call on NuvioTV's sync bridge),
+        // VixSrc, and (when async timers are available on Desktop/Mobile) direct client-side Arabic CMS scrapers.
         if (isBareNumericTmdb) {
           fanout.push(track("worker", resolveFromWorker(parsed, metaInfo.imdbId, emitBatch)));
         }
         if (!vixLaunchedEarly && metaInfo.tmdbId && !isDead("vixsrc")) {
           fanout.push(track("vixsrc", resolveVixSrc(metaInfo.tmdbId, parsed)));
         }
-        if (metaInfo.titles.length > 0) {
+        if (HAS_TIMERS && metaInfo.titles.length > 0) {
           if (!isDead("egybeest")) fanout.push(track("egybeest", resolveEgyBeestDirect(parsed, metaInfo)));
           if (!isDead("akwam")) fanout.push(track("akwam", resolveAkwamDirect(parsed, metaInfo)));
           if (!isDead("ramoflix")) fanout.push(track("ramoflix", resolveRamoFlixDirect(parsed, metaInfo)));

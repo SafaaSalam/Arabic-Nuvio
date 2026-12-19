@@ -1,7 +1,7 @@
 {
   "name": "Arabic Nuvio",
   "description": "All-in-One Arabic Nuvio Provider — Groups all playback links from Shabakaty Cinemana, CEE, VixSrc, EgyBeest, Akwam, 3isk, MySeed, AlooyTv, QDrama & 40+ Arabic sources into one unified Arabic Nuvio group.",
-  "version": "2.1.0",
+  "version": "2.1.1",
   "author": "SafaaSalam",
   "logo": "https://raw.githubusercontent.com/SafaaSalam/Arabic-Nuvio/main/assets/icons/Arabic-Nuvio.png",
   "scrapers": [
@@ -9,7 +9,7 @@
       "id": "arabic-nuvio",
       "name": "Arabic Nuvio",
       "description": "All-in-One Arabic Nuvio Provider — Groups playback links from Shabakaty Cinemana, CEE, VixSrc, EgyBeest, Akwam, 3isk, MySeed, AlooyTv, QDrama, RamoFlix, FlixMomo & 40+ Arabic sources in one unified group.",
-      "version": "2.1.0",
+      "version": "2.1.1",
       "author": "SafaaSalam",
       "supportedTypes": [
         "movie",

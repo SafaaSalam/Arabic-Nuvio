@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-18T22:03:27.756Z",
+  "updatedAt": "2026-12-19T03:53:03.999Z",
   "sampleQuery": {
     "imdbId": "tt0137523",
     "tmdbId": "550",
@@ -8,8 +8,8 @@
   },
   "summary": {
     "total": 51,
-    "healthy": 0,
-    "degraded": 49,
+    "healthy": 4,
+    "degraded": 45,
     "dead_domain": 2,
     "broken_scraper": 0
   },
@@ -23,7 +23,7 @@
       "file": "providers/3isk.js",
       "status": "degraded",
       "streams": 0,
-      "latencyMs": 11971,
+      "latencyMs": 9814,
       "domain": "https://3shq.net",
       "httpStatus": 200,
       "reason": "Domain reachable (HTTP 200) but 0 streams returned (check selectors or catalog match)"
@@ -33,7 +33,7 @@
       "file": "providers/5tv.js",
       "status": "degraded",
       "streams": 0,
-      "latencyMs": 2228,
+      "latencyMs": 3977,
       "domain": "https://5tv.rest",
       "httpStatus": 200,
       "reason": "Domain reachable (HTTP 200) but 0 streams returned (check selectors or catalog match)"
@@ -41,19 +41,19 @@
     "aflaam": {
       "id": "aflaam",
       "file": "providers/aflaam.js",
-      "status": "degraded",
-      "streams": 0,
-      "latencyMs": 6781,
+      "status": "healthy",
+      "streams": 2,
+      "latencyMs": 3322,
       "domain": "https://aflaam.com",
-      "httpStatus": 200,
-      "reason": "Domain reachable (HTTP 200) but 0 streams returned (check selectors or catalog match)"
+      "httpStatus": null,
+      "reason": "Returned playable stream URL(s)"
     },
     "aflamstream": {
       "id": "aflamstream",
       "file": "providers/aflamstream.js",
       "status": "degraded",
       "streams": 0,
-      "latencyMs": 2258,
+      "latencyMs": 5290,
       "domain": "https://aflamstream.com",
       "httpStatus": 200,
       "reason": "Domain reachable (HTTP 200) but 0 streams returned (check selectors or catalog match)"
@@ -63,7 +63,7 @@
       "file": "providers/aia2tv.js",
       "status": "degraded",
       "streams": 0,
-      "latencyMs": 3269,
+      "latencyMs": 3848,
       "domain": "https://ww1.asia2tv.pw",
       "httpStatus": 200,
       "reason": "Domain reachable (HTTP 200) but 0 streams returned (check selectors or catalog match)"
@@ -73,7 +73,7 @@
       "file": "providers/akwam.js",
       "status": "degraded",
       "streams": 0,
-      "latencyMs": 1888,
+      "latencyMs": 1779,
       "domain": "https://akwam.ss",
       "httpStatus": 200,
       "reason": "Domain reachable (HTTP 200) but 0 streams returned (check selectors or catalog match)"
@@ -83,7 +83,7 @@
       "file": "providers/alooytv.js",
       "status": "degraded",
       "streams": 0,
-      "latencyMs": 2818,
+      "latencyMs": 1657,
       "domain": "https://fitnur.com",
       "httpStatus": 200,
       "reason": "Domain reachable (HTTP 200) but 0 streams returned (check selectors or catalog match)"
@@ -93,7 +93,7 @@
       "file": "providers/anim3rb.js",
       "status": "degraded",
       "streams": 0,
-      "latencyMs": 548,
+      "latencyMs": 574,
       "domain": "https://anime3rb.com",
       "httpStatus": 403,
       "reason": "Domain reachable (HTTP 403, likely WAF/geo-block)"
@@ -103,7 +103,7 @@
       "file": "providers/anime-phoenix.js",
       "status": "degraded",
       "streams": 0,
-      "latencyMs": 762,
+      "latencyMs": 492,
       "domain": "https://anime-phoenix.com",
       "httpStatus": 403,
       "reason": "Domain reachable (HTTP 403, likely WAF/geo-block)"
@@ -113,7 +113,7 @@
       "file": "providers/anime4up.js",
       "status": "degraded",
       "streams": 0,
-      "latencyMs": 1849,
+      "latencyMs": 1234,
       "domain": "https://w1.anime4up.rest",
       "httpStatus": 403,
       "reason": "Domain reachable (HTTP 403, likely WAF/geo-block)"
@@ -123,7 +123,7 @@
       "file": "providers/animerco.js",
       "status": "degraded",
       "streams": 0,
-      "latencyMs": 1045,
+      "latencyMs": 638,
       "domain": "https://eva.animerco.org",
       "httpStatus": 403,
       "reason": "Domain reachable (HTTP 403, likely WAF/geo-block)"
@@ -133,7 +133,7 @@
       "file": "providers/animewitcher.js",
       "status": "degraded",
       "streams": 0,
-      "latencyMs": 875,
+      "latencyMs": 1231,
       "domain": "https://animewitcher.com",
       "httpStatus": 200,
       "reason": "Domain reachable (HTTP 200) but 0 streams returned (check selectors or catalog match)"
@@ -143,7 +143,7 @@
       "file": "providers/bollyflix.js",
       "status": "degraded",
       "streams": 0,
-      "latencyMs": 1429,
+      "latencyMs": 1663,
       "domain": "https://bollyflix.church",
       "httpStatus": 200,
       "reason": "Domain reachable (HTTP 200) but 0 streams returned (check selectors or catalog match)"
@@ -153,7 +153,7 @@
       "file": "providers/cee.js",
       "status": "dead_domain",
       "streams": 0,
-      "latencyMs": 12015,
+      "latencyMs": 12040,
       "domain": "https://cee.buzz",
       "httpStatus": 0,
       "reason": "All domains unreachable: https://cee.buzz (timeout), https://graphql.anilist.co (404)"
@@ -163,7 +163,7 @@
       "file": "providers/cimaclub.js",
       "status": "degraded",
       "streams": 0,
-      "latencyMs": 3802,
+      "latencyMs": 2464,
       "domain": "https://cimacub.com",
       "httpStatus": 200,
       "reason": "Domain reachable (HTTP 200) but 0 streams returned (check selectors or catalog match)"
@@ -173,7 +173,7 @@
       "file": "providers/cimatn.js",
       "status": "degraded",
       "streams": 0,
-      "latencyMs": 784,
+      "latencyMs": 677,
       "domain": "https://www.cimatn.com",
       "httpStatus": 200,
       "reason": "Domain reachable (HTTP 200) but 0 streams returned (check selectors or catalog match)"
@@ -181,19 +181,19 @@
     "cinebymom": {
       "id": "cinebymom",
       "file": "providers/cinebymom.js",
-      "status": "degraded",
-      "streams": 0,
-      "latencyMs": 953,
+      "status": "healthy",
+      "streams": 1,
+      "latencyMs": 436,
       "domain": "https://cineby.mom",
-      "httpStatus": 200,
-      "reason": "Domain reachable (HTTP 200) but 0 streams returned (check selectors or catalog match)"
+      "httpStatus": null,
+      "reason": "Returned playable stream URL(s)"
     },
     "cinemana": {
       "id": "cinemana",
       "file": "providers/cinemana.js",
       "status": "dead_domain",
       "streams": 0,
-      "latencyMs": 12013,
+      "latencyMs": 12008,
       "domain": "https://cinemana.shabakaty.cc",
       "httpStatus": 0,
       "reason": "All domains unreachable: https://cinemana.shabakaty.cc (timeout), https://graphql.anilist.co (404)"
@@ -203,7 +203,7 @@
       "file": "providers/dima-toon.js",
       "status": "degraded",
       "streams": 0,
-      "latencyMs": 1231,
+      "latencyMs": 3379,
       "domain": "https://www.dima-toon.com",
       "httpStatus": 200,
       "reason": "Domain reachable (HTTP 200) but 0 streams returned (check selectors or catalog match)"
@@ -213,7 +213,7 @@
       "file": "providers/egy.js",
       "status": "degraded",
       "streams": 0,
-      "latencyMs": 303,
+      "latencyMs": 383,
       "domain": "https://rn62mwg.com",
       "httpStatus": 403,
       "reason": "Domain reachable (HTTP 403, likely WAF/geo-block)"
@@ -223,7 +223,7 @@
       "file": "providers/egybeest.js",
       "status": "degraded",
       "streams": 0,
-      "latencyMs": 349,
+      "latencyMs": 169,
       "domain": "https://egybeest.com",
       "httpStatus": 403,
       "reason": "Domain reachable (HTTP 403, likely WAF/geo-block)"
@@ -233,7 +233,7 @@
       "file": "providers/egybet.js",
       "status": "degraded",
       "streams": 0,
-      "latencyMs": 5175,
+      "latencyMs": 3805,
       "domain": "https://egibest.info",
       "httpStatus": 200,
       "reason": "Domain reachable (HTTP 200) but 0 streams returned (check selectors or catalog match)"
@@ -243,7 +243,7 @@
       "file": "providers/egydead.js",
       "status": "degraded",
       "streams": 0,
-      "latencyMs": 5221,
+      "latencyMs": 4270,
       "domain": "https://egydead.ca",
       "httpStatus": 403,
       "reason": "Domain reachable (HTTP 403, likely WAF/geo-block)"
@@ -253,7 +253,7 @@
       "file": "providers/egydeadca.js",
       "status": "degraded",
       "streams": 0,
-      "latencyMs": 480,
+      "latencyMs": 325,
       "domain": "https://egydead.ca",
       "httpStatus": 403,
       "reason": "Domain reachable (HTTP 403, likely WAF/geo-block)"
@@ -263,7 +263,7 @@
       "file": "providers/eseek.js",
       "status": "degraded",
       "streams": 0,
-      "latencyMs": 2097,
+      "latencyMs": 1377,
       "domain": "https://qeseh.net",
       "httpStatus": 200,
       "reason": "Domain reachable (HTTP 200) but 0 streams returned (check selectors or catalog match)"
@@ -273,7 +273,7 @@
       "file": "providers/faselhd.js",
       "status": "degraded",
       "streams": 0,
-      "latencyMs": 6134,
+      "latencyMs": 5470,
       "domain": "https://fasel-hd.net",
       "httpStatus": 200,
       "reason": "Domain reachable (HTTP 200) but 0 streams returned (check selectors or catalog match)"
@@ -283,7 +283,7 @@
       "file": "providers/faselhd2.js",
       "status": "degraded",
       "streams": 0,
-      "latencyMs": 5020,
+      "latencyMs": 4645,
       "domain": "https://w.fasel-hd.net",
       "httpStatus": 200,
       "reason": "Domain reachable (HTTP 200) but 0 streams returned (check selectors or catalog match)"
@@ -291,19 +291,19 @@
     "flixmomo": {
       "id": "flixmomo",
       "file": "providers/flixmomo.js",
-      "status": "degraded",
-      "streams": 0,
-      "latencyMs": 1559,
+      "status": "healthy",
+      "streams": 1,
+      "latencyMs": 909,
       "domain": "https://flixmomo.city",
-      "httpStatus": 200,
-      "reason": "Domain reachable (HTTP 200) but 0 streams returned (check selectors or catalog match)"
+      "httpStatus": null,
+      "reason": "Returned playable stream URL(s)"
     },
     "krmzy": {
       "id": "krmzy",
       "file": "providers/krmzy.js",
       "status": "degraded",
       "streams": 0,
-      "latencyMs": 2858,
+      "latencyMs": 3860,
       "domain": "https://krmzi.org",
       "httpStatus": 200,
       "reason": "Domain reachable (HTTP 200) but 0 streams returned (check selectors or catalog match)"
@@ -313,7 +313,7 @@
       "file": "providers/lodynet.js",
       "status": "degraded",
       "streams": 0,
-      "latencyMs": 4004,
+      "latencyMs": 4481,
       "domain": "https://lodynet.watch",
       "httpStatus": 200,
       "reason": "Domain reachable (HTTP 200) but 0 streams returned (check selectors or catalog match)"
@@ -323,7 +323,7 @@
       "file": "providers/moviesdrive.js",
       "status": "degraded",
       "streams": 0,
-      "latencyMs": 3299,
+      "latencyMs": 1583,
       "domain": "https://new1.moviesdrive.cyou",
       "httpStatus": 200,
       "reason": "Domain reachable (HTTP 200) but 0 streams returned (check selectors or catalog match)"
@@ -333,27 +333,27 @@
       "file": "providers/mycima.js",
       "status": "degraded",
       "streams": 0,
-      "latencyMs": 803,
+      "latencyMs": 3868,
       "domain": "https://mycima.tours",
-      "httpStatus": 403,
-      "reason": "Domain reachable (HTTP 403, likely WAF/geo-block)"
+      "httpStatus": 200,
+      "reason": "Domain reachable (HTTP 200) but 0 streams returned (check selectors or catalog match)"
     },
     "myseed": {
       "id": "myseed",
       "file": "providers/myseed.js",
       "status": "degraded",
       "streams": 0,
-      "latencyMs": 650,
+      "latencyMs": 3387,
       "domain": "https://m.myseed.tv",
-      "httpStatus": 403,
-      "reason": "Domain reachable (HTTP 403, likely WAF/geo-block)"
+      "httpStatus": 200,
+      "reason": "Domain reachable (HTTP 200) but 0 streams returned (check selectors or catalog match)"
     },
     "oscartv": {
       "id": "oscartv",
       "file": "providers/oscartv.js",
       "status": "degraded",
       "streams": 0,
-      "latencyMs": 1629,
+      "latencyMs": 1000,
       "domain": "https://ostv-11-11.xyz",
       "httpStatus": 200,
       "reason": "Domain reachable (HTTP 200) but 0 streams returned (check selectors or catalog match)"
@@ -363,7 +363,7 @@
       "file": "providers/qdrama.js",
       "status": "degraded",
       "streams": 0,
-      "latencyMs": 849,
+      "latencyMs": 622,
       "domain": "https://w3.q-drama.com",
       "httpStatus": 403,
       "reason": "Domain reachable (HTTP 403, likely WAF/geo-block)"
@@ -371,19 +371,19 @@
     "ramoflix": {
       "id": "ramoflix",
       "file": "providers/ramoflix.js",
-      "status": "degraded",
-      "streams": 0,
-      "latencyMs": 2187,
+      "status": "healthy",
+      "streams": 1,
+      "latencyMs": 6161,
       "domain": "https://ramoflix.org",
-      "httpStatus": 200,
-      "reason": "Domain reachable (HTTP 200) but 0 streams returned (check selectors or catalog match)"
+      "httpStatus": null,
+      "reason": "Returned playable stream URL(s)"
     },
     "replaymatch": {
       "id": "replaymatch",
       "file": "providers/replaymatch.js",
       "status": "degraded",
       "streams": 0,
-      "latencyMs": 2007,
+      "latencyMs": 1177,
       "domain": "https://fullmatchshows.com",
       "httpStatus": 200,
       "reason": "Domain reachable (HTTP 200) but 0 streams returned (check selectors or catalog match)"
@@ -393,7 +393,7 @@
       "file": "providers/shahid4u.js",
       "status": "degraded",
       "streams": 0,
-      "latencyMs": 859,
+      "latencyMs": 1395,
       "domain": "https://shahied-4u.net",
       "httpStatus": 403,
       "reason": "Domain reachable (HTTP 403, likely WAF/geo-block)"
@@ -403,7 +403,7 @@
       "file": "providers/shahidwbas.js",
       "status": "degraded",
       "streams": 0,
-      "latencyMs": 577,
+      "latencyMs": 877,
       "domain": "https://w30.shahidwbas.tv",
       "httpStatus": 403,
       "reason": "Domain reachable (HTTP 403, likely WAF/geo-block)"
@@ -413,17 +413,17 @@
       "file": "providers/starzplay.js",
       "status": "degraded",
       "streams": 0,
-      "latencyMs": 1056,
+      "latencyMs": 554,
       "domain": "https://starzplay.com",
-      "httpStatus": 200,
-      "reason": "Domain reachable (HTTP 200) but 0 streams returned (check selectors or catalog match)"
+      "httpStatus": 403,
+      "reason": "Domain reachable (HTTP 403, likely WAF/geo-block)"
     },
     "syria-live": {
       "id": "syria-live",
       "file": "providers/syria-live.js",
       "status": "degraded",
       "streams": 0,
-      "latencyMs": 393,
+      "latencyMs": 188,
       "domain": "https://www.syrlive.com",
       "httpStatus": 200,
       "reason": "Domain reachable (HTTP 200) but 0 streams returned (check selectors or catalog match)"
@@ -433,17 +433,17 @@
       "file": "providers/topcinema.js",
       "status": "degraded",
       "streams": 0,
-      "latencyMs": 4436,
+      "latencyMs": 3790,
       "domain": "https://web8.topcinema.cam",
-      "httpStatus": 403,
-      "reason": "Domain reachable (HTTP 403, likely WAF/geo-block)"
+      "httpStatus": 200,
+      "reason": "Domain reachable (HTTP 200) but 0 streams returned (check selectors or catalog match)"
     },
     "tukcima": {
       "id": "tukcima",
       "file": "providers/tukcima.js",
       "status": "degraded",
       "streams": 0,
-      "latencyMs": 2449,
+      "latencyMs": 1909,
       "domain": "https://tukcima.com",
       "httpStatus": 200,
       "reason": "Domain reachable (HTTP 200) but 0 streams returned (check selectors or catalog match)"
@@ -453,7 +453,7 @@
       "file": "providers/tuktukcima.js",
       "status": "degraded",
       "streams": 0,
-      "latencyMs": 954,
+      "latencyMs": 607,
       "domain": "https://tuktukcinemas.com",
       "httpStatus": 403,
       "reason": "Domain reachable (HTTP 403, likely WAF/geo-block)"
@@ -463,7 +463,7 @@
       "file": "providers/tuniflix.js",
       "status": "degraded",
       "streams": 0,
-      "latencyMs": 1934,
+      "latencyMs": 1277,
       "domain": "https://tuniflix.site",
       "httpStatus": 200,
       "reason": "Domain reachable (HTTP 200) but 0 streams returned (check selectors or catalog match)"
@@ -473,7 +473,7 @@
       "file": "providers/tvgarden.js",
       "status": "degraded",
       "streams": 0,
-      "latencyMs": 223,
+      "latencyMs": 280,
       "domain": "https://famelack.com",
       "httpStatus": 200,
       "reason": "Domain reachable (HTTP 200) but 0 streams returned (check selectors or catalog match)"
@@ -483,7 +483,7 @@
       "file": "providers/vegamovies.js",
       "status": "degraded",
       "streams": 0,
-      "latencyMs": 1295,
+      "latencyMs": 1071,
       "domain": "https://1vegamovies.shop",
       "httpStatus": 200,
       "reason": "Domain reachable (HTTP 200) but 0 streams returned (check selectors or catalog match)"
@@ -493,7 +493,7 @@
       "file": "providers/viu.js",
       "status": "degraded",
       "streams": 0,
-      "latencyMs": 928,
+      "latencyMs": 1192,
       "domain": "https://www.viu.com",
       "httpStatus": 200,
       "reason": "Domain reachable (HTTP 200) but 0 streams returned (check selectors or catalog match)"
@@ -503,7 +503,7 @@
       "file": "providers/witanime.js",
       "status": "degraded",
       "streams": 0,
-      "latencyMs": 516,
+      "latencyMs": 336,
       "domain": "https://witanime.site",
       "httpStatus": 403,
       "reason": "Domain reachable (HTTP 403, likely WAF/geo-block)"
@@ -513,7 +513,7 @@
       "file": "providers/yacintv.js",
       "status": "degraded",
       "streams": 0,
-      "latencyMs": 66,
+      "latencyMs": 110,
       "domain": "https://graphql.anilist.co",
       "httpStatus": 429,
       "reason": "Domain reachable (HTTP 429, likely WAF/geo-block)"
@@ -523,7 +523,7 @@
       "file": "providers/youtube.js",
       "status": "degraded",
       "streams": 0,
-      "latencyMs": 1058,
+      "latencyMs": 891,
       "domain": "https://www.youtube.com",
       "httpStatus": 200,
       "reason": "Domain reachable (HTTP 200) but 0 streams returned (check selectors or catalog match)"

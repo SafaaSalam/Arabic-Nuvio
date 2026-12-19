@@ -219,7 +219,7 @@ async function safeTextFetch(url, options) {
 // Waits for ALL concurrent sources up to maxMs without cutting off slower sources early.
 function awaitAllWithin(promises, maxMs) {
   if (!promises || promises.length === 0) return Promise.resolve([]);
-  var limit = maxMs || 9000;
+  var limit = maxMs || 20000;
   return new Promise(function (resolve) {
     var results = new Array(promises.length);
     var settled = 0;
@@ -1330,7 +1330,7 @@ async function resolveFromWorker(parsed, imdbOverride, onBatch) {
         var ndRes = await fetchWithTimeout(basePath + ".ndjson", {
           method: "GET",
           headers: safeHeaders({ "User-Agent": USER_AGENT, "Accept": "application/x-ndjson, application/json" })
-        }, 9000);
+        }, 20000);
         if (ndRes && ndRes.ok && ndRes.body && typeof ndRes.body.getReader === "function") {
           var reader = ndRes.body.getReader();
           var decoder = new TextDecoder("utf-8");
@@ -1384,7 +1384,7 @@ async function resolveFromWorker(parsed, imdbOverride, onBatch) {
       }
     }
 
-    var data = await safeJsonFetch(basePath + ".json", { timeoutMs: 8500 });
+    var data = await safeJsonFetch(basePath + ".json", { timeoutMs: 20000 });
     var list = data && Array.isArray(data.streams) ? data.streams : [];
     var out = [];
     for (var i = 0; i < list.length; i++) {
@@ -1521,13 +1521,13 @@ async function getStreams(tmdbId, mediaType, season, episode, options) {
             }
           }
         }
-        return awaitAllWithin(fanout, 16000);
+        return awaitAllWithin(fanout, 19000);
       })
     );
 
-    // Wait for ALL providers to finish scanning completely (no source dropped),
+    // Wait for ALL providers to finish scanning completely (up to 20s) without dropping any source,
     // while fast top-priority links emit immediately via onProgress.
-    var all = await awaitAllWithin(tasks, 18000);
+    var all = await awaitAllWithin(tasks, 20000);
     function buildSortedStreams(items) {
       var seen = {};
       var deduped = [];

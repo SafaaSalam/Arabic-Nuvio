@@ -1781,7 +1781,7 @@ async function searchOtherCatalogSources({ imdbId, titles, year, type, season, e
     }
   });
 
-  return dedupeStreams(await awaitAllWithin(tasks, 12000));
+  return dedupeStreams(await awaitAllWithin(tasks, 18000));
 }
 
 const MYSEED_LIVE_SITE = { id: "myseed", label: "MYSEED", domains: ["https://myseed.sbs", "https://m.myseed.tv"], search: "/find/?word={q}" };
@@ -1938,7 +1938,7 @@ async function searchLiveArabicSites({ titles, year, type, season, episode, excl
     resolveSingleLiveArabicSite(site, { titles, year, type, season, episode, onProviderResult })
   );
 
-  return dedupeStreams(await awaitAllWithin(tasks, 12000));
+  return dedupeStreams(await awaitAllWithin(tasks, 18000));
 }
 
 let TMDB_API_KEY = "8265bd1679663a7ea12ac168da84d2e8";
@@ -2660,7 +2660,7 @@ async function handleStreamInner(type, rawId, dataBase, respondAndCache, onProgr
     );
   }
 
-  await awaitAllWithin(tasks, typeof onProgress === "function" ? 18000 : 15000);
+  await awaitAllWithin(tasks, 20000);
 
   let combined;
   if (sourceProvider === "cinemana") {

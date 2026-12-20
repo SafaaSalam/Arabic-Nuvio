@@ -298,6 +298,23 @@ function absUrl(href, base) {
 }
 
 const PROXY_POSTER_HOST_RE = /(?:^|\.)egybeest\.(?:com|cam|net|org|tv)$/i;
+const BETTER_POSTERS_BASE = "https://btttr.cc";
+const BETTER_POSTERS_ROUTE = "poster-q"; // ratings + genre (bottom) + trend tags + quality tags (4K, DV, Atmos)
+
+function extractImdbId(meta) {
+  if (!meta || typeof meta !== "object") return null;
+  for (const val of [meta.imdb_id, meta.id]) {
+    if (!val) continue;
+    const s = String(val).trim();
+    const m = s.match(/^(?:imdb:)?(tt\d{5,})(?:$|:)/i);
+    if (m) return m[1].toLowerCase();
+  }
+  return null;
+}
+
+function buildBetterPosterUrl(imdbId) {
+  return `${BETTER_POSTERS_BASE}/${BETTER_POSTERS_ROUTE}/imdb/poster-default/${imdbId}.jpg`;
+}
 
 function rewritePosterUrl(rawUrl, workerOrigin) {
   if (!rawUrl || !workerOrigin) return rawUrl;
@@ -318,6 +335,16 @@ function rewriteMetaPosters(meta, workerOrigin) {
     if (out[field]) {
       const next = rewritePosterUrl(out[field], workerOrigin);
       if (next !== out[field]) { out[field] = next; changed = true; }
+    }
+  }
+  const imdbId = extractImdbId(out);
+  if (imdbId) {
+    const currentPoster = out.poster ? String(out.poster) : "";
+    const isAlreadyBp = currentPoster.startsWith(`${workerOrigin}/poster?`) || currentPoster.startsWith(`${BETTER_POSTERS_BASE}/`);
+    if (!isAlreadyBp) {
+      const fbParam = currentPoster ? `&fb=${encodeURIComponent(currentPoster)}` : "";
+      const nextPoster = `${workerOrigin}/poster?id=${encodeURIComponent(imdbId)}${fbParam}`;
+      if (nextPoster !== out.poster) { out.poster = nextPoster; changed = true; }
     }
   }
   if (Array.isArray(out.videos) && out.videos.length > 0) {
@@ -343,6 +370,73 @@ function rewritePayloadPosters(payload, workerOrigin) {
     return { ...payload, meta: rewriteMetaPosters(payload.meta, workerOrigin) };
   }
   return payload;
+}
+
+async function handleBetterPoster(request, imdbIdParam, fallbackParam, ctx) {
+  const imdbId = String(imdbIdParam || "").trim().toLowerCase();
+  if (!/^tt\d{5,}$/.test(imdbId)) {
+    return new Response("Invalid imdb id", { status: 400, headers: CORS_HEADERS });
+  }
+
+  const cache = typeof caches !== "undefined" ? caches.default : null;
+  const cacheUrl = new URL(request.url);
+  const bpCacheKey = new Request(`${cacheUrl.origin}/poster?id=${encodeURIComponent(imdbId)}`, { method: "GET" });
+  if (cache) {
+    const cached = await cache.match(bpCacheKey);
+    if (cached) return cached;
+  }
+
+  const bpUrl = buildBetterPosterUrl(imdbId);
+  try {
+    const r = await fetchWithTimeout(bpUrl, {
+      headers: {
+        "User-Agent": UA,
+        Accept: "image/avif,image/webp,image/apng,image/*,*/*;q=0.8",
+      },
+      redirect: "follow",
+    }, 4000);
+    if (r && r.ok) {
+      const ct = (r.headers.get("content-type") || "").toLowerCase();
+      if (ct.startsWith("image/")) {
+        const buf = await r.arrayBuffer();
+        if (buf && buf.byteLength >= 200) {
+          const resp = new Response(buf, {
+            status: 200,
+            headers: {
+              ...CORS_HEADERS,
+              "Content-Type": ct || "image/webp",
+              "Cache-Control": "public, max-age=86400",
+            },
+          });
+          if (cache && ctx && typeof ctx.waitUntil === "function") {
+            ctx.waitUntil(cache.put(bpCacheKey, resp.clone()));
+          }
+          return resp;
+        }
+      }
+    }
+  } catch (_) {}
+
+  let fbUrl = null;
+  if (fallbackParam) {
+    try {
+      const parsed = new URL(String(fallbackParam));
+      if (/^https?:$/i.test(parsed.protocol) && !(parsed.origin === cacheUrl.origin && parsed.pathname === "/poster")) {
+        fbUrl = parsed.toString();
+      }
+    } catch (_) {}
+  }
+  if (!fbUrl) {
+    fbUrl = `https://images.metahub.space/poster/medium/${imdbId}/img`;
+  }
+  return new Response(null, {
+    status: 302,
+    headers: {
+      ...CORS_HEADERS,
+      Location: fbUrl,
+      "Cache-Control": "public, max-age=3600",
+    },
+  });
 }
 
 async function handleImageProxy(request, targetUrl, ctx) {
@@ -2718,6 +2812,10 @@ export default {
 
     if (pathname === "/img") {
       return handleImageProxy(request, url.searchParams.get("u"), ctx);
+    }
+
+    if (pathname === "/poster") {
+      return handleBetterPoster(request, url.searchParams.get("id"), url.searchParams.get("fb"), ctx);
     }
 
     if (pathname === "/" || pathname === "/manifest.json") {

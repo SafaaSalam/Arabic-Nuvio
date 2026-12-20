@@ -277,7 +277,11 @@ global.fetch = async (url) => {
   );
   const idxSearchData = await idxSearchRes.json();
   assert.strictEqual(idxSearchData.metas[0].id, "tt0137523", "title match Fight Club must rank #1 above description match Bad Day");
-  assert.strictEqual(idxSearchData.metas[0].poster, "https://images.metahub.space/poster/small/tt0137523/img", "restores default Cinemeta poster");
+  assert.strictEqual(
+    idxSearchData.metas[0].poster,
+    "https://worker.example/poster?id=tt0137523&fb=https%3A%2F%2Fimages.metahub.space%2Fposter%2Fsmall%2Ftt0137523%2Fimg",
+    "wraps IMDb poster with Better Posters overlay proxy and Cinemeta fallback"
+  );
 
   const arIdxRes = await worker.fetch(
     new Request("https://worker.example/catalog/movie/arabic_search_movies/search=" + encodeURIComponent("الصفحة الخامسة") + ".json"),
@@ -420,6 +424,17 @@ global.fetch = async (url) => {
   assert.strictEqual(tmdbEpRes.status, 200);
   const tmdbEpData = await tmdbEpRes.json();
   assert.ok(tmdbEpData.streams.some((s) => s.url.includes("555111")), `expected stream for tmdb:555111:1:12, got ${JSON.stringify(tmdbEpData)}`);
+
+  // 14. Better Posters (/poster) proxy: invalid id, fallback redirect on 404, and non-IMDb items untouched
+  assert.strictEqual(arIdxData.metas[0].poster, "https://img.test/p.jpg", "non-IMDb items keep their original poster");
+  const bpBadRes = await worker.fetch(new Request("https://worker.example/poster?id=invalid"), {});
+  assert.strictEqual(bpBadRes.status, 400);
+  const bpFallbackRes = await worker.fetch(
+    new Request("https://worker.example/poster?id=tt9999999&fb=" + encodeURIComponent("https://images.metahub.space/poster/small/tt9999999/img")),
+    {}
+  );
+  assert.strictEqual(bpFallbackRes.status, 302);
+  assert.strictEqual(bpFallbackRes.headers.get("location"), "https://images.metahub.space/poster/small/tt9999999/img");
 
   console.log("✅ cloudflare worker tests passed");
 })().catch((err) => {

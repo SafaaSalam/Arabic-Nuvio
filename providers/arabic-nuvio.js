@@ -465,7 +465,7 @@ function absUrl(href, base) {
 function isJunkMedia(u) {
   var s = String(u || "");
   if (!/^https?:\/\//i.test(s)) return true;
-  if (/trailer|promo|teaser|sample|preroll|vast|doubleclick|googlesyndication|youtube\.com|youtu\.be|media-imdb|\/uploads\/v\.mp4/i.test(s)) return true;
+  if (/trailer|promo|teaser|sample|preroll|vast|doubleclick|googlesyndication|youtube\.com|youtu\.be|media-imdb|\/uploads\/v\.mp4|#intent;|package=com\.mxtech/i.test(s)) return true;
   if (/\.(?:jpg|jpeg|png|webp|gif|svg|vtt|srt|css|js)(?:\?|$)/i.test(s)) return true;
   return false;
 }

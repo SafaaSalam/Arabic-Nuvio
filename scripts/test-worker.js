@@ -214,6 +214,7 @@ global.fetch = async (url) => {
   assert.strictEqual(stData.streams.length, 2, JSON.stringify(stData));
   assert.ok(stData.streams[0].url.includes("1080p"), "highest quality first");
   assert.ok(!stData.streams.some((s) => s.url.includes("media-imdb.com")), "filters out trailers");
+  assert.ok(!stData.streams.some((s) => /#intent;/i.test(s.url)), "filters out Android #Intent; links");
   assert.strictEqual(stData.streams[0].behaviorHints.proxyHeaders.request.Origin, "https://embed.example.com");
 
   // 4. Meta videos are normalized and sorted by season then episode

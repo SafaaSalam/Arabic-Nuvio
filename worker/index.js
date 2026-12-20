@@ -220,6 +220,7 @@ function isJunkMediaUrl(u) {
   if (!s.startsWith("http")) return true;
   if (/media-imdb\.com|imdb\.com|youtube\.com|youtu\.be|doubleclick|googlesyndication/i.test(s)) return true;
   if (/\/(?:ads?|vast|preroll|trailer|teaser|promo|sample)\b|\/uploads\/v\.mp4/i.test(s)) return true;
+  if (/#intent;|package=com\.mxtech/i.test(s)) return true;
   if (/\.(?:jpg|jpeg|png|webp|svg|gif|vtt|srt|css|js)(?:\?|$)/i.test(s)) return true;
   try {
     const p = new URL(u).pathname.toLowerCase();
@@ -831,7 +832,8 @@ function extractMediaUrls(html, pageUrl, qualityOverride) {
   if (!html) return out;
   const clean = html.replace(/\\\//g, "/");
   const push = (url, ctx, label) => {
-    const u = absUrl(url, pageUrl);
+    const cleaned = String(url || "").split(/#intent;/i)[0];
+    const u = absUrl(cleaned, pageUrl);
     if (!u || isJunkMediaUrl(u) || out.some((x) => x.url === u)) return;
     out.push({ url: u, quality: qualityOverride || detectQuality(u, ctx), referer: pageUrl, label });
   };

@@ -496,12 +496,12 @@
         "id": "folder-src_5tv_series",
         "title": "5TV — Series",
         "name": "5TV — Series",
-        "coverImageUrl": "https://live.metahub.space/poster/small/tt28658091/img",
+        "coverImageUrl": "https://images.metahub.space/poster/small/tt21994560/img",
         "focusGifEnabled": true,
         "coverEmoji": "📺",
         "tileShape": "POSTER",
         "hideTitle": false,
-        "heroBackdropUrl": "https://live.metahub.space/background/medium/tt28658091/img",
+        "heroBackdropUrl": "https://images.metahub.space/background/medium/tt21994560/img",
         "titleLogoUrl": "https://raw.githubusercontent.com/SafaaSalam/Arabic-Nuvio/main/assets/icons/5tv.png",
         "sources": [
           {
@@ -859,12 +859,12 @@
         "id": "folder-src_lodynet_series",
         "title": "LodyNet — Series",
         "name": "LodyNet — Series",
-        "coverImageUrl": "https://lodynet.top/wp-content/uploads/2026/12/عبير-عشقك1-220x220.webp",
+        "coverImageUrl": "https://lodynet.watch/wp-content/uploads/2026/12/عبير-عشقك1-220x220.webp",
         "focusGifEnabled": true,
         "coverEmoji": "📺",
         "tileShape": "POSTER",
         "hideTitle": false,
-        "heroBackdropUrl": "https://lodynet.top/wp-content/uploads/2026/12/عبير-عشقك1-220x220.webp",
+        "heroBackdropUrl": "https://lodynet.watch/wp-content/uploads/2026/12/عبير-عشقك1-220x220.webp",
         "titleLogoUrl": "https://lodynet.watch/wp-content/themes/Lodynet2020/Img/Logo.webp",
         "sources": [
           {

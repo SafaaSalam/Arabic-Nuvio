@@ -32,7 +32,6 @@ const LOGOS = {
   lodynet: "https://lodynet.watch/wp-content/themes/Lodynet2020/Img/Logo.webp",
   tuktukcima: "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQ10TEG3tTtkEF9_g3IslEP3xs0wx9EVhBs7b_H5M1gpg&s=10",
   aia2tv: "https://media.licdn.com/dms/image/v2/C4D0BAQEhyYSi351HRw/company-logo_200_200/company-logo_200_200/0/1630489719119?e=2147483647&v=beta&t=Br69OJ2AwT5vdJHgl-DTvliEqOmp6VQLYwUWcFqG4u4",
-  "5tv": `https://raw.githubusercontent.com/${REPO_SLUG}/main/assets/icons/5tv.png`,
   aflaam: "https://aflaam.com/style/assets/images/logo.png",
   shahidwbas: "https://cdn.wccftech.com/wp-content/uploads/2018/01/Youtube-music.png",
   tuniflix: "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcTe95deIIAAbyR9ArSievPWdM2QwiVG9bbQ6Y1uDIbRBpathzSs45b8uQ4&s=10",

@@ -567,8 +567,8 @@ function recordHostOutcome(url, ok) {
   }
   const h = HOST_HEALTH.get(host) || { fails: 0, openUntil: 0 };
   h.fails += 1;
-  // Open circuit for 3 minutes after 2 consecutive failures/timeouts on the same host
-  if (h.fails >= 2) h.openUntil = Date.now() + 180 * 1000;
+  // Open circuit for 60s after 3 consecutive failures/timeouts on the same host
+  if (h.fails >= 3) h.openUntil = Date.now() + 60 * 1000;
   if (HOST_HEALTH.size > 300) HOST_HEALTH.delete(HOST_HEALTH.keys().next().value);
   HOST_HEALTH.set(host, h);
 }
@@ -707,11 +707,12 @@ function extractCookieHeader(headers) {
   return "";
 }
 
-async function fetchTextSafe(url, referer, timeoutMs = 4500, isReserved = false) {
+async function fetchTextSafe(url, referer, timeoutMs = 4500, isReserved = false, cookieHeader = "") {
   if (isHostCircuitOpen(url)) return null;
   try {
     const headers = { "User-Agent": UA, Accept: "text/html,*/*", "Accept-Language": "ar,en-US;q=0.9,en;q=0.8" };
     if (referer) headers.Referer = encodeHeaderUrl(referer);
+    if (cookieHeader) headers.Cookie = cookieHeader;
     const res = await fetchWithTimeout(encodeHeaderUrl(url), { headers, redirect: "follow" }, timeoutMs, isReserved);
     if (!res.ok) {
       if (res.status >= 500 || res.status === 403 || res.status === 429) recordHostOutcome(url, false);
@@ -1123,7 +1124,9 @@ async function resolveEgybeestStreams(html, watchUrl, initialCookie = "") {
 }
 
 async function resolveLiveStreamsFromPage(pageUrl, labelPrefix) {
-  const page = await fetchTextSafe(pageUrl, null, 7500);
+  let pageOriginRef = null;
+  try { pageOriginRef = `${new URL(pageUrl).origin}/`; } catch (_) {}
+  const page = await fetchTextSafe(pageUrl, pageOriginRef, 7500);
   if (!page || !page.text) return [];
   let html = page.text;
   let finalUrl = page.url;
@@ -1146,7 +1149,7 @@ async function resolveLiveStreamsFromPage(pageUrl, labelPrefix) {
     if (watchLinkM && watchLinkM[1]) {
       const wUrl = absUrl(watchLinkM[1], finalUrl);
       if (wUrl && wUrl !== finalUrl) {
-        const wPage = await fetchTextSafe(wUrl, finalUrl, 7000);
+        const wPage = await fetchTextSafe(wUrl, finalUrl, 7000, false, pageCookie);
         if (wPage && wPage.text) {
           if (wPage.text.includes("watchResolveKey") && wPage.text.includes("data-token=")) {
             found = await resolveEgybeestStreams(wPage.text, wPage.url, wPage.cookie || pageCookie);
@@ -1685,8 +1688,11 @@ function extractCleanSearchTitles(meta, baseId, tmdbInfo) {
     for (const t of tmdbInfo.titles) add(cleanTitleVariant(t));
   }
   const sId = String(baseId || "");
-  if (sId.includes("_") && !/^(?:cine|cee|cinebymom)_/i.test(sId)) {
-    const slug = decodeIdSlug(sId.slice(sId.indexOf("_") + 1)).replace(/__/g, " ");
+  if (sId.includes("_") && !/^(?:cine|cee|cinebymom)_/i.test(sId) && out.length === 0) {
+    const slug = decodeIdSlug(sId.slice(sId.indexOf("_") + 1))
+      .replace(/__/g, " ")
+      .replace(/^(?:series|movie|film|episode|show|anime|selary|post|watch)\s+(?:\d+\s+)?/i, "")
+      .trim();
     add(cleanTitleVariant(slug));
   }
   return out;
@@ -2787,6 +2793,24 @@ async function handleStreamInner(type, rawId, dataBase, respondAndCache, onProgr
 
   if (combined.length > 0) {
     return respondAndCache(combined, 300);
+  }
+
+  // 1b. If the source provider's stored page returned nothing, retry via live search on that site (e.g. stale/moved episodeUrl)
+  if (sourceProvider && cleanTitles.length > 0 && !isDead(sourceProvider)) {
+    const retrySite = LIVE_DIRECT_SITES.find((s) => s.id === sourceProvider);
+    if (retrySite && hasSubrequestBudget(2)) {
+      const retryStreams = await resolveSingleLiveArabicSite(retrySite, {
+        titles: cleanTitles,
+        year: shabakatyOpts.year,
+        type,
+        season,
+        episode,
+        onProviderResult: emit,
+      });
+      if (retryStreams && retryStreams.length > 0) {
+        return respondAndCache(dedupeStreams(retryStreams), 300);
+      }
+    }
   }
 
   // 2. Fallback to static addon/stream from `data` branch (filtering out expired / HTML error links)

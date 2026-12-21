@@ -105,6 +105,45 @@ async function scrapePaginatedEpisodes(firstPage, seriesTitle, maxPages = 6) {
   return eps;
 }
 
+function parseEgySeedEpisodes(html) {
+  const s = String(html || "");
+  if (!s) return [];
+  const gridIdx = s.indexOf('class="episodes-grid"');
+  const scope = gridIdx !== -1
+    ? s.slice(gridIdx, s.indexOf("</section>", gridIdx) !== -1 ? s.indexOf("</section>", gridIdx) : gridIdx + 40000)
+    : s;
+  const byKey = new Map();
+  const re = /<a\b([^>]*href=["'](https?:\/\/egyseed\.org\/egyepisode-[^"']+)["'][^>]*)>([\s\S]*?)<\/a>/gi;
+  let m;
+  while ((m = re.exec(scope)) !== null) {
+    const attrs = m[1] || "";
+    const url = m[2];
+    const inner = m[3] || "";
+    let decodedUrl = url;
+    try { decodedUrl = decodeURIComponent(url); } catch (_) {}
+    const numSpanM = inner.match(/<span[^>]*class=["'][^"']*episode-number[^"']*["'][^>]*>\s*(\d+)\s*<\/span>/i);
+    const ariaM = attrs.match(/aria-label=["'][^"']*?(?:الحلقة|حلقة|ep(?:isode)?)\s*(\d+)/i);
+    const urlEpM = decodedUrl.match(/-e(\d+)\/?$/i);
+    const epNum = numSpanM ? parseInt(numSpanM[1], 10)
+      : (ariaM ? parseInt(ariaM[1], 10)
+        : (urlEpM ? parseInt(urlEpM[1], 10) : NaN));
+    if (!Number.isFinite(epNum) || epNum <= 0) continue;
+    const sLabelM = (attrs + " " + inner.replace(/<[^>]+>/g, " ")).match(/(?:الموسم|season)\s*(\d+)/i);
+    const sUrlM = decodedUrl.match(/-s(\d+)-e\d+\/?$/i);
+    const sNum = sLabelM ? parseInt(sLabelM[1], 10) : (sUrlM ? parseInt(sUrlM[1], 10) : 1);
+    const k = `${sNum}:${epNum}`;
+    if (!byKey.has(k)) {
+      byKey.set(k, {
+        season: sNum,
+        episode: epNum,
+        title: `Episode ${epNum}`,
+        url,
+      });
+    }
+  }
+  return [...byKey.values()].sort((a, b) => (a.season - b.season) || (a.episode - b.episode));
+}
+
 async function scrapeLiveEpisodes(pageUrl, seriesTitle) {
   if (!pageUrl || isHomepageUrl(pageUrl)) return [];
   const hit = liveEpisodesCache.get(pageUrl);
@@ -112,7 +151,11 @@ async function scrapeLiveEpisodes(pageUrl, seriesTitle) {
   let eps = [];
   const page = await fetchTextSafe(pageUrl, null, 6000);
   if (page && page.text && !isHomepageUrl(page.url)) {
-    eps = await scrapePaginatedEpisodes(page, seriesTitle, 6);
+    if (/egyseed\.org/i.test(page.url || pageUrl)) {
+      eps = parseEgySeedEpisodes(page.text);
+    } else {
+      eps = await scrapePaginatedEpisodes(page, seriesTitle, 6);
+    }
     // If we landed on an episode page that only lists 1-2 nearby episodes, follow the parent series link
     if (hasIncompleteEpisodes(eps)) {
       const parentUrl = findParentSeriesUrl(page.text, page.url, seriesTitle);
@@ -3107,20 +3150,14 @@ export default {
             const poster = rawPoster ? absUrl(rawPoster, baseOrigin) : undefined;
             let videos;
             if (type === "series") {
-              const epMatches = [...pr.text.matchAll(/<a[^>]*href=["'](https?:\/\/egyseed\.org\/egyepisode-[^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi)];
-              const byKey = new Map();
-              for (const em of epMatches) {
-                const epText = decodeURIComponent(em[1]) + " " + em[2].replace(/<[^>]+>/g, " ");
-                const epM = epText.match(/(?:الحلقة|حلقة|ep(?:isode)?|-e)[-\s:]*(\d+)/i);
-                const sM = epText.match(/(?:الموسم|season|-s)[-\s:]*(\d+)/i);
-                const epNum = epM ? parseInt(epM[1], 10) : (byKey.size + 1);
-                const sNum = sM ? parseInt(sM[1], 10) : 1;
-                const k = `${sNum}:${epNum}`;
-                if (!byKey.has(k)) {
-                  byKey.set(k, { id: `${decodedId}:${sNum}:${epNum}`, title: `Episode ${epNum}`, season: sNum, episode: epNum, episodeUrl: em[1] });
-                }
-              }
-              videos = [...byKey.values()].sort((a, b) => (a.season - b.season) || (a.episode - b.episode));
+              const eps = parseEgySeedEpisodes(pr.text);
+              videos = eps.map((e) => ({
+                id: `${decodedId}:${e.season}:${e.episode}`,
+                title: e.title,
+                season: e.season,
+                episode: e.episode,
+                episodeUrl: e.url,
+              }));
             }
             data = { meta: { id: decodedId, type, name: title, poster, posterShape: "poster", website: pageUrl, ...(videos ? { videos } : {}) } };
           }

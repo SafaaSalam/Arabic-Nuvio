@@ -1425,8 +1425,6 @@ const SEARCH_CATALOG_POOL = {
     "src_cinebymom_movies",
     "src_cinemana_movies",
     "src_tuktukcima_movies",
-    "src_bollyflix_movies",
-    "src_moviesdrive_movies",
   ],
   series: [
     "arabic_latest_series",
@@ -1443,7 +1441,6 @@ const SEARCH_CATALOG_POOL = {
     "src_cinebymom_series",
     "src_cinemana_series",
     "src_anime4up_series",
-    "src_anim3rb_series",
     "src_krmzy_series",
     "src_lodynet_series",
   ],
@@ -2390,7 +2387,6 @@ const PREFIX_BASES = {
   tuktukcima: "https://tuktukcima.com",
   aflaam: "https://aflaam.com",
   aia2tv: "https://aia2tv.com",
-  "5tv": "https://5tv.rest",
 };
 
 function decodeIdSlug(slug) {

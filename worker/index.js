@@ -221,6 +221,7 @@ function isJunkMediaUrl(u) {
   if (/media-imdb\.com|imdb\.com|youtube\.com|youtu\.be|doubleclick|googlesyndication/i.test(s)) return true;
   if (/\/(?:ads?|vast|preroll|trailer|teaser|promo|sample)\b|\/uploads\/v\.mp4/i.test(s)) return true;
   if (/#intent;|package=com\.mxtech/i.test(s)) return true;
+  if (/^https?:\/\/[^/?#]+\.(?:mp4|m3u8)(?:[/?#]|$)/i.test(s)) return true;
   if (/\.(?:jpg|jpeg|png|webp|svg|gif|vtt|srt|css|js)(?:\?|$)/i.test(s)) return true;
   try {
     const p = new URL(u).pathname.toLowerCase();
@@ -847,17 +848,17 @@ function extractMediaUrls(html, pageUrl, qualityOverride) {
   }
   for (const m of clean.matchAll(/eval\s*\(\s*function\s*\(\s*p\s*,\s*a\s*,\s*c\s*,\s*k\s*,\s*e\s*,\s*[dr]\s*\)[\s\S]*?\.split\(['"]\|['"]\)[^)]*\)\)/gi)) {
     const unp = unpackDeanEdwards(m[0]);
-    for (const u of unp.match(/https?:\/\/[^\s"'<>\\]+\.(?:m3u8|mp4)[^\s"'<>\\]*/gi) || []) {
+    for (const u of unp.match(/https?:\/\/[^\s"'<>\\]+\/[^\s"'<>\\]*\.(?:m3u8|mp4)(?=$|[?#\s"'<>\\])[^\s"'<>\\]*/gi) || []) {
       push(u, unp, "Packed");
     }
   }
   for (const m of clean.matchAll(/atob\s*\(\s*["']([A-Za-z0-9+/=]{20,})["']\s*\)/gi)) {
     const dec = decodeB64(m[1]);
-    for (const u of dec.match(/https?:\/\/[^\s"'<>\\]+\.(?:m3u8|mp4)[^\s"'<>\\]*/gi) || []) {
+    for (const u of dec.match(/https?:\/\/[^\s"'<>\\]+\/[^\s"'<>\\]*\.(?:m3u8|mp4)(?=$|[?#\s"'<>\\])[^\s"'<>\\]*/gi) || []) {
       push(u, dec, "Decoded");
     }
   }
-  for (const u of clean.match(/https?:\/\/[^\s"'<>\\]+\.(?:m3u8|mp4)[^\s"'<>\\]*/gi) || []) {
+  for (const u of clean.match(/https?:\/\/[^\s"'<>\\]+\/[^\s"'<>\\]*\.(?:m3u8|mp4)(?=$|[?#\s"'<>\\])[^\s"'<>\\]*/gi) || []) {
     push(u, "", "Stream");
   }
   return out;

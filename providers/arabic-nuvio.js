@@ -466,6 +466,11 @@ function isJunkMedia(u) {
   var s = String(u || "");
   if (!/^https?:\/\//i.test(s)) return true;
   if (/trailer|promo|teaser|sample|preroll|vast|doubleclick|googlesyndication|youtube\.com|youtu\.be|media-imdb|\/uploads\/v\.mp4|#intent;|package=com\.mxtech/i.test(s)) return true;
+  if (/^https?:\/\/[^/?#]+\.(?:mp4|m3u8)(?:[/?#]|$)/i.test(s)) return true;
+  if (!/^https?:\/\/[^/?#]+\/[^?#]*\.(?:m3u8|mp4)(?:[?#]|$)/i.test(s)) {
+    if (/\.(?:jpg|jpeg|png|webp|gif|svg|vtt|srt|css|js)(?:\?|$)/i.test(s)) return true;
+    if (/^https?:\/\/[^/?#]+\/?(?:[?#]|$)/i.test(s)) return true;
+  }
   if (/\.(?:jpg|jpeg|png|webp|gif|svg|vtt|srt|css|js)(?:\?|$)/i.test(s)) return true;
   return false;
 }
@@ -503,7 +508,7 @@ function unpackJs(html) {
 
 function extractDirectMediaFromHtml(html, refererUrl, sourceLabel, prio) {
   var combined = String(html || "") + unpackJs(String(html || ""));
-  var matches = combined.match(/https?:\/\/[^"'\\\s<>]+?\.(?:m3u8|mp4)(?:\?[^"'\\\s<>]*)?/gi) || [];
+  var matches = combined.match(/https?:\/\/[^"'\\\s<>]+?\/[^"'\\\s<>]*\.(?:m3u8|mp4)(?:\?[^"'\\\s<>]*)?(?=$|["'\\\s<>])/gi) || [];
   var out = [];
   var seen = {};
   var refOrigin = extractOrigin(refererUrl);

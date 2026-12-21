@@ -106,12 +106,12 @@
         "id": "folder-src_akwam_movies",
         "title": "Akwam — Movies",
         "name": "Akwam — Movies",
-        "coverImageUrl": "https://live.metahub.space/poster/small/tt34491649/img",
+        "coverImageUrl": "https://live.metahub.space/poster/small/tt44568283/img",
         "focusGifEnabled": true,
         "coverEmoji": "🎬",
         "tileShape": "POSTER",
         "hideTitle": false,
-        "heroBackdropUrl": "https://live.metahub.space/background/medium/tt34491649/img",
+        "heroBackdropUrl": "https://live.metahub.space/background/medium/tt44568283/img",
         "titleLogoUrl": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQ2vuGLv4zY3XpoN2jza2unCQ95xFfypfe-h3k3xteMbGxl7taw-ziXyNg&s=10",
         "sources": [
           {
@@ -469,12 +469,12 @@
         "id": "folder-src_akwam_series",
         "title": "Akwam — Series",
         "name": "Akwam — Series",
-        "coverImageUrl": "https://img-akwam.dl365s.com/thumb/178x260/uploads/3cthi.webp",
+        "coverImageUrl": "https://img-akwam.dl365s.com/thumb/178x260/uploads/7rwxS.jpg",
         "focusGifEnabled": true,
         "coverEmoji": "📺",
         "tileShape": "POSTER",
         "hideTitle": false,
-        "heroBackdropUrl": "https://img-akwam.dl365s.com/thumb/178x260/uploads/3cthi.webp",
+        "heroBackdropUrl": "https://img-akwam.dl365s.com/thumb/178x260/uploads/7rwxS.jpg",
         "titleLogoUrl": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQ2vuGLv4zY3XpoN2jza2unCQ95xFfypfe-h3k3xteMbGxl7taw-ziXyNg&s=10",
         "sources": [
           {
@@ -496,12 +496,12 @@
         "id": "folder-src_5tv_series",
         "title": "5TV — Series",
         "name": "5TV — Series",
-        "coverImageUrl": "https://5tv.rest/wp-content/uploads/2026/12/ngDv2krwE2ud5buuTb7voZU5qN9-1.jpg",
+        "coverImageUrl": "https://images.metahub.space/poster/small/tt36843594/img",
         "focusGifEnabled": true,
         "coverEmoji": "📺",
         "tileShape": "POSTER",
         "hideTitle": false,
-        "heroBackdropUrl": "https://5tv.rest/wp-content/uploads/2026/12/ngDv2krwE2ud5buuTb7voZU5qN9-1.jpg",
+        "heroBackdropUrl": "https://images.metahub.space/background/medium/tt36843594/img",
         "titleLogoUrl": "https://raw.githubusercontent.com/SafaaSalam/Arabic-Nuvio/main/assets/icons/5tv.png",
         "sources": [
           {
@@ -577,12 +577,12 @@
         "id": "folder-src_myseed_series",
         "title": "MySeed — Series",
         "name": "MySeed — Series",
-        "coverImageUrl": "https://myseed.sbs/wp-content/uploads/2026/12/vVBaOytNtuZHqzoOSxH2xorBEyN-203x300.jpg",
+        "coverImageUrl": "https://myseed.sbs/wp-content/uploads/2026/12/Sekket-El-Hob1-210x300.png",
         "focusGifEnabled": true,
         "coverEmoji": "📺",
         "tileShape": "POSTER",
         "hideTitle": false,
-        "heroBackdropUrl": "https://myseed.sbs/wp-content/uploads/2026/12/vVBaOytNtuZHqzoOSxH2xorBEyN-203x300.jpg",
+        "heroBackdropUrl": "https://myseed.sbs/wp-content/uploads/2026/12/Sekket-El-Hob1-210x300.png",
         "titleLogoUrl": "https://www.google.com/s2/favicons?domain=m.myseed.tv&sz=128",
         "sources": [
           {
@@ -712,12 +712,12 @@
         "id": "folder-src_cinebymom_series",
         "title": "Cineby.mom — Series",
         "name": "Cineby.mom — Series",
-        "coverImageUrl": "https://images.metahub.space/poster/small/tt33043892/img",
+        "coverImageUrl": "https://live.metahub.space/poster/small/tt37196475/img",
         "focusGifEnabled": true,
         "coverEmoji": "📺",
         "tileShape": "POSTER",
         "hideTitle": false,
-        "heroBackdropUrl": "https://images.metahub.space/background/medium/tt33043892/img",
+        "heroBackdropUrl": "https://live.metahub.space/background/medium/tt37196475/img",
         "titleLogoUrl": "https://www.google.com/s2/favicons?domain=cineby.mom&sz=128",
         "sources": [
           {
@@ -942,7 +942,7 @@
     "id": "asian-drama-collection",
     "title": "Korean & Asian Drama",
     "name": "Korean & Asian Drama",
-    "backdropImageUrl": "https://ww1.asia2tv.pw/wp-content/uploads/2026/11/7r35Nr_3f-238x320.jpg",
+    "backdropImageUrl": "https://images.metahub.space/background/medium/tt44072314/img",
     "pinToTop": false,
     "focusGlowEnabled": true,
     "viewMode": "TABBED_GRID",
@@ -952,12 +952,12 @@
         "id": "folder-src_aia2tv_series",
         "title": "Asia2TV — Series",
         "name": "Asia2TV — Series",
-        "coverImageUrl": "https://ww1.asia2tv.pw/wp-content/uploads/2026/11/7r35Nr_3f-238x320.jpg",
+        "coverImageUrl": "https://images.metahub.space/poster/small/tt44072314/img",
         "focusGifEnabled": true,
         "coverEmoji": "📺",
         "tileShape": "POSTER",
         "hideTitle": false,
-        "heroBackdropUrl": "https://ww1.asia2tv.pw/wp-content/uploads/2026/11/7r35Nr_3f-238x320.jpg",
+        "heroBackdropUrl": "https://images.metahub.space/background/medium/tt44072314/img",
         "titleLogoUrl": "https://media.licdn.com/dms/image/v2/C4D0BAQEhyYSi351HRw/company-logo_200_200/company-logo_200_200/0/1630489719119?e=2147483647&v=beta&t=Br69OJ2AwT5vdJHgl-DTvliEqOmp6VQLYwUWcFqG4u4",
         "sources": [
           {
@@ -1192,12 +1192,12 @@
         "id": "folder-src_bollyflix_series",
         "title": "Bollyflix — Series",
         "name": "Bollyflix — Series",
-        "coverImageUrl": "https://bflixcdn.xyz/wp-content/uploads/2024/04/Black-Clover.jpg",
+        "coverImageUrl": "https://bflixcdn.xyz/wp-content/uploads/2026/12/devils-crest-multi-audio-hindi-english-japanese-web-series.jpg",
         "focusGifEnabled": true,
         "coverEmoji": "📺",
         "tileShape": "POSTER",
         "hideTitle": false,
-        "heroBackdropUrl": "https://bflixcdn.xyz/wp-content/uploads/2024/04/Black-Clover.jpg",
+        "heroBackdropUrl": "https://bflixcdn.xyz/wp-content/uploads/2026/12/devils-crest-multi-audio-hindi-english-japanese-web-series.jpg",
         "titleLogoUrl": "https://www.google.com/s2/favicons?domain=bollyflix.church&sz=128",
         "sources": [
           {

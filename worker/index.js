@@ -895,6 +895,62 @@ async function resolveEmbedPage(embUrl, referer, label, qualityOverride, allowHo
     }
   }
 
+  // MegaMax / MegaTukTuk Inertia partial reload (returns structured mirror list JSON)
+  const inertiaM = ePage.text.match(/<script[^>]*data-page=["']app["'][^>]*>([\s\S]*?)<\/script>/i);
+  if (inertiaM && allowHop && inertiaM[1].includes("files\\/mirror\\/video")) {
+    try {
+      const page = JSON.parse(inertiaM[1]);
+      if (page && page.version && page.component) {
+        const res = await fetchWithTimeout(encodeHeaderUrl(finalUrl), {
+          headers: {
+            "User-Agent": UA,
+            Referer: encodeHeaderUrl(finalUrl),
+            "X-Inertia": "true",
+            "X-Inertia-Version": String(page.version),
+            "X-Inertia-Partial-Component": String(page.component),
+            "X-Inertia-Partial-Data": "streams",
+            Accept: "text/html, application/xhtml+xml",
+          },
+          redirect: "follow",
+        }, 4200);
+        if (res && res.ok) {
+          const iJson = await res.json();
+          const tiers = (iJson && iJson.props && iJson.props.streams && Array.isArray(iJson.props.streams.data))
+            ? iJson.props.streams.data
+            : [];
+          const mirrorJobs = [];
+          const seenMirror = new Set();
+          for (const tier of tiers) {
+            const qLabel = qualityOverride || detectQuality(tier.resolution || tier.label || "", "");
+            const mirrors = Array.isArray(tier.mirrors) ? tier.mirrors : [];
+            // Prefer mirrors that resolve directly via packed JS or known extractors
+            const ranked = mirrors
+              .filter((mr) => mr && mr.link)
+              .sort((a, b) => {
+                const score = (d) => (/lulustream|earnvids|streamwish|filemoon|vidhide|dood/i.test(d) ? 2 : (/mixdrop|kraken/i.test(d) ? 0 : 1));
+                return score(String(b.driver || "")) - score(String(a.driver || ""));
+              });
+            for (const mr of ranked) {
+              const mUrl = absUrl(mr.link, finalUrl);
+              if (!mUrl || seenMirror.has(mUrl)) continue;
+              seenMirror.add(mUrl);
+              mirrorJobs.push({ url: mUrl, quality: qLabel });
+              if (mirrorJobs.length >= 4) break;
+            }
+            if (mirrorJobs.length >= 4) break;
+          }
+          if (mirrorJobs.length > 0) {
+            const resolved = await awaitAllWithin(
+              mirrorJobs.map((mj) => resolveEmbedPage(mj.url, finalUrl, label, mj.quality, false)),
+              6000
+            );
+            if (resolved.length > 0) return resolved;
+          }
+        }
+      }
+    } catch (_) {}
+  }
+
   let items = extractMediaUrls(ePage.text, finalUrl, qualityOverride).map((x) => ({ ...x, label }));
   if (items.length === 0 && allowHop) {
     let finalHost = "";
@@ -1364,7 +1420,6 @@ const SEARCH_CATALOG_POOL = {
     "src_myseed_movies",
     "src_egybet_movies",
     "src_aflaam_movies",
-    "src_shahidwbas_movies",
     "src_flixmomo_movies",
     "src_ramoflix_movies",
     "src_cinebymom_movies",
@@ -1889,11 +1944,14 @@ async function searchOtherCatalogSources({ imdbId, titles, year, type, season, e
 const MYSEED_LIVE_SITE = { id: "myseed", label: "MYSEED", domains: ["https://myseed.sbs", "https://m.myseed.tv"], search: "/find/?word={q}" };
 
 const LIVE_DIRECT_SITES = [
-  { id: "egybeest", label: "EGYBEEST", domains: ["https://ayjybist.net", "https://egybeest.com"], search: "/search?s={q}" },
-  { id: "ramoflix", label: "RAMOFLIX", domains: ["https://ramoflix.org"], search: "/?s={q}" },
   { id: "qdrama", label: "QDRAMA", domains: ["https://hd.q-drama.com", "https://w3.q-drama.com"], search: "/search.php?keywords={q}" },
-  { id: "shahid4u", label: "SHAHID4U", domains: ["https://shiid4u.here", "https://shahied-4u.net"], search: "/search?s={q}" },
   { id: "akwam", label: "AKWAM", domains: ["https://akwam.ss"], search: "/search?q={q}" },
+  { id: "3isk", label: "3ISK", domains: ["https://3shq.net", "https://3iskk.xyz"], search: "/?s={q}" },
+  { id: "krmzy", label: "KRMZY", domains: ["https://krmzy.cam", "https://krmzy.org"], search: "/?s={q}" },
+  { id: "tuktukcima", label: "TUKTUKCIMA", domains: ["https://tuktukcinema.top", "https://tuktukcinemas.com"], search: "/?s={q}" },
+  { id: "aia2tv", label: "ASIA2TV", domains: ["https://ww2.asia2tv.pw"], search: "/?s={q}" },
+  { id: "anime4up", label: "ANIME4UP", domains: ["https://animee4up.com", "https://w1.anime4up.rest"], search: "/?search_param=animes&s={q}" },
+  { id: "animerco", label: "ANIMERCO", domains: ["https://jet.animerco.org", "https://eva.animerco.org"], search: "/?s={q}" },
 ];
 
 async function resolveSingleLiveArabicSite(site, { titles, year, type, season, episode, onProviderResult }) {
@@ -1901,11 +1959,12 @@ async function resolveSingleLiveArabicSite(site, { titles, year, type, season, e
   if (queries.length === 0) return [];
   try {
     let targetUrl = null;
+    const minBudget = site.id === "myseed" ? 2 : 6;
     for (const domain of site.domains) {
-      if (isHostCircuitOpen(domain) || !hasSubrequestBudget(2)) continue;
+      if (isHostCircuitOpen(domain) || !hasSubrequestBudget(minBudget)) continue;
       let domainResponded = false;
       for (const q of queries) {
-        if (!hasSubrequestBudget(2)) break;
+        if (!hasSubrequestBudget(minBudget)) break;
         const sr = await fetchTextSafe(`${domain}${site.search.replace("{q}", encodeURIComponent(q))}`, `${domain}/`, 4500);
         if (!sr || !sr.text) continue;
         domainResponded = true;
@@ -2300,7 +2359,6 @@ function detectSourceProvider(baseId, meta, targetUrl) {
     [/lodynet/i, "lodynet"],
     [/eseek|gesseh/i, "eseek"],
     [/tuktuk/i, "tuktukcima"],
-    [/shahidwbas/i, "shahidwbas"],
     [/fasel|fassel/i, "faselhd"],
   ];
   for (const [re, name] of rules) {
@@ -2331,7 +2389,6 @@ const PREFIX_BASES = {
   shahid4u: "https://shahied-4u.net",
   tuktukcima: "https://tuktukcima.com",
   aflaam: "https://aflaam.com",
-  shahidwbas: "https://shahidwbas.tv",
   aia2tv: "https://aia2tv.com",
   "5tv": "https://5tv.rest",
 };

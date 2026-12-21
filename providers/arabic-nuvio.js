@@ -85,12 +85,11 @@ var MYSEED_SITE = { label: "MySeed", domains: ["https://myseed.sbs", "https://m.
 var DIRECT_CMS_SITES = [
   { label: "QDrama", domains: ["https://hd.q-drama.com", "https://w3.q-drama.com"], search: "/search.php?keywords={q}", prio: 86 },
   { label: "3isk", domains: ["https://3shq.net", "https://3iskk.xyz"], search: "/?s={q}", prio: 85 },
-  { label: "Shahid4U", domains: ["https://shiid4u.here", "https://shahied-4u.net"], search: "/search?s={q}", prio: 85 },
-  { label: "FaselHD", domains: ["https://w.fasel-hd.net"], search: "/?s={q}", prio: 84 },
-  { label: "Aflaam", domains: ["https://aflaam.com"], search: "/search?q={q}", prio: 83 },
   { label: "Krmzy", domains: ["https://krmzy.cam", "https://krmzy.org"], search: "/?s={q}", prio: 82 },
-  { label: "LodyNet", domains: ["https://lodynet.watch"], search: "/search/{q}/", prio: 81 },
-  { label: "EgyBet", domains: ["https://egybesttv.net"], search: "/?s={q}", prio: 81 }
+  { label: "TukTukCima", domains: ["https://tuktukcinema.top", "https://tuktukcinemas.com"], search: "/?s={q}", prio: 82 },
+  { label: "Asia2TV", domains: ["https://ww2.asia2tv.pw"], search: "/?s={q}", prio: 80 },
+  { label: "Anime4Up", domains: ["https://animee4up.com", "https://w1.anime4up.rest"], search: "/?search_param=animes&s={q}", prio: 79 },
+  { label: "Animerco", domains: ["https://jet.animerco.org", "https://eva.animerco.org"], search: "/?s={q}", prio: 79 }
 ];
 
 function getSettings() {
@@ -1554,9 +1553,7 @@ async function getStreams(tmdbId, mediaType, season, episode, options) {
           fanout.push(track("vixsrc", resolveVixSrc(metaInfo.tmdbId, parsed)));
         }
         if (HAS_TIMERS && metaInfo.titles.length > 0) {
-          if (!isDead("egybeest")) fanout.push(track("egybeest", resolveEgyBeestDirect(parsed, metaInfo)));
           if (!isDead("akwam")) fanout.push(track("akwam", resolveAkwamDirect(parsed, metaInfo)));
-          if (!isDead("ramoflix")) fanout.push(track("ramoflix", resolveRamoFlixDirect(parsed, metaInfo)));
           for (var si = 0; si < DIRECT_CMS_SITES.length; si++) {
             var cmsId = DIRECT_CMS_SITES[si].label.toLowerCase();
             if (!isDead(cmsId)) {

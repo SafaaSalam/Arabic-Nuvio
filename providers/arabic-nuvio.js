@@ -89,7 +89,8 @@ var DIRECT_CMS_SITES = [
   { label: "TukTukCima", domains: ["https://tuktukcinema.top", "https://tuktukcinemas.com"], search: "/?s={q}", prio: 82 },
   { label: "Asia2TV", domains: ["https://ww2.asia2tv.pw"], search: "/?s={q}", prio: 80 },
   { label: "Anime4Up", domains: ["https://animee4up.com", "https://w1.anime4up.rest"], search: "/?search_param=animes&s={q}", prio: 79 },
-  { label: "Animerco", domains: ["https://jet.animerco.org", "https://eva.animerco.org"], search: "/?s={q}", prio: 79 }
+  { label: "Animerco", domains: ["https://jet.animerco.org", "https://eva.animerco.org"], search: "/?s={q}", prio: 79 },
+  { label: "EgySeed", domains: ["https://egyseed.org"], search: "/?s={q}", prio: 84 }
 ];
 
 function getSettings() {

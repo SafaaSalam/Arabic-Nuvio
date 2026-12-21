@@ -44,7 +44,7 @@ function isHomepageUrl(u) {
 
 function needsLiveEpisodes(meta, id) {
   if (!meta) return false;
-  if (/^tt\d+$/i.test(String(id || "")) || /^(?:cine|cee|cinebymom|egybeest)_/i.test(String(id || ""))) return false;
+  if (/^tt\d+$/i.test(String(id || "")) || /^(?:cine|cee|cinebymom|egybeest|egyseed)_/i.test(String(id || ""))) return false;
   const vids = Array.isArray(meta.videos) ? meta.videos : [];
   if (hasIncompleteEpisodes(vids)) return true;
   if (!vids.some((v) => v && v.episodeUrl)) return true;
@@ -1203,7 +1203,8 @@ async function resolveLiveStreamsFromPage(pageUrl, labelPrefix) {
     const watchLinkM = html.match(/<a[^>]*href=["'](https?:\/\/[^"']*\/watch\/[^"'?#]+|[^"']*do=watch[^"']*)["']/i) ||
                        html.match(/<a[^>]*href=["']([^"']+)["'][^>]*class=["'][^"']*(?:watch_player|xtgo|link-show)[^"']*["']/i);
     if (watchLinkM && watchLinkM[1]) {
-      const wUrl = absUrl(watchLinkM[1], finalUrl);
+      const normalizedWatch = watchLinkM[1].replace(/([^:])\/\/watch\//i, "$1/watch/");
+      const wUrl = absUrl(normalizedWatch, finalUrl);
       if (wUrl && wUrl !== finalUrl) {
         const wPage = await fetchTextSafe(wUrl, finalUrl, 7000, false, pageCookie);
         if (wPage && wPage.text) {
@@ -1360,6 +1361,18 @@ async function handleManifest(dataBase) {
       name: "EgyBeest — Latest Series",
       extra: [{ name: "skip", isRequired: false }],
     },
+    {
+      type: "movie",
+      id: "src_egyseed_movies",
+      name: "EgySeed — Latest Movies",
+      extra: [{ name: "skip", isRequired: false }],
+    },
+    {
+      type: "series",
+      id: "src_egyseed_series",
+      name: "EgySeed — Latest Series",
+      extra: [{ name: "skip", isRequired: false }],
+    },
   ];
   const baseCatalogs = Array.isArray(base.catalogs) ? base.catalogs.slice() : [];
   for (const cm of liveCinebymom) {
@@ -1381,6 +1394,7 @@ async function handleManifest(dataBase) {
     const out = Array.isArray(arr) ? arr.slice() : [];
     if (!out.includes("cinebymom_")) out.push("cinebymom_");
     if (!out.includes("egybeest_")) out.push("egybeest_");
+    if (!out.includes("egyseed_")) out.push("egyseed_");
     if (!out.includes("tmdb:")) out.push("tmdb:");
     if (!out.includes("imdb:")) out.push("imdb:");
     return out;
@@ -1949,6 +1963,7 @@ const LIVE_DIRECT_SITES = [
   { id: "aia2tv", label: "ASIA2TV", domains: ["https://ww2.asia2tv.pw"], search: "/?s={q}" },
   { id: "anime4up", label: "ANIME4UP", domains: ["https://animee4up.com", "https://w1.anime4up.rest"], search: "/?search_param=animes&s={q}" },
   { id: "animerco", label: "ANIMERCO", domains: ["https://jet.animerco.org", "https://eva.animerco.org"], search: "/?s={q}" },
+  { id: "egyseed", label: "EGYSEED", domains: ["https://egyseed.org"], search: "/?s={q}" },
 ];
 
 async function resolveSingleLiveArabicSite(site, { titles, year, type, season, episode, onProviderResult }) {
@@ -2344,6 +2359,7 @@ function detectSourceProvider(baseId, meta, targetUrl) {
     [/flixmomo/i, "flixmomo"],
     [/cineby\.mom/i, "cinebymom"],
     [/egybeest/i, "egybeest"],
+    [/egyseed/i, "egyseed"],
     [/cinemana/i, "cinemana"],
     [/cee\.buzz/i, "cee"],
     [/3shq|3isk|eshq|al3sk/i, "3isk"],
@@ -2379,6 +2395,7 @@ const PREFIX_BASES = {
   aflamstream: "https://aflamstream.com",
   egybet: "https://egybesttv.net",
   egybeest: "https://egybeest.com",
+  egyseed: "https://egyseed.org",
   ramoflix: "https://ramoflix.org",
   faselhd: "https://w.fasel-hd.net",
   faselhd2: "https://w.fasel-hd.net",
@@ -2641,6 +2658,9 @@ async function handleStreamInner(type, rawId, dataBase, respondAndCache, onProgr
   if (baseId.startsWith("egybeest_")) {
     const slug = decodeURIComponent(baseId.slice(9).replace(/~([0-9a-fA-F]{2})/g, "%$1")).replace(/__/g, "/").replace(/^\/+/, "");
     targetUrl = slug.startsWith("http") ? slug : `https://egybeest.com/${slug}`;
+  } else if (baseId.startsWith("egyseed_")) {
+    const slug = decodeURIComponent(baseId.slice(8).replace(/~([0-9a-fA-F]{2})/g, "%$1")).replace(/__/g, "/").replace(/^\/+/, "");
+    targetUrl = slug.startsWith("http") ? slug : `https://egyseed.org/${slug}`;
   }
   const meta = metaJson && metaJson.meta;
   if (meta) {
@@ -2961,6 +2981,42 @@ export default {
             if (metas.length > 0) return jsonResponse({ metas }, 200, 300);
           }
         }
+        if (catId === "src_egyseed_movies" || catId === "src_egyseed_series") {
+          const page = Math.floor(Number(skip || 0) / 20) + 1;
+          const catPath = catId === "src_egyseed_movies" ? "/movies/" : "/series/";
+          const r = await fetchTextSafe(`https://egyseed.org${catPath}${page > 1 ? `page/${page}/` : ""}`, "https://egyseed.org/", 4000);
+          if (r && r.text) {
+            const baseOrigin = new URL(r.url || "https://egyseed.org").origin;
+            const metas = [];
+            const seen = new Set();
+            for (const m of r.text.matchAll(/<a\b[^>]*href=["'](https:\/\/egyseed\.org\/[^"']+)["'][^>]*>([\s\S]{0,600}?)<\/a>/gi)) {
+              const website = absUrl(m[1], baseOrigin);
+              if (!website || seen.has(website)) continue;
+              if (catId === "src_egyseed_movies" && !/\/egyfilm-/i.test(website)) continue;
+              if (catId === "src_egyseed_series" && !/\/series\/(?!$)/i.test(website)) continue;
+              const block = m[2];
+              const imgM = block.match(/<img[^>]*\b(?:data-src|data-lazy-src|src)=["']([^"']+)["']/i);
+              const altM = block.match(/\balt=["']([^"']+)["']/i) || block.match(/<h[2-5][^>]*>([\s\S]*?)<\/h[2-5]>/i);
+              const rawImg = imgM && imgM[1] && !/^data:/i.test(imgM[1]) ? imgM[1] : null;
+              const rawTitle = altM && altM[1] ? altM[1].replace(/<[^>]+>/g, " ").replace(/^(?:مشاهدة\s+)?(?:فيلم|مسلسل)\s+/i, "").replace(/\s+مترجم\s*$/i, "").replace(/\s+/g, " ").trim() : null;
+              if (!rawImg || !rawTitle) continue;
+              seen.add(website);
+              let rawPath = new URL(website).pathname;
+              try { rawPath = decodeURIComponent(rawPath); } catch (_) {}
+              const slug = rawPath.replace(/^\/+|\/+$/g, "").replace(/\//g, "__");
+              const enc = slug.replace(/[^A-Za-z0-9._-]/g, (ch) => encodeURIComponent(ch).replace(/%/g, "~"));
+              metas.push({
+                id: `egyseed_${enc}`,
+                type,
+                name: rawTitle,
+                poster: absUrl(rawImg, baseOrigin),
+                posterShape: "poster",
+                website,
+              });
+            }
+            if (metas.length > 0) return jsonResponse({ metas }, 200, 300);
+          }
+        }
         if (catId === "src_cinebymom_movies" || catId === "src_cinebymom_series") {
           const tmdbType = type === "movie" ? "movie" : "tv";
           const page = Math.floor(Number(skip || 0) / 20) + 1;
@@ -3031,6 +3087,37 @@ export default {
                 const epM = decodeURIComponent(pageUrl).match(/(?:الحلقة|حلقة|ep(?:isode)?)[-\s:]*(\d+)/i);
                 const epNum = epM ? parseInt(epM[1], 10) : 1;
                 byKey.set(`1:${epNum}`, { id: `${decodedId}:1:${epNum}`, title: `Episode ${epNum}`, season: 1, episode: epNum, episodeUrl: pageUrl });
+              }
+              videos = [...byKey.values()].sort((a, b) => (a.season - b.season) || (a.episode - b.episode));
+            }
+            data = { meta: { id: decodedId, type, name: title, poster, posterShape: "poster", website: pageUrl, ...(videos ? { videos } : {}) } };
+          }
+        }
+        if (!data && /^egyseed_/i.test(decodedId)) {
+          const slug = decodeURIComponent(decodedId.slice(8).replace(/~([0-9a-fA-F]{2})/g, "%$1")).replace(/__/g, "/").replace(/^\/+/, "");
+          const pageUrl = slug.startsWith("http") ? slug : `https://egyseed.org/${slug}`;
+          const pr = await fetchTextSafe(pageUrl, "https://egyseed.org/", 4000);
+          if (pr && pr.text) {
+            const baseOrigin = new URL(pr.url || "https://egyseed.org").origin;
+            const title = (pr.text.match(/<h1[^>]*>([\s\S]*?)<\/h1>/i)?.[1] || pr.text.match(/<title>([\s\S]*?)<\/title>/i)?.[1] || slug).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+            const rawPoster =
+              pr.text.match(/<meta[^>]*property=["']og:image["'][^>]*content=["']([^"']+)["']/i)?.[1] ||
+              pr.text.match(/<meta[^>]*content=["']([^"']+)["'][^>]*property=["']og:image["']/i)?.[1];
+            const poster = rawPoster ? absUrl(rawPoster, baseOrigin) : undefined;
+            let videos;
+            if (type === "series") {
+              const epMatches = [...pr.text.matchAll(/<a[^>]*href=["'](https?:\/\/egyseed\.org\/egyepisode-[^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi)];
+              const byKey = new Map();
+              for (const em of epMatches) {
+                const epText = decodeURIComponent(em[1]) + " " + em[2].replace(/<[^>]+>/g, " ");
+                const epM = epText.match(/(?:الحلقة|حلقة|ep(?:isode)?|-e)[-\s:]*(\d+)/i);
+                const sM = epText.match(/(?:الموسم|season|-s)[-\s:]*(\d+)/i);
+                const epNum = epM ? parseInt(epM[1], 10) : (byKey.size + 1);
+                const sNum = sM ? parseInt(sM[1], 10) : 1;
+                const k = `${sNum}:${epNum}`;
+                if (!byKey.has(k)) {
+                  byKey.set(k, { id: `${decodedId}:${sNum}:${epNum}`, title: `Episode ${epNum}`, season: sNum, episode: epNum, episodeUrl: em[1] });
+                }
               }
               videos = [...byKey.values()].sort((a, b) => (a.season - b.season) || (a.episode - b.episode));
             }

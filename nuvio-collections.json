@@ -241,12 +241,12 @@
         "id": "folder-src_egybet_movies",
         "title": "EGYBET — Movies",
         "name": "EGYBET — Movies",
-        "coverImageUrl": "https://images.metahub.space/poster/small/tt31378509/img",
+        "coverImageUrl": "https://egybesttv.net/wp-content/uploads/2026/12/فيلم-الباب-الأخضر-2023-24177-1.jpg",
         "focusGifEnabled": true,
         "coverEmoji": "🎬",
         "tileShape": "POSTER",
         "hideTitle": false,
-        "heroBackdropUrl": "https://images.metahub.space/background/medium/tt31378509/img",
+        "heroBackdropUrl": "https://egybesttv.net/wp-content/uploads/2026/12/فيلم-الباب-الأخضر-2023-24177-1.jpg",
         "titleLogoUrl": "https://www.google.com/s2/favicons?domain=egibest.info&sz=128",
         "sources": [
           {
@@ -349,12 +349,12 @@
         "id": "folder-src_cinebymom_movies",
         "title": "Cineby.mom — Movies",
         "name": "Cineby.mom — Movies",
-        "coverImageUrl": "https://images.metahub.space/poster/small/tt22084616/img",
+        "coverImageUrl": "https://images.metahub.space/poster/small/tt31378509/img",
         "focusGifEnabled": true,
         "coverEmoji": "🎬",
         "tileShape": "POSTER",
         "hideTitle": false,
-        "heroBackdropUrl": "https://images.metahub.space/background/medium/tt22084616/img",
+        "heroBackdropUrl": "https://images.metahub.space/background/medium/tt31378509/img",
         "titleLogoUrl": "https://www.google.com/s2/favicons?domain=cineby.mom&sz=128",
         "sources": [
           {
@@ -604,12 +604,12 @@
         "id": "folder-src_egybet_series",
         "title": "EGYBET — Series",
         "name": "EGYBET — Series",
-        "coverImageUrl": "https://egybesttv.net/wp-content/uploads/2026/12/انمي-Koori-no-Jouheki-الموسم-الثاني-الحلقة-11-الحادية-عشر-مترجمة-24160.jpg",
+        "coverImageUrl": "https://egybesttv.net/wp-content/uploads/2026/12/مسلسل-Fire-Country-الموسم-الخامس-الحلقة-9-التاسعة-مترجمة-24245.jpg",
         "focusGifEnabled": true,
         "coverEmoji": "📺",
         "tileShape": "POSTER",
         "hideTitle": false,
-        "heroBackdropUrl": "https://egybesttv.net/wp-content/uploads/2026/12/انمي-Koori-no-Jouheki-الموسم-الثاني-الحلقة-11-الحادية-عشر-مترجمة-24160.jpg",
+        "heroBackdropUrl": "https://egybesttv.net/wp-content/uploads/2026/12/مسلسل-Fire-Country-الموسم-الخامس-الحلقة-9-التاسعة-مترجمة-24245.jpg",
         "titleLogoUrl": "https://www.google.com/s2/favicons?domain=egibest.info&sz=128",
         "sources": [
           {
@@ -712,12 +712,12 @@
         "id": "folder-src_cinebymom_series",
         "title": "Cineby.mom — Series",
         "name": "Cineby.mom — Series",
-        "coverImageUrl": "https://images.metahub.space/poster/small/tt33043892/img",
+        "coverImageUrl": "https://live.metahub.space/poster/small/tt37196475/img",
         "focusGifEnabled": true,
         "coverEmoji": "📺",
         "tileShape": "POSTER",
         "hideTitle": false,
-        "heroBackdropUrl": "https://images.metahub.space/background/medium/tt33043892/img",
+        "heroBackdropUrl": "https://live.metahub.space/background/medium/tt37196475/img",
         "titleLogoUrl": "https://www.google.com/s2/favicons?domain=cineby.mom&sz=128",
         "sources": [
           {

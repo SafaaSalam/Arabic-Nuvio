@@ -622,10 +622,92 @@ async function expandHlsStreamVariants(item) {
   return variants.length > 0 ? variants : [item];
 }
 
+function decodeVoeJsonPayload(html) {
+  var m = String(html || "").match(/<script[^>]*type=["']application\/json["'][^>]*>\s*\[\s*"([^"]{40,})"\s*\]\s*<\/script>/i);
+  if (!m || !m[1]) return null;
+  try {
+    var step = m[1].replace(/[a-zA-Z]/g, function (c) {
+      var base = c <= "Z" ? 65 : 97;
+      return String.fromCharCode(((c.charCodeAt(0) - base + 13) % 26) + base);
+    });
+    step = step.replace(/(@\$|\^\^|~@|%\?|\*~|!!|#&)/g, "");
+    var b1 = typeof atob === "function" ? atob(step) : "";
+    if (!b1) return null;
+    var shifted = "";
+    for (var i = 0; i < b1.length; i++) shifted += String.fromCharCode(b1.charCodeAt(i) - 3);
+    var rev = shifted.split("").reverse().join("");
+    var jsonStr = atob(rev);
+    return JSON.parse(jsonStr);
+  } catch (e) {
+    return null;
+  }
+}
+
 async function resolveEmbedToStreams(embUrl, refererUrl, sourceLabel, serverIdx, prio, allowHop) {
   var er = await safeTextFetch(embUrl, { headers: { Referer: refererUrl }, timeoutMs: 4200 });
   if (!er || !er.text) return [];
   var finalEmb = er.url || embUrl;
+  var embText = er.text;
+  var srvLabel = typeof serverIdx === "number" ? ("Server " + serverIdx) : String(serverIdx || "Server");
+  // Voe JS redirect + obfuscated JSON payload
+  if (embText.length < 2500 && /window\.location\.href\s*=\s*['"]https?:\/\/[^'"]+\/e\/[^'"]+['"]/i.test(embText)) {
+    var vrM = embText.match(/window\.location\.href\s*=\s*['"](https?:\/\/[^'"]+)['"]/i);
+    if (vrM && vrM[1] && vrM[1] !== finalEmb) {
+      var vr = await safeTextFetch(vrM[1], { headers: { Referer: finalEmb }, timeoutMs: 4500 });
+      if (vr && vr.text) {
+        finalEmb = vr.url || vrM[1];
+        embText = vr.text;
+      }
+    }
+  }
+  if (/<script[^>]*type=["']application\/json["'][^>]*>\s*\[\s*"[^"]{40,}"\s*\]/i.test(embText)) {
+    var voeData = decodeVoeJsonPayload(embText);
+    if (voeData && (voeData.source || voeData.direct_access_url)) {
+      var voeRefOrigin = extractOrigin(finalEmb);
+      var voeHdrs = safeHeaders(Object.assign({ "User-Agent": USER_AGENT, "Referer": finalEmb }, voeRefOrigin ? { "Origin": voeRefOrigin } : {}));
+      var voeItems = [];
+      if (voeData.source && !isJunkMedia(voeData.source)) {
+        var vq = detectQuality(voeData.source);
+        voeItems.push({
+          name: sourceLabel + " " + vq,
+          title: sourceLabel + " \u2022 " + srvLabel + " \u2022 " + vq + " (HLS)",
+          url: voeData.source,
+          quality: vq,
+          language: "ar",
+          provider: PROVIDER_ID,
+          type: "hls",
+          headers: voeHdrs,
+          subtitles: [],
+          _priority: prio || 82
+        });
+      }
+      if (voeData.direct_access_url && !isJunkMedia(voeData.direct_access_url)) {
+        var mdq = detectQuality(voeData.direct_access_url);
+        voeItems.push({
+          name: sourceLabel + " " + mdq,
+          title: sourceLabel + " \u2022 " + srvLabel + " \u2022 " + mdq + " (MP4)",
+          url: voeData.direct_access_url,
+          quality: mdq,
+          language: "ar",
+          provider: PROVIDER_ID,
+          type: "mp4",
+          headers: voeHdrs,
+          subtitles: [],
+          _priority: prio || 82
+        });
+      }
+      if (voeItems.length > 0) {
+        var voeExpanded = await Promise.all(voeItems.map(function (x) {
+          return x.type === "hls" ? expandHlsStreamVariants(x) : Promise.resolve([x]);
+        }));
+        var voeFlat = [];
+        for (var vi = 0; vi < voeExpanded.length; vi++) {
+          for (var vj = 0; vj < voeExpanded[vi].length; vj++) voeFlat.push(voeExpanded[vi][vj]);
+        }
+        return voeFlat;
+      }
+    }
+  }
   // ShoofLive player wrapper (shooof.online/play/...) with JSON server list
   if (allowHop !== false && /shooof\.online\/play\//i.test(finalEmb)) {
     var spM = er.text.match(/<script[^>]*id=["']sp-data["'][^>]*>([\s\S]*?)<\/script>/i);
@@ -644,9 +726,17 @@ async function resolveEmbedToStreams(embUrl, refererUrl, sourceLabel, serverIdx,
       } catch (e) {}
     }
     if (spServers.length > 0) {
-      var spResolved = await awaitAllWithin(spServers.slice(0, 6).map(function (sv, idx) {
+      var rankSp = function (sv) {
+        var n = (String(sv.name || "") + " " + String(sv.url || "")).toLowerCase();
+        if (n.indexOf("cdnplus") !== -1) return 3;
+        if (n.indexOf("voe") !== -1) return 2;
+        if (n.indexOf("anafast") !== -1 || n.indexOf("vidspeed") !== -1) return 1;
+        return 0;
+      };
+      spServers.sort(function (a, b) { return rankSp(b) - rankSp(a); });
+      var spResolved = await awaitAllWithin(spServers.slice(0, 10).map(function (sv, idx) {
         return resolveEmbedToStreams(sv.url, finalEmb, sourceLabel, sv.name || (idx + 1), prio, false);
-      }), 6000);
+      }), 7000);
       return spResolved;
     }
   }
@@ -675,8 +765,7 @@ async function resolveEmbedToStreams(embUrl, refererUrl, sourceLabel, serverIdx,
       }
     } catch (e) {}
   }
-  var found = extractDirectMediaFromHtml(er.text, finalEmb, sourceLabel, prio);
-  var srvLabel = typeof serverIdx === "number" ? ("Server " + serverIdx) : String(serverIdx || "Server");
+  var found = extractDirectMediaFromHtml(embText, finalEmb, sourceLabel, prio);
   for (var i = 0; i < found.length; i++) {
     found[i].title = sourceLabel + " \u2022 " + srvLabel + " \u2022 " + found[i].quality + " (" + (found[i].type === "hls" ? "HLS" : "MP4") + ")";
   }

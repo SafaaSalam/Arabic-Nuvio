@@ -915,6 +915,26 @@ function extractMediaUrls(html, pageUrl, qualityOverride) {
   return out;
 }
 
+function decodeVoePayload(html) {
+  const m = String(html || "").match(/<script[^>]*type=["']application\/json["'][^>]*>\s*\[\s*"([^"]{40,})"\s*\]\s*<\/script>/i);
+  if (!m || !m[1]) return null;
+  try {
+    let step = m[1].replace(/[a-zA-Z]/g, (c) => {
+      const base = c <= "Z" ? 65 : 97;
+      return String.fromCharCode(((c.charCodeAt(0) - base + 13) % 26) + base);
+    });
+    step = step.replace(/(@\$|\^\^|~@|%\?|\*~|!!|#&)/g, "");
+    const b1 = atob(step);
+    let shifted = "";
+    for (let i = 0; i < b1.length; i++) shifted += String.fromCharCode(b1.charCodeAt(i) - 3);
+    const rev = shifted.split("").reverse().join("");
+    const jsonStr = atob(rev);
+    return JSON.parse(jsonStr);
+  } catch (_) {
+    return null;
+  }
+}
+
 async function resolveEmbedPage(embUrl, referer, label, qualityOverride, allowHop = true) {
   if (isHostCircuitOpen(embUrl)) return [];
   const ePage = await fetchTextSafe(embUrl, referer, 4200);
@@ -923,7 +943,33 @@ async function resolveEmbedPage(embUrl, referer, label, qualityOverride, allowHo
     return [];
   }
   recordHostOutcome(embUrl, true);
-  const finalUrl = ePage.url;
+  let finalUrl = ePage.url;
+  let pageText = ePage.text;
+
+  // Voe JS redirect + obfuscated JSON payload
+  if (allowHop && /window\.location\.href\s*=\s*['"]https?:\/\/[^'"]+\/e\/[^'"]+['"]/i.test(pageText) && pageText.length < 2500) {
+    const redirM = pageText.match(/window\.location\.href\s*=\s*['"](https?:\/\/[^'"]+)['"]/i);
+    if (redirM && redirM[1] && redirM[1] !== finalUrl) {
+      const rPage = await fetchTextSafe(redirM[1], finalUrl, 4500);
+      if (rPage && rPage.text) {
+        finalUrl = rPage.url || redirM[1];
+        pageText = rPage.text;
+      }
+    }
+  }
+  if (/<script[^>]*type=["']application\/json["'][^>]*>\s*\[\s*"[^"]{40,}"\s*\]/i.test(pageText)) {
+    const voeData = decodeVoePayload(pageText);
+    if (voeData && (voeData.source || voeData.direct_access_url)) {
+      const voeOut = [];
+      if (voeData.source && !isJunkMediaUrl(voeData.source)) {
+        voeOut.push({ url: voeData.source, quality: qualityOverride || detectQuality(voeData.source, ""), referer: finalUrl, label });
+      }
+      if (voeData.direct_access_url && !isJunkMediaUrl(voeData.direct_access_url)) {
+        voeOut.push({ url: voeData.direct_access_url, quality: qualityOverride || detectQuality(voeData.direct_access_url, ""), referer: finalUrl, label });
+      }
+      if (voeOut.length > 0) return voeOut;
+    }
+  }
 
   // DoodStream /pass_md5/
   const doodM = ePage.text.match(/\/pass_md5\/[^'"\s]+/);
@@ -1316,9 +1362,17 @@ async function resolveShoofliveStreams(html, pageUrl) {
     }));
   }
   if (serverEntries.length === 0) return [];
+  const rankShoofServer = (s) => {
+    const n = `${s.label || ""} ${s.url || ""}`.toLowerCase();
+    if (n.includes("cdnplus")) return 3;
+    if (n.includes("voe")) return 2;
+    if (n.includes("anafast") || n.includes("vidspeed")) return 1;
+    return 0;
+  };
+  serverEntries.sort((a, b) => rankShoofServer(b) - rankShoofServer(a));
   const resolved = await awaitAllWithin(
-    serverEntries.slice(0, 6).map((s) => resolveEmbedPage(s.url, pUrl, s.label, null, true)),
-    6500
+    serverEntries.slice(0, 10).map((s) => resolveEmbedPage(s.url, pUrl, s.label, null, true)),
+    7000
   );
   return resolved;
 }

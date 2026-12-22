@@ -44,7 +44,7 @@ function isHomepageUrl(u) {
 
 function needsLiveEpisodes(meta, id) {
   if (!meta) return false;
-  if (/^tt\d+$/i.test(String(id || "")) || /^(?:cine|cee|cinebymom|egybeest|egyseed)_/i.test(String(id || ""))) return false;
+  if (/^tt\d+$/i.test(String(id || "")) || /^(?:cine|cee|cinebymom|egybeest|egyseed|shooflive)_/i.test(String(id || ""))) return false;
   const vids = Array.isArray(meta.videos) ? meta.videos : [];
   if (hasIncompleteEpisodes(vids)) return true;
   if (!vids.some((v) => v && v.episodeUrl)) return true;
@@ -1587,6 +1587,24 @@ async function handleManifest(dataBase) {
       name: "EgySeed — Latest Series",
       extra: [{ name: "skip", isRequired: false }],
     },
+    {
+      type: "series",
+      id: "src_shooflive_arabic_series",
+      name: "ShoofLive — Arabic Series",
+      extra: [{ name: "skip", isRequired: false }],
+    },
+    {
+      type: "movie",
+      id: "src_shooflive_arabic_movies",
+      name: "ShoofLive — Arabic Movies",
+      extra: [{ name: "skip", isRequired: false }],
+    },
+    {
+      type: "series",
+      id: "src_shooflive_turkish_series",
+      name: "ShoofLive — Turkish Series",
+      extra: [{ name: "skip", isRequired: false }],
+    },
   ];
   const baseCatalogs = Array.isArray(base.catalogs) ? base.catalogs.slice() : [];
   for (const cm of liveCinebymom) {
@@ -1609,6 +1627,7 @@ async function handleManifest(dataBase) {
     if (!out.includes("cinebymom_")) out.push("cinebymom_");
     if (!out.includes("egybeest_")) out.push("egybeest_");
     if (!out.includes("egyseed_")) out.push("egyseed_");
+    if (!out.includes("shooflive_")) out.push("shooflive_");
     if (!out.includes("tmdb:")) out.push("tmdb:");
     if (!out.includes("imdb:")) out.push("imdb:");
     return out;
@@ -2873,6 +2892,30 @@ async function handleStreamInner(type, rawId, dataBase, respondAndCache, onProgr
   if (baseId.startsWith("egybeest_")) {
     const slug = decodeURIComponent(baseId.slice(9).replace(/~([0-9a-fA-F]{2})/g, "%$1")).replace(/__/g, "/").replace(/^\/+/, "");
     targetUrl = slug.startsWith("http") ? slug : `https://egybeest.com/${slug}`;
+  } else if (baseId.startsWith("shooflive_")) {
+    const slug = decodeURIComponent(baseId.slice(10).replace(/~([0-9a-fA-F]{2})/g, "%$1")).replace(/__/g, "/").replace(/^\/+/, "");
+    targetUrl = slug.startsWith("http") ? slug : `https://shooflive.watch/${slug}`;
+    if (!meta) {
+      const page = await fetchTextSafe(targetUrl, "https://shooflive.watch/", 4500);
+      if (page && page.text) {
+        const rawTitle = (page.text.match(/<h1[^>]*>([\s\S]*?)<\/h1>/i)?.[1] || page.text.match(/<title>([\s\S]*?)<\/title>/i)?.[1] || "")
+          .replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+        const name = rawTitle.replace(/^(?:مشاهدة\s+)?(?:فيلم|مسلسل)\s+/i, "").replace(/\s+(?:مترجم|مدبلج|اون\s*لاين|مشاهدة.*|كامل\s+جميع.*|كامل).*$/i, "").trim();
+        const year = (name.match(/\b(19|20)\d{2}\b/) || [])[0] || undefined;
+        if (name) meta = { id: baseId, type, name, releaseInfo: year, website: targetUrl };
+        if (type === "series" && episode != null && !/\/episode\//i.test(targetUrl)) {
+          const liveEps = await scrapeLiveEpisodes(targetUrl, name || "");
+          const match = liveEps.find((e) => e.episode === episode && e.season === (season || 1))
+            || liveEps.find((e) => e.episode === episode);
+          if (match && match.url) targetUrl = match.url;
+        }
+      }
+    } else if (type === "series" && episode != null && !/\/episode\//i.test(targetUrl)) {
+      const liveEps = await scrapeLiveEpisodes(targetUrl, meta.name || "");
+      const match = liveEps.find((e) => e.episode === episode && e.season === (season || 1))
+        || liveEps.find((e) => e.episode === episode);
+      if (match && match.url) targetUrl = match.url;
+    }
   } else if (baseId.startsWith("egyseed_")) {
     const slug = decodeURIComponent(baseId.slice(8).replace(/~([0-9a-fA-F]{2})/g, "%$1")).replace(/__/g, "/").replace(/^\/+/, "");
     targetUrl = slug.startsWith("http") ? slug : `https://egyseed.org/${slug}`;
@@ -3216,6 +3259,64 @@ export default {
             if (metas.length > 0) return jsonResponse({ metas }, 200, 300);
           }
         }
+        const SHOOFLIVE_CATALOGS = {
+          src_shooflive_arabic_series: { path: "/arabic-series/", isMovie: false, posterShape: "landscape" },
+          src_shooflive_arabic_movies: { path: "/arabic-movies/", isMovie: true, posterShape: "poster" },
+          src_shooflive_turkish_series: { path: "/turkish-series/", isMovie: false, posterShape: "landscape" },
+        };
+        if (SHOOFLIVE_CATALOGS[catId]) {
+          const cfg = SHOOFLIVE_CATALOGS[catId];
+          const perPage = cfg.isMovie ? 50 : 45;
+          const page = Math.floor(Number(skip || 0) / perPage) + 1;
+          const r = await fetchTextSafe(`https://shooflive.watch${cfg.path}${page > 1 ? `page/${page}/` : ""}`, "https://shooflive.watch/", 5000);
+          if (r && r.text) {
+            const baseOrigin = new URL(r.url || "https://shooflive.watch").origin;
+            const metas = [];
+            const seen = new Set();
+            for (const m of r.text.matchAll(/<article\b[^>]*>([\s\S]*?)<\/article>/gi)) {
+              const block = m[1];
+              const aM = block.match(/<a\b[^>]*href=(?:"([^"]+)"|'([^']+)'|([^\s"'<>]+))[^>]*>/i);
+              const rawHref = aM ? (aM[1] || aM[2] || aM[3] || "") : "";
+              if (!rawHref) continue;
+              const website = absUrl(rawHref, baseOrigin);
+              if (!website || seen.has(website)) continue;
+              if (cfg.isMovie && !/\/movies\/(?!$)/i.test(website)) continue;
+              if (!cfg.isMovie && !/\/series\/(?!$)/i.test(website)) continue;
+              let rawImg = "";
+              for (const im of block.matchAll(/\b(?:data-src|data-lazy-src|data-original|data-bg|src)=(?:"([^"]+)"|'([^']+)'|([^\s"'<>]+))/gi)) {
+                const cand = (im[1] || im[2] || im[3] || "").trim();
+                if (cand && !/^data:/i.test(cand)) { rawImg = cand; break; }
+              }
+              if (!rawImg) {
+                const bgM = block.match(/url\((?:&quot;|["'])?([^"')&]+)(?:&quot;|["'])?\)/i);
+                if (bgM && bgM[1] && !/^data:/i.test(bgM[1])) rawImg = bgM[1].trim();
+              }
+              const titleM = block.match(/\btitle=(?:"([^"]+)"|'([^']+)')/i)
+                || block.match(/<div[^>]*class=["'][^"']*title[^"']*["'][^>]*>([\s\S]*?)<\/div>/i)
+                || block.match(/\balt=(?:"([^"]+)"|'([^']+)')/i);
+              const rawTitle = titleM
+                ? (titleM[1] || titleM[2] || "").replace(/<[^>]+>/g, " ").replace(/^(?:مشاهدة\s+)?(?:فيلم|مسلسل)\s+/i, "").replace(/\s+(?:مترجم|مدبلج|كامل)\s*$/i, "").replace(/\s+/g, " ").trim()
+                : "";
+              if (!rawImg || !rawTitle) continue;
+              seen.add(website);
+              const poster = absUrl(rawImg, baseOrigin);
+              let rawPath = new URL(website).pathname;
+              try { rawPath = decodeURIComponent(rawPath); } catch (_) {}
+              const slug = rawPath.replace(/^\/+|\/+$/g, "").replace(/\//g, "__");
+              const enc = slug.replace(/[^A-Za-z0-9._-]/g, (ch) => encodeURIComponent(ch).replace(/%/g, "~"));
+              metas.push({
+                id: `shooflive_${enc}`,
+                type,
+                name: rawTitle,
+                poster,
+                background: poster,
+                posterShape: cfg.posterShape,
+                website,
+              });
+            }
+            if (metas.length > 0) return jsonResponse({ metas }, 200, 300);
+          }
+        }
         if (catId === "src_egyseed_movies" || catId === "src_egyseed_series") {
           const page = Math.floor(Number(skip || 0) / 20) + 1;
           const catPath = catId === "src_egyseed_movies" ? "/movies/" : "/series/";
@@ -3326,6 +3427,54 @@ export default {
               videos = [...byKey.values()].sort((a, b) => (a.season - b.season) || (a.episode - b.episode));
             }
             data = { meta: { id: decodedId, type, name: title, poster, posterShape: "poster", website: pageUrl, ...(videos ? { videos } : {}) } };
+          }
+        }
+        if (!data && /^shooflive_/i.test(decodedId)) {
+          const slug = decodeURIComponent(decodedId.slice(10).replace(/~([0-9a-fA-F]{2})/g, "%$1")).replace(/__/g, "/").replace(/^\/+/, "");
+          const pageUrl = slug.startsWith("http") ? slug : `https://shooflive.watch/${slug}`;
+          const pr = await fetchTextSafe(pageUrl, "https://shooflive.watch/", 5000);
+          if (pr && pr.text) {
+            const baseOrigin = new URL(pr.url || "https://shooflive.watch").origin;
+            const title = (pr.text.match(/<h1[^>]*>([\s\S]*?)<\/h1>/i)?.[1] || pr.text.match(/<title>([\s\S]*?)<\/title>/i)?.[1] || slug)
+              .replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+            let rawPoster =
+              pr.text.match(/<meta[^>]*property=["']og:image["'][^>]*content=["']([^"']+)["']/i)?.[1] ||
+              pr.text.match(/<meta[^>]*content=["']([^"']+)["'][^>]*property=["']og:image["']/i)?.[1] ||
+              "";
+            if (!rawPoster || /^data:/i.test(rawPoster)) {
+              for (const im of pr.text.matchAll(/\b(?:data-src|data-lazy-src|data-original|src)=(?:"([^"]+)"|'([^']+)'|([^\s"'<>]+))/gi)) {
+                const cand = (im[1] || im[2] || im[3] || "").trim();
+                if (cand && !/^data:/i.test(cand) && /\/wp-content\/uploads\//i.test(cand) && !/favicon|logo/i.test(cand)) {
+                  rawPoster = cand;
+                  break;
+                }
+              }
+            }
+            const poster = rawPoster ? absUrl(rawPoster, baseOrigin) : undefined;
+            const posterShape = type === "series" ? "landscape" : "poster";
+            let videos;
+            if (type === "series") {
+              const eps = await scrapeLiveEpisodes(pageUrl, title);
+              videos = eps.map((e) => ({
+                id: `${decodedId}:${e.season}:${e.episode}`,
+                title: e.title,
+                season: e.season,
+                episode: e.episode,
+                episodeUrl: e.url,
+              }));
+            }
+            data = {
+              meta: {
+                id: decodedId,
+                type,
+                name: title,
+                poster,
+                background: poster,
+                posterShape,
+                website: pageUrl,
+                ...(videos ? { videos } : {}),
+              },
+            };
           }
         }
         if (!data && /^egyseed_/i.test(decodedId)) {

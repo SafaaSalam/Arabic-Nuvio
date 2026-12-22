@@ -1223,6 +1223,61 @@ async function resolveEgybeestStreams(html, watchUrl, initialCookie = "") {
   }), 10000);
 }
 
+async function resolveEgySeedStreams(html, watchUrl) {
+  const s = String(html || "");
+  const tokens = [...new Set([...s.matchAll(/data-watch-token=["']([^"']+)["']/gi)].map((m) => m[1]))];
+  if (tokens.length === 0) return [];
+  const origin = new URL(watchUrl).origin;
+  const epM = s.match(/playerEndpoint\s*=\s*["']([^"']+)["']/i);
+  const endpoint = epM ? epM[1].replace(/\\\//g, "/") : `${origin}/wp-admin/admin-ajax.php`;
+  const unwrapAlKaber = (loc) => {
+    if (!loc) return null;
+    const m = String(loc).match(/https?:\/\/view\.alkaber\.com\/url\?=(https?:\/\/.+)/i);
+    return m ? m[1] : loc;
+  };
+  const priority = (u) => {
+    const x = String(u || "").toLowerCase();
+    if (/vidmoly|mp4plus|ok\.ru/.test(x)) return 3;
+    if (/vidspeeds|uqload|streamwish|filemoon|vidhide|lulustream|dood|anafast|vidoba/.test(x)) return 2;
+    if (/1vid\.xyz/.test(x)) return 0;
+    return 1;
+  };
+
+  // Resolve up to 10 tokens with redirect: "manual" to unwrap real embed URLs without burning subrequests on HTML bodies
+  const resolved = (await Promise.all(tokens.slice(0, 10).map(async (tok, idx) => {
+    try {
+      const url = `${endpoint}?action=mz_watch_player&token=${encodeURIComponent(tok)}`;
+      const r = await fetchWithTimeout(url, {
+        headers: { "User-Agent": UA, Referer: encodeHeaderUrl(watchUrl) },
+        redirect: "manual",
+      }, 4500);
+      if (!r) return null;
+      let loc = r.headers && r.headers.get ? r.headers.get("location") : null;
+      if (loc) loc = unwrapAlKaber(absUrl(loc, endpoint));
+      if (!loc || !/^https?:\/\//i.test(loc)) return null;
+      return { url: loc, idx, score: priority(loc) };
+    } catch (_) {
+      return null;
+    }
+  }))).filter(Boolean);
+
+  const seenEmb = new Set();
+  const candidates = resolved
+    .sort((a, b) => (b.score - a.score) || (a.idx - b.idx))
+    .filter((item) => {
+      if (seenEmb.has(item.url)) return false;
+      seenEmb.add(item.url);
+      return true;
+    })
+    .slice(0, 5);
+
+  if (candidates.length === 0) return [];
+  return awaitAllWithin(
+    candidates.map((c) => resolveEmbedPage(c.url, watchUrl, `Server ${c.idx + 1}`, null, true)),
+    9000
+  );
+}
+
 async function resolveLiveStreamsFromPage(pageUrl, labelPrefix) {
   let pageOriginRef = null;
   try { pageOriginRef = `${new URL(pageUrl).origin}/`; } catch (_) {}
@@ -1236,15 +1291,17 @@ async function resolveLiveStreamsFromPage(pageUrl, labelPrefix) {
   // 1. Site-specific extractors
   if (html.includes("watchResolveKey") && html.includes("data-token=")) {
     found = await resolveEgybeestStreams(html, finalUrl, pageCookie);
+  } else if (html.includes("data-watch-token") && html.includes("mz_watch_player")) {
+    found = await resolveEgySeedStreams(html, finalUrl);
   } else if (html.includes("data-watch-url") || html.includes("go.php?id=")) {
     found = await resolveEshqStreams(html, finalUrl);
   } else if (html.includes("single-watch-btn") && !finalUrl.includes("al3sk")) {
     found = await resolve3iskkStreams(html, finalUrl);
   }
 
-  // 2. Follow /watch/ sub-page (EgyBeest, MySeed, Aflaam, Akwam, Al3sk ?do=watch)
+  // 2. Follow /watch/ sub-page (EgyBeest, EgySeed, MySeed, Aflaam, Akwam, Al3sk ?do=watch)
   if (found.length === 0) {
-    const watchLinkM = html.match(/<a[^>]*href=["'](https?:\/\/[^"']*\/watch\/[^"'?#]+|[^"']*do=watch[^"']*)["']/i) ||
+    const watchLinkM = html.match(/<a[^>]*href=["'](https?:\/\/[^"']*\/watch\/[^"'?#]*|[^"']*do=watch[^"']*)["']/i) ||
                        html.match(/<a[^>]*href=["']([^"']+)["'][^>]*class=["'][^"']*(?:watch_player|xtgo|link-show)[^"']*["']/i);
     if (watchLinkM && watchLinkM[1]) {
       const normalizedWatch = watchLinkM[1].replace(/([^:])\/\/watch\//i, "$1/watch/");
@@ -1254,6 +1311,8 @@ async function resolveLiveStreamsFromPage(pageUrl, labelPrefix) {
         if (wPage && wPage.text) {
           if (wPage.text.includes("watchResolveKey") && wPage.text.includes("data-token=")) {
             found = await resolveEgybeestStreams(wPage.text, wPage.url, wPage.cookie || pageCookie);
+          } else if (wPage.text.includes("data-watch-token") && wPage.text.includes("mz_watch_player")) {
+            found = await resolveEgySeedStreams(wPage.text, wPage.url);
           } else if (wPage.text.includes("get__watch__server") || wPage.text.includes("data-qu=")) {
             found = await resolveMySeedStreams(wPage.text, wPage.url);
           }
@@ -2699,14 +2758,35 @@ async function handleStreamInner(type, rawId, dataBase, respondAndCache, onProgr
   const isDead = (id) => Boolean(deadProviders && deadProviders.has(String(id || "").toLowerCase()));
 
   let targetUrl = null;
+  let meta = metaJson && metaJson.meta;
   if (baseId.startsWith("egybeest_")) {
     const slug = decodeURIComponent(baseId.slice(9).replace(/~([0-9a-fA-F]{2})/g, "%$1")).replace(/__/g, "/").replace(/^\/+/, "");
     targetUrl = slug.startsWith("http") ? slug : `https://egybeest.com/${slug}`;
   } else if (baseId.startsWith("egyseed_")) {
     const slug = decodeURIComponent(baseId.slice(8).replace(/~([0-9a-fA-F]{2})/g, "%$1")).replace(/__/g, "/").replace(/^\/+/, "");
     targetUrl = slug.startsWith("http") ? slug : `https://egyseed.org/${slug}`;
+    if (!meta) {
+      const page = await fetchTextSafe(targetUrl, "https://egyseed.org/", 4500);
+      if (page && page.text) {
+        const rawTitle = (page.text.match(/<h1[^>]*>([\s\S]*?)<\/h1>/i)?.[1] || page.text.match(/<title>([\s\S]*?)<\/title>/i)?.[1] || "")
+          .replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+        const name = rawTitle.replace(/^(?:مشاهدة\s+)?(?:فيلم|مسلسل)\s+/i, "").replace(/\s+(?:مترجم|مدبلج|اون\s*لاين|مشاهدة.*|كامل\s+جميع.*).*$/i, "").trim();
+        const year = (name.match(/\b(19|20)\d{2}\b/) || [])[0] || undefined;
+        if (name) meta = { id: baseId, type, name, releaseInfo: year, website: targetUrl };
+        if (type === "series" && episode != null && !/\/egyepisode-/i.test(targetUrl)) {
+          const eps = parseEgySeedEpisodes(page.text);
+          const match = eps.find((e) => e.episode === episode && e.season === (season || 1))
+            || eps.find((e) => e.episode === episode);
+          if (match && match.url) targetUrl = match.url;
+        }
+      }
+    } else if (type === "series" && episode != null && !/\/egyepisode-/i.test(targetUrl)) {
+      const liveEps = await scrapeLiveEpisodes(targetUrl, meta.name || "");
+      const match = liveEps.find((e) => e.episode === episode && e.season === (season || 1))
+        || liveEps.find((e) => e.episode === episode);
+      if (match && match.url) targetUrl = match.url;
+    }
   }
-  const meta = metaJson && metaJson.meta;
   if (meta) {
     if (type === "series" && episode != null && Array.isArray(meta.videos)) {
       const v = meta.videos.find((x) => Number(x.episode) === episode && (Number(x.season) || 1) === (season || 1));

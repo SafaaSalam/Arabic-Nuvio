@@ -32,7 +32,6 @@
     "witanime_",
     "animephoenix_",
     "replaymatch_",
-    "vegamovies_",
     "bollyflix_",
     "moviesdrive_",
     "aflamstream_",
@@ -42,11 +41,11 @@
     "egydeadca_",
     "qdrama_",
     "myseed_",
-    "starzplay_",
     "flixmomo_",
     "ramoflix_",
     "cinebymom_",
-    "egybeest_"
+    "egybeest_",
+    "egyseed_"
   ],
   "resources": [
     "catalog",
@@ -78,7 +77,6 @@
         "witanime_",
         "animephoenix_",
         "replaymatch_",
-        "vegamovies_",
         "bollyflix_",
         "moviesdrive_",
         "aflamstream_",
@@ -88,11 +86,11 @@
         "egydeadca_",
         "qdrama_",
         "myseed_",
-        "starzplay_",
         "flixmomo_",
         "ramoflix_",
         "cinebymom_",
-        "egybeest_"
+        "egybeest_",
+        "egyseed_"
       ]
     },
     {
@@ -123,7 +121,6 @@
         "witanime_",
         "animephoenix_",
         "replaymatch_",
-        "vegamovies_",
         "bollyflix_",
         "moviesdrive_",
         "aflamstream_",
@@ -133,11 +130,11 @@
         "egydeadca_",
         "qdrama_",
         "myseed_",
-        "starzplay_",
         "flixmomo_",
         "ramoflix_",
         "cinebymom_",
-        "egybeest_"
+        "egybeest_",
+        "egyseed_"
       ]
     }
   ],

@@ -277,8 +277,9 @@ function isJunkMediaUrl(u) {
 
 function detectQuality(url, ctx = "") {
   const s = `${ctx} ${url}`;
-  if (/2160p|\b4k\b|uhd/i.test(s)) return "2160p";
-  if (/1080p|fhd/i.test(s)) return "1080p";
+  if (/2160p|\b4k\b|uhd|3840x\d{3,4}/i.test(s)) return "2160p";
+  if (/1440p|\b2k\b|2560x\d{3,4}/i.test(s)) return "1440p";
+  if (/1080p|(?:^|[^0-9])1080(?=$|[^0-9])|fhd|full[\s._-]*hd|1920x\d{3,4}/i.test(s)) return "1080p";
   if (/720p|\bhd\b/i.test(s)) return "720p";
   if (/480p|\bsd\b/i.test(s)) return "480p";
   if (/360p/i.test(s)) return "360p";
@@ -290,6 +291,7 @@ function detectQuality(url, ctx = "") {
 function qualityRank(q) {
   const s = String(q || "").toLowerCase();
   if (s.includes("2160") || s.includes("4k")) return 2160;
+  if (s.includes("1440") || s.includes("2k")) return 1440;
   if (s.includes("1080")) return 1080;
   if (s.includes("720")) return 720;
   if (s.includes("480")) return 480;
@@ -1091,12 +1093,18 @@ async function expandHlsMaster(item) {
       if (c && !c.startsWith("#")) { nextUri = c; i = j; break; }
     }
     if (!nextUri) continue;
-    const resM = line.match(/RESOLUTION=\d+x(\d+)/i);
+    const resM = line.match(/RESOLUTION=(\d+)x(\d+)/i);
     const bwM = line.match(/BANDWIDTH=(\d+)/i);
     let q = "720p";
     if (resM) {
-      const h = parseInt(resM[1], 10);
-      q = h >= 2000 ? "2160p" : (h >= 1000 ? "1080p" : (h >= 700 ? "720p" : (h >= 460 ? "480p" : "360p")));
+      const w = parseInt(resM[1], 10);
+      const h = parseInt(resM[2], 10);
+      q = (w >= 3600 || h >= 2000) ? "2160p"
+        : (w >= 2400 || h >= 1300) ? "1440p"
+        : (w >= 1800 || h >= 1000) ? "1080p"
+        : (w >= 1200 || h >= 700) ? "720p"
+        : (w >= 780 || h >= 460) ? "480p"
+        : "360p";
     } else if (bwM) {
       const b = parseInt(bwM[1], 10);
       q = b >= 2500000 ? "1080p" : (b >= 1000000 ? "720p" : (b >= 500000 ? "480p" : "360p"));
@@ -1291,7 +1299,7 @@ async function resolveEgySeedStreams(html, watchUrl) {
   };
   const priority = (u) => {
     const x = String(u || "").toLowerCase();
-    if (/vidmoly|mp4plus|ok\.ru/.test(x)) return 3;
+    if (/cdnplus|voe|vidmoly|mp4plus|ok\.ru/.test(x)) return 3;
     if (/vidspeeds|uqload|streamwish|filemoon|vidhide|lulustream|dood|anafast|vidoba/.test(x)) return 2;
     if (/1vid\.xyz/.test(x)) return 0;
     return 1;
@@ -1432,8 +1440,8 @@ async function resolveLiveStreamsFromPage(pageUrl, labelPrefix) {
     const embeds = collectCandidateEmbeds(html, finalUrl);
     const embedMedia = embeds.length > 0
       ? await awaitAllWithin(
-          embeds.slice(0, 4).map((emb, idx) => resolveEmbedPage(emb, finalUrl, `Server ${idx + 1}`, null, true)),
-          5500
+          embeds.slice(0, 8).map((emb, idx) => resolveEmbedPage(emb, finalUrl, `Server ${idx + 1}`, null, true)),
+          6500
         )
       : [];
     found = [...directMedia, ...embedMedia];

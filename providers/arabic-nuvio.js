@@ -395,9 +395,9 @@ function qualityRank(q) {
 
 function detectQuality(text) {
   var s = String(text || "");
-  if (/2160p|\b4k\b|uhd/i.test(s)) return "2160p";
-  if (/1440p|\b2k\b/i.test(s)) return "1440p";
-  if (/1080p|fhd/i.test(s)) return "1080p";
+  if (/2160p|\b4k\b|uhd|3840x\d{3,4}/i.test(s)) return "2160p";
+  if (/1440p|\b2k\b|2560x\d{3,4}/i.test(s)) return "1440p";
+  if (/1080p|(?:^|[^0-9])1080(?=$|[^0-9])|fhd|full[\s._-]*hd|1920x\d{3,4}/i.test(s)) return "1080p";
   if (/720p|\bhd\b/i.test(s)) return "720p";
   if (/480p|\bsd\b/i.test(s)) return "480p";
   if (/360p/i.test(s)) return "360p";
@@ -582,12 +582,18 @@ async function expandHlsStreamVariants(item) {
       if (c && c.charAt(0) !== "#") { nextUri = c; i = j; break; }
     }
     if (!nextUri) continue;
-    var resM = line.match(/RESOLUTION=\d+x(\d+)/i);
+    var resM = line.match(/RESOLUTION=(\d+)x(\d+)/i);
     var bwM = line.match(/BANDWIDTH=(\d+)/i);
     var q = "720p";
     if (resM) {
-      var h = parseInt(resM[1], 10);
-      q = h >= 2000 ? "2160p" : (h >= 1000 ? "1080p" : (h >= 700 ? "720p" : (h >= 460 ? "480p" : "360p")));
+      var w = parseInt(resM[1], 10);
+      var h = parseInt(resM[2], 10);
+      q = (w >= 3600 || h >= 2000) ? "2160p"
+        : (w >= 2400 || h >= 1300) ? "1440p"
+        : (w >= 1800 || h >= 1000) ? "1080p"
+        : (w >= 1200 || h >= 700) ? "720p"
+        : (w >= 780 || h >= 460) ? "480p"
+        : "360p";
     } else if (bwM) {
       var b = parseInt(bwM[1], 10);
       q = b >= 2500000 ? "1080p" : (b >= 1000000 ? "720p" : (b >= 500000 ? "480p" : "360p"));
@@ -1497,6 +1503,16 @@ async function resolveGenericArabicSite(site, parsed, metaInfo) {
       }
     }
     var direct = extractDirectMediaFromHtml(html, pageUrl, site.label, site.prio);
+    if (direct.some(function (x) { return x && x.type === "hls"; })) {
+      var dExpanded = await Promise.all(direct.map(function (x) {
+        return x && x.type === "hls" ? expandHlsStreamVariants(x) : Promise.resolve([x]);
+      }));
+      var dFlat = [];
+      for (var di = 0; di < dExpanded.length; di++) {
+        for (var dj = 0; dj < dExpanded[di].length; dj++) dFlat.push(dExpanded[di][dj]);
+      }
+      direct = dFlat;
+    }
     var embeds = collectEmbedUrls(html, pageUrl);
     var embedStreams = embeds.length > 0
       ? await awaitAllWithin(embeds.slice(0, 8).map(function (emb, idx) {

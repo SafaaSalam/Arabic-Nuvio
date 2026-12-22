@@ -469,12 +469,12 @@
         "id": "folder-src_akwam_series",
         "title": "Akwam — Series",
         "name": "Akwam — Series",
-        "coverImageUrl": "https://live.metahub.space/poster/small/tt50164002/img",
+        "coverImageUrl": "https://images.metahub.space/poster/small/tt36843594/img",
         "focusGifEnabled": true,
         "coverEmoji": "📺",
         "tileShape": "POSTER",
         "hideTitle": false,
-        "heroBackdropUrl": "https://live.metahub.space/background/medium/tt50164002/img",
+        "heroBackdropUrl": "https://images.metahub.space/background/medium/tt36843594/img",
         "titleLogoUrl": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQ2vuGLv4zY3XpoN2jza2unCQ95xFfypfe-h3k3xteMbGxl7taw-ziXyNg&s=10",
         "sources": [
           {
@@ -496,12 +496,12 @@
         "id": "folder-src_5tv_series",
         "title": "5TV — Series",
         "name": "5TV — Series",
-        "coverImageUrl": "https://5tv.rest/wp-content/uploads/2026/12/ca6Jb9iBOJqt0w9EQV3mHBjuZc4-768x1152.webp",
+        "coverImageUrl": "https://5tv.rest/wp-content/uploads/2026/12/f9lgsOk3laEElo7EMQ1qH8q1pwB-768x1152.jpg",
         "focusGifEnabled": true,
         "coverEmoji": "📺",
         "tileShape": "POSTER",
         "hideTitle": false,
-        "heroBackdropUrl": "https://5tv.rest/wp-content/uploads/2026/12/ca6Jb9iBOJqt0w9EQV3mHBjuZc4-768x1152.webp",
+        "heroBackdropUrl": "https://5tv.rest/wp-content/uploads/2026/12/f9lgsOk3laEElo7EMQ1qH8q1pwB-768x1152.jpg",
         "titleLogoUrl": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcTZlAGH56cEnNEL93W3QqZWpUe8XR8i90olTA&s",
         "sources": [
           {
@@ -712,12 +712,12 @@
         "id": "folder-src_cinebymom_series",
         "title": "Cineby.mom — Series",
         "name": "Cineby.mom — Series",
-        "coverImageUrl": "https://live.metahub.space/poster/small/tt37196475/img",
+        "coverImageUrl": "https://images.metahub.space/poster/small/tt13918446/img",
         "focusGifEnabled": true,
         "coverEmoji": "📺",
         "tileShape": "POSTER",
         "hideTitle": false,
-        "heroBackdropUrl": "https://live.metahub.space/background/medium/tt37196475/img",
+        "heroBackdropUrl": "https://images.metahub.space/background/medium/tt13918446/img",
         "titleLogoUrl": "https://www.google.com/s2/favicons?domain=cineby.mom&sz=128",
         "sources": [
           {
@@ -942,7 +942,7 @@
     "id": "asian-drama-collection",
     "title": "Korean & Asian Drama",
     "name": "Korean & Asian Drama",
-    "backdropImageUrl": "https://ww2.asia2tv.pw/wp-content/uploads/2026/12/3voJpR_4f-1-238x320.jpg",
+    "backdropImageUrl": "https://images.metahub.space/background/medium/tt44072314/img",
     "pinToTop": false,
     "focusGlowEnabled": true,
     "viewMode": "TABBED_GRID",
@@ -952,12 +952,12 @@
         "id": "folder-src_aia2tv_series",
         "title": "Asia2TV — Series",
         "name": "Asia2TV — Series",
-        "coverImageUrl": "https://ww2.asia2tv.pw/wp-content/uploads/2026/12/3voJpR_4f-1-238x320.jpg",
+        "coverImageUrl": "https://images.metahub.space/poster/small/tt44072314/img",
         "focusGifEnabled": true,
         "coverEmoji": "📺",
         "tileShape": "POSTER",
         "hideTitle": false,
-        "heroBackdropUrl": "https://ww2.asia2tv.pw/wp-content/uploads/2026/12/3voJpR_4f-1-238x320.jpg",
+        "heroBackdropUrl": "https://images.metahub.space/background/medium/tt44072314/img",
         "titleLogoUrl": "https://media.licdn.com/dms/image/v2/C4D0BAQEhyYSi351HRw/company-logo_200_200/company-logo_200_200/0/1630489719119?e=2147483647&v=beta&t=Br69OJ2AwT5vdJHgl-DTvliEqOmp6VQLYwUWcFqG4u4",
         "sources": [
           {

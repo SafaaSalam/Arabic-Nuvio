@@ -19,10 +19,10 @@ const USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36
 const fav = (d) => `https://www.google.com/s2/favicons?domain=${d}&sz=128`;
 const REPO_SLUG = process.env.NUVIO_REPO_SLUG || process.env.GITHUB_REPOSITORY || "SafaaSalam/Arabic-Nuvio";
 const LOGOS = {
-  vegamovies: fav("1vegamovies.shop"), bollyflix: fav("bollyflix.church"), moviesdrive: fav("moviesdrive.cyou"),
+  bollyflix: fav("bollyflix.church"), moviesdrive: fav("moviesdrive.cyou"),
   aflamstream: fav("aflamstream.com"), egybet: fav("egibest.info"),
   tukcima: fav("tukcima.com"), faselhd2: fav("w.fasel-hd.net"), egydeadca: fav("egydead.ca"),
-  qdrama: fav("w3.q-drama.com"), myseed: fav("m.myseed.tv"), starzplay: fav("starzplay.com"), flixmomo: fav("flixmomo.city"), ramoflix: fav("ramoflix.org"), cinebymom: fav("cineby.mom"), egybeest: fav("egybeest.com"),
+  qdrama: fav("w3.q-drama.com"), myseed: fav("m.myseed.tv"), flixmomo: fav("flixmomo.city"), ramoflix: fav("ramoflix.org"), cinebymom: fav("cineby.mom"), egybeest: fav("egybeest.com"),
   cee: "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSNEnHalnMz2EfG48BZUI6iC86seq09uafFngG8gz1OWQ&s=10",
   "3isk": "https://3esk.onl/wp-content/uploads/2021/01/3isk-logo.png",
   alooytv: "https://fitnur.com/uploads/avatars/c5ae8dadf88bcea9549657ec451a1563.jpg",
@@ -519,12 +519,6 @@ const GENERIC_SOURCES = [
   // ---- Hindi / English movie sites from the CSX Cloudstream repository (github.com/SaurabhKaperwan/CSX, GPL-3.0).
   // Domains and page layouts follow that repository. These sites have no direct in-app links (download hosts only),
   // so they are browse-only (noResolve) and their detail pages are searched by the provider plugins.
-  { id: "vegamovies_movies", disabled: true, providerKey: "vegamovies", prefix: "vegamovies", group: "hindi", noResolve: true, type: "movie", base: "https://1vegamovies.shop", pageUrl: (n) => `/page/${n}/`,
-    arTitle: "فيغا موفيز - أحدث الأفلام", enTitle: "VegaMovies Latest Movies", emoji: "🎬", logo: LOGOS.vegamovies,
-    itemRegex: /<a\b[^>]*>(?:(?!<\/a>)[\s\S])*?<img[\s\S]*?<\/a>/gi, titleRegex: /<img[^>]*alt=["']([^"']+)["']/i, keep: (t) => !SERIES_RE.test(t) },
-  { id: "vegamovies_series", disabled: true, providerKey: "vegamovies", prefix: "vegamovies", group: "hindi", noResolve: true, type: "series", base: "https://1vegamovies.shop", pageUrl: (n) => `/category/web-series/page/${n}/`,
-    arTitle: "فيغا موفيز - أحدث المسلسلات", enTitle: "VegaMovies Latest Web Series", emoji: "📺", logo: LOGOS.vegamovies,
-    itemRegex: /<a\b[^>]*>(?:(?!<\/a>)[\s\S])*?<img[\s\S]*?<\/a>/gi, titleRegex: /<img[^>]*alt=["']([^"']+)["']/i },
   { id: "bollyflix_movies", providerKey: "bollyflix", prefix: "bollyflix", group: "hindi", noResolve: true, type: "movie", base: "https://new1.bollyflix.tours", bases: ["https://new1.bollyflix.tours", "https://bollyflix.church"], pageUrl: (n) => (n > 1 ? `/movies/hollywood/page/${n}/` : "/movies/hollywood/"),
     arTitle: "بولي فليكس - أحدث الأفلام", enTitle: "Bollyflix Latest Movies", emoji: "🎬", logo: LOGOS.bollyflix,
     itemRegex: /<article\b[\s\S]*?<\/article>/gi, keep: (t) => !SERIES_RE.test(t) },
@@ -599,9 +593,6 @@ const GENERIC_SOURCES = [
   { id: "egydeadca_series", disabled: true, providerKey: "egydeadca", prefix: "egydeadca", group: "drama", type: "series", base: "https://egydead.ca", bases: ["https://egydead.ca"], pageUrl: (n) => `/category/series/page/${n}/`,
     arTitle: "ايجي ديد CA - أحدث المسلسلات", enTitle: "EgyDead CA Latest Series", emoji: "📺", logo: LOGOS.egydeadca,
     itemRegex: /<li[^>]*class=["'][^"']*movieItem[^"']*["'][^>]*>[\s\S]*?<\/li>/gi },
-  { id: "starzplay_movies", disabled: true, providerKey: "starzplay", prefix: "starzplay", group: "drama", type: "movie", base: "https://starzplay.com/ar", pageUrl: () => "/", paginated: false,
-    arTitle: "ستارزبلاي - أحدث الأفلام", enTitle: "Starzplay Latest Movies", emoji: "🎬", logo: LOGOS.starzplay,
-    itemRegex: /<article\b[\s\S]*?<\/article>/gi },
 ];
 
 function buildSources(options = {}) {
@@ -840,7 +831,7 @@ async function runPool(tasks, concurrency) {
  * -------------------------------------------------------------------------- */
 const CSX_UTILS_URL = "https://raw.githubusercontent.com/SaurabhKaperwan/Utils/refs/heads/main/urls.json";
 const CSX_PLUGINS_URL = "https://raw.githubusercontent.com/SaurabhKaperwan/CSX/builds/plugins.json";
-const CSX_SITES = ["vegamovies", "bollyflix", "moviesdrive"];
+const CSX_SITES = ["bollyflix", "moviesdrive"];
 const CSX_KNOWN_EXTENSIONS = ["Bollyflix", "CineStream", "MoviesDrive", "Moviesmod", "VegaMovies"];
 
 async function refreshCsxDomains() {

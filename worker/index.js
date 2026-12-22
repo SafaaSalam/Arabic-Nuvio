@@ -1614,7 +1614,6 @@ const STREAM_CATALOG_FALLBACK = {
   ],
   series: [
     "arabic_latest_series",
-    "src_alooytv_series",
     "src_krmzy_series",
     "src_akwam_series",
   ],
@@ -1934,7 +1933,7 @@ async function searchOtherCatalogSources({ imdbId, titles, year, type, season, e
   for (const m of items) {
     if (m.id === excludeBaseId) continue;
     const prov = m._prov;
-    if (!prov || (excludeProvider && prov === excludeProvider)) continue;
+    if (!prov || prov === "alooytv" || (excludeProvider && prov === excludeProvider)) continue;
     if (deadProviders && deadProviders.has(String(prov).toLowerCase())) continue;
 
     let score = 0;

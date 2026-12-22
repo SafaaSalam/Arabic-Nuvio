@@ -55,7 +55,6 @@ const FALLBACK_DOMAINS = {
   replaymatch: [],
   youtube: [],
 
-  vegamovies: [],
   bollyflix: ["https://new1.bollyflix.tours"],
   moviesdrive: ["https://new5.moviesdrive.cyou"],
 
@@ -68,7 +67,6 @@ const FALLBACK_DOMAINS = {
   qdrama: ["https://hd.q-drama.com", "https://w3.q-drama.com"],
   myseed: [],
 
-  starzplay: [],
   flixmomo: ["https://flixmomo.digital"],
 };
 
@@ -444,17 +442,6 @@ const PROVIDERS_CATALOG = [
     searchPath: "/results?search_query={query}",
   },
   {
-    id: "vegamovies",
-    name: "VegaMovies",
-    description: "VegaMovies — Hindi & English Movies and Web Series (from the CSX Cloudstream repo)",
-    version: "1.0.0",
-    mainUrl: "https://1vegamovies.shop",
-    logo: "https://www.google.com/s2/favicons?domain=1vegamovies.shop&sz=128",
-    supportedTypes: ["movie", "tv"],
-    tvTypes: ["Movie", "TvSeries", "AsianDrama"],
-    searchPath: "/search.php?q={query}",
-  },
-  {
     id: "bollyflix",
     name: "Bollyflix",
     description: "Bollyflix — Bollywood & Hollywood Movies and Series (from the CSX Cloudstream repo)",
@@ -557,17 +544,6 @@ const PROVIDERS_CATALOG = [
     searchPath: "/?s={query}",
   },
   {
-    id: "starzplay",
-    name: "CVN-Starzplay",
-    description: "Starzplay — Official streaming integration",
-    version: "1.0.0",
-    mainUrl: "https://starzplay.com/ar",
-    logo: "https://www.google.com/s2/favicons?domain=starzplay.com&sz=128",
-    supportedTypes: ["movie", "tv"],
-    tvTypes: ["Movie", "TvSeries"],
-    searchPath: "/search?q={query}",
-  },
-  {
     id: "flixmomo",
     preserveFile: true, // hand-edited: resolves VixSrc embed streams directly (see providers/flixmomo.js)
     name: "CVN-FlixMomo",
@@ -631,7 +607,7 @@ const GENERIC_SEARCH_PATHS = [
 
 // Providers that are APIs or video platforms: probing CMS-style search URLs is pointless there.
 const NO_GENERIC_SEARCH = new Set([
-  "youtube", "viu", "egy", "tvgarden", "replaymatch", "starzplay",
+  "youtube", "viu", "egy", "tvgarden", "replaymatch",
   "yacintv", "syria-live",
 ]);
 

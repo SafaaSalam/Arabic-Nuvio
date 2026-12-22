@@ -57,20 +57,20 @@ const PROVIDER_NAMES = {
   krmzy: "Krmzy", eseek: "Eseek", aia2tv: "Asia2TV", "5tv": "5TV", aflaam: "Aflaam", shahidwbas: "ShahidWBas",
   tuniflix: "TuniFlix", anim3rb: "Anime3rb", anime4up: "Anime4Up", animerco: "Animerco", witanime: "WitAnime",
   "anime-phoenix": "Anime Phoenix", replaymatch: "FullMatchShows",
-  vegamovies: "VegaMovies", bollyflix: "Bollyflix", moviesdrive: "MoviesDrive",
+  bollyflix: "Bollyflix", moviesdrive: "MoviesDrive",
   aflamstream: "AflamStream", egybet: "EGYBET",
   tukcima: "TukCima", faselhd2: "FaselHD2", egydeadca: "EgyDead CA",
-  qdrama: "QDrama", myseed: "MySeed", starzplay: "Starzplay", flixmomo: "FlixMomo", ramoflix: "RamoFlix", cinebymom: "Cineby.mom", egybeest: "EgyBeest"
+  qdrama: "QDrama", myseed: "MySeed", flixmomo: "FlixMomo", ramoflix: "RamoFlix", cinebymom: "Cineby.mom", egybeest: "EgyBeest"
 };
 const PROVIDER_SUBTITLES = {
   cinemana: "Movies & Series (🇮🇶)", cee: "Movies & Series (🇮🇶)", "3isk": "Turkish Drama", alooytv: "Gulf, Arabic & Turkish Series", akwam: "Movies & Series",
   tuktukcima: "Movies", lodynet: "Turkish & Asian Series", krmzy: "Turkish Series", eseek: "Turkish Series", aia2tv: "Asian Drama",
   "5tv": "Movies & Series", aflaam: "Arabic Movies", shahidwbas: "Arabic Series", tuniflix: "Movies", anim3rb: "Anime",
   anime4up: "Anime", animerco: "Anime", witanime: "Anime", "anime-phoenix": "Anime", replaymatch: "Football Replays",
-  vegamovies: "Hindi & English Movies", bollyflix: "Hindi & English Movies", moviesdrive: "Hindi & English Movies",
+  bollyflix: "Hindi & English Movies", moviesdrive: "Hindi & English Movies",
   aflamstream: "Translated Movies", egybet: "Movies & Series",
   tukcima: "Movies & Series", faselhd2: "Movies & Series", egydeadca: "Movies & Series",
-  qdrama: "Drama Series", myseed: "Movies & Series", starzplay: "Movies & Series", flixmomo: "Movies & Series", ramoflix: "Movies & Series", cinebymom: "Movies & Series", egybeest: "Movies & Series"
+  qdrama: "Drama Series", myseed: "Movies & Series", flixmomo: "Movies & Series", ramoflix: "Movies & Series", cinebymom: "Movies & Series", egybeest: "Movies & Series"
 };
 
 function sleep(ms) {
@@ -1541,7 +1541,7 @@ async function main() {
         if (!fs.existsSync(dir)) continue;
         for (const f of fs.readdirSync(dir)) {
           if (isLocalOnlySourceId(f) && isCiSync) continue;
-          if (!/^(?:3isk|alooy|akwam|tuktukcima|lodynet|krmzy|eseek|aia2tv|5tv|aflaam|shahidwbas|tuniflix|anim3rb|anime4up|animerco|witanime|animephoenix|replaymatch|vegamovies|bollyflix|moviesdrive)_/.test(f)) continue;
+          if (!/^(?:3isk|alooy|akwam|tuktukcima|lodynet|krmzy|eseek|aia2tv|5tv|aflaam|shahidwbas|tuniflix|anim3rb|anime4up|animerco|witanime|animephoenix|replaymatch|bollyflix|moviesdrive)_/.test(f)) continue;
           const full = path.join(dir, f);
           if (!expectedMetaFiles.has(full)) { try { fs.unlinkSync(full); } catch (_) {} }
         }
@@ -1760,10 +1760,10 @@ async function main() {
     "tuktukcima_", "lodynet_", "krmzy_", "eseek_", "aia2tv_",
     "5tv_", "aflaam_", "shahidwbas_", "tuniflix_",
     "anim3rb_", "anime4up_", "animerco_", "witanime_", "animephoenix_",
-    "replaymatch_", "vegamovies_", "bollyflix_", "moviesdrive_",
+    "replaymatch_", "bollyflix_", "moviesdrive_",
     "aflamstream_", "egybet_", "tukcima_",
     "faselhd2_", "egydeadca_", "qdrama_", "myseed_",
-    "starzplay_", "flixmomo_", "ramoflix_", "cinebymom_", "egybeest_"
+    "flixmomo_", "ramoflix_", "cinebymom_", "egybeest_"
   ];
   const addonManifest = {
     id: ADDON_ID,
@@ -1915,7 +1915,7 @@ async function main() {
       id: "bollywood-international-collection",
       title: "Bollywood & International",
       pinToTop: false,
-      providers: new Set(["vegamovies", "bollyflix", "moviesdrive"]),
+      providers: new Set(["bollyflix", "moviesdrive"]),
       types: new Set(["movie", "series"])
     },
     {

@@ -155,7 +155,6 @@ npx wrangler deploy
 ### Hindi, English & Arabic Cinema Hub Providers (`34–48`)
 | Provider | ID | Category |
 | :--- | :--- | :--- |
-| **VegaMovies** | `vegamovies` | Hindi & English Movies & Series |
 | **Bollyflix** | `bollyflix` | Bollywood & Hollywood Movies & Series |
 | **MoviesDrive** | `moviesdrive` | High Quality Movies & TV Shows |
 | **CVN-AflamStream** | `aflamstream` | Translated Movies |
@@ -165,7 +164,6 @@ npx wrangler deploy
 | **CVN-EgyDead CA** | `egydeadca` | Alternative EgyDead Domain |
 | **CVN-QDrama** | `qdrama` | Drama Series |
 | **CVN-MySeed** | `myseed` | Movies & Series |
-| **CVN-Starzplay** | `starzplay` | Movies & Series |
 | **CVN-FlixMomo** | `flixmomo` | Movies & Series |
 | **RamoFlix** | `ramoflix` | Movies & TV Shows |
 | **Cineby.mom** | `cinebymom` | Movies & TV Shows |

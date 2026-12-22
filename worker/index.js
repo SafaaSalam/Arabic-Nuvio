@@ -282,6 +282,7 @@ function detectQuality(url, ctx = "") {
   if (/720p|\bhd\b/i.test(s)) return "720p";
   if (/480p|\bsd\b/i.test(s)) return "480p";
   if (/360p/i.test(s)) return "360p";
+  if (/320p/i.test(s)) return "320p";
   if (/240p/i.test(s)) return "240p";
   return "720p";
 }
@@ -293,6 +294,7 @@ function qualityRank(q) {
   if (s.includes("720")) return 720;
   if (s.includes("480")) return 480;
   if (s.includes("360")) return 360;
+  if (s.includes("320")) return 320;
   if (s.includes("240")) return 240;
   if (s.includes("auto")) return 50;
   return 0;
@@ -889,6 +891,12 @@ function extractMediaUrls(html, pageUrl, qualityOverride) {
       push(m[1], sz ? sz[1] + "p" : m[0], "Direct");
     }
   }
+  for (const m of clean.matchAll(/\{[^{}]*file\s*:\s*["']([^"']+\.(?:m3u8|mp4)[^"']*)["'][^{}]*label\s*:\s*["']([^"']+)["'][^{}]*\}/gi)) {
+    push(m[1], m[2], "Direct");
+  }
+  for (const m of clean.matchAll(/\{[^{}]*label\s*:\s*["']([^"']+)["'][^{}]*file\s*:\s*["']([^"']+\.(?:m3u8|mp4)[^"']*)["'][^{}]*\}/gi)) {
+    push(m[2], m[1], "Direct");
+  }
   for (const m of clean.matchAll(/eval\s*\(\s*function\s*\(\s*p\s*,\s*a\s*,\s*c\s*,\s*k\s*,\s*e\s*,\s*[dr]\s*\)[\s\S]*?\.split\(['"]\|['"]\)[^)]*\)\)/gi)) {
     const unp = unpackDeanEdwards(m[0]);
     for (const u of unp.match(/https?:\/\/[^\s"'<>\\]+\/[^\s"'<>\\]*\.(?:m3u8|mp4)(?=$|[?#\s"'<>\\])[^\s"'<>\\]*/gi) || []) {
@@ -1278,6 +1286,43 @@ async function resolveEgySeedStreams(html, watchUrl) {
   );
 }
 
+async function resolveShoofliveStreams(html, pageUrl) {
+  const playerUrls = [...new Set([
+    ...html.matchAll(/https?:\/\/shooof\.online\/play\/[^\s"'<>\\]+/gi),
+  ].map((m) => m[0].replace(/&amp;/g, "&")))];
+  if (playerUrls.length === 0) return [];
+  const pPage = await fetchTextSafe(playerUrls[0], pageUrl, 6000);
+  if (!pPage || !pPage.text) return [];
+  const pUrl = pPage.url || playerUrls[0];
+  let serverEntries = [];
+  const spM = pPage.text.match(/<script[^>]*id=["']sp-data["'][^>]*>([\s\S]*?)<\/script>/i);
+  if (spM && spM[1]) {
+    try {
+      const spJson = JSON.parse(spM[1]);
+      if (spJson && Array.isArray(spJson.servers)) {
+        serverEntries = spJson.servers
+          .filter((s) => s && s.src && /^https?:\/\//i.test(s.src))
+          .map((s, idx) => ({
+            url: s.src.replace(/\\\//g, "/"),
+            label: String(s.name || `Server ${idx + 1}`).trim(),
+          }));
+      }
+    } catch (_) {}
+  }
+  if (serverEntries.length === 0) {
+    serverEntries = collectCandidateEmbeds(pPage.text, pUrl).map((u, idx) => ({
+      url: u,
+      label: `Server ${idx + 1}`,
+    }));
+  }
+  if (serverEntries.length === 0) return [];
+  const resolved = await awaitAllWithin(
+    serverEntries.slice(0, 6).map((s) => resolveEmbedPage(s.url, pUrl, s.label, null, true)),
+    6500
+  );
+  return resolved;
+}
+
 async function resolveLiveStreamsFromPage(pageUrl, labelPrefix) {
   let pageOriginRef = null;
   try { pageOriginRef = `${new URL(pageUrl).origin}/`; } catch (_) {}
@@ -1293,6 +1338,8 @@ async function resolveLiveStreamsFromPage(pageUrl, labelPrefix) {
     found = await resolveEgybeestStreams(html, finalUrl, pageCookie);
   } else if (html.includes("data-watch-token") && html.includes("mz_watch_player")) {
     found = await resolveEgySeedStreams(html, finalUrl);
+  } else if (/shooof\.online\/play\//i.test(html)) {
+    found = await resolveShoofliveStreams(html, finalUrl);
   } else if (html.includes("data-watch-url") || html.includes("go.php?id=")) {
     found = await resolveEshqStreams(html, finalUrl);
   } else if (html.includes("single-watch-btn") && !finalUrl.includes("al3sk")) {
@@ -1348,8 +1395,10 @@ async function resolveLiveStreamsFromPage(pageUrl, labelPrefix) {
     seenRaw.add(item.url);
     dedupFound.push(item);
   }
-  const toExpand = dedupFound.slice(0, 2);
-  const restItems = dedupFound.slice(2, 24);
+  const hlsCandidates = dedupFound.filter((item) => item.url.toLowerCase().includes(".m3u8"));
+  const directCandidates = dedupFound.filter((item) => !item.url.toLowerCase().includes(".m3u8"));
+  const toExpand = hlsCandidates.slice(0, 6);
+  const restItems = [...hlsCandidates.slice(6), ...directCandidates].slice(0, 24);
   const hlsExpanded = await Promise.all(toExpand.map((item) => expandHlsMaster(item)));
   for (const list of hlsExpanded) {
     for (const item of list) {
@@ -2066,6 +2115,7 @@ const LIVE_DIRECT_SITES = [
   { id: "anime4up", label: "ANIME4UP", domains: ["https://animee4up.com", "https://w1.anime4up.rest"], search: "/?search_param=animes&s={q}" },
   { id: "animerco", label: "ANIMERCO", domains: ["https://jet.animerco.org", "https://eva.animerco.org"], search: "/?s={q}" },
   { id: "egyseed", label: "EGYSEED", domains: ["https://egyseed.org"], search: "/?s={q}" },
+  { id: "shooflive", label: "SHOOFLIVE", domains: ["https://shooflive.watch"], search: "/?s={q}" },
 ];
 
 async function resolveSingleLiveArabicSite(site, { titles, year, type, season, episode, onProviderResult }) {

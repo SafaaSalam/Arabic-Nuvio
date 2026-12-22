@@ -90,7 +90,8 @@ var DIRECT_CMS_SITES = [
   { label: "Asia2TV", domains: ["https://ww2.asia2tv.pw"], search: "/?s={q}", prio: 80 },
   { label: "Anime4Up", domains: ["https://animee4up.com", "https://w1.anime4up.rest"], search: "/?search_param=animes&s={q}", prio: 79 },
   { label: "Animerco", domains: ["https://jet.animerco.org", "https://eva.animerco.org"], search: "/?s={q}", prio: 79 },
-  { label: "EgySeed", domains: ["https://egyseed.org"], search: "/?s={q}", prio: 84 }
+  { label: "EgySeed", domains: ["https://egyseed.org"], search: "/?s={q}", prio: 84 },
+  { label: "ShoofLive", domains: ["https://shooflive.watch"], search: "/?s={q}", prio: 85 }
 ];
 
 function getSettings() {
@@ -400,6 +401,7 @@ function detectQuality(text) {
   if (/720p|\bhd\b/i.test(s)) return "720p";
   if (/480p|\bsd\b/i.test(s)) return "480p";
   if (/360p/i.test(s)) return "360p";
+  if (/320p/i.test(s)) return "320p";
   if (/240p/i.test(s)) return "240p";
   return "HD";
 }
@@ -508,15 +510,15 @@ function unpackJs(html) {
 
 function extractDirectMediaFromHtml(html, refererUrl, sourceLabel, prio) {
   var combined = String(html || "") + unpackJs(String(html || ""));
-  var matches = combined.match(/https?:\/\/[^"'\\\s<>]+?\/[^"'\\\s<>]*\.(?:m3u8|mp4)(?:\?[^"'\\\s<>]*)?(?=$|["'\\\s<>])/gi) || [];
   var out = [];
   var seen = {};
   var refOrigin = extractOrigin(refererUrl);
-  for (var i = 0; i < matches.length; i++) {
-    var mu = matches[i].replace(/\\\//g, "/");
-    if (seen[mu] || isJunkMedia(mu)) continue;
+  var pushMedia = function (rawUrl, qHint) {
+    if (!rawUrl) return;
+    var mu = String(rawUrl).replace(/\\\//g, "/");
+    if (seen[mu] || isJunkMedia(mu)) return;
     seen[mu] = true;
-    var q = detectQuality(mu);
+    var q = qHint ? detectQuality(qHint + " " + mu) : detectQuality(mu);
     var isHls = mu.toLowerCase().indexOf(".m3u8") !== -1;
     out.push({
       name: sourceLabel + " " + q,
@@ -530,6 +532,15 @@ function extractDirectMediaFromHtml(html, refererUrl, sourceLabel, prio) {
       subtitles: [],
       _priority: prio || 82
     });
+  };
+  var flRe = /\{[^{}]*file\s*:\s*["']([^"']+\.(?:m3u8|mp4)[^"']*)["'][^{}]*label\s*:\s*["']([^"']+)["'][^{}]*\}/gi;
+  var fm;
+  while ((fm = flRe.exec(combined)) !== null) pushMedia(fm[1], fm[2]);
+  var lfRe = /\{[^{}]*label\s*:\s*["']([^"']+)["'][^{}]*file\s*:\s*["']([^"']+\.(?:m3u8|mp4)[^"']*)["'][^{}]*\}/gi;
+  while ((fm = lfRe.exec(combined)) !== null) pushMedia(fm[2], fm[1]);
+  var matches = combined.match(/https?:\/\/[^"'\\\s<>]+?\/[^"'\\\s<>]*\.(?:m3u8|mp4)(?:\?[^"'\\\s<>]*)?(?=$|["'\\\s<>])/gi) || [];
+  for (var i = 0; i < matches.length; i++) {
+    pushMedia(matches[i], "");
   }
   return out;
 }
@@ -553,10 +564,92 @@ function collectEmbedUrls(html, pageUrl) {
   return list;
 }
 
-async function resolveEmbedToStreams(embUrl, refererUrl, sourceLabel, serverIdx, prio) {
+async function expandHlsStreamVariants(item) {
+  if (!item || !item.url || item.type !== "hls") return [item];
+  var ref = (item.headers && item.headers.Referer) || "";
+  var res = await safeTextFetch(item.url, { headers: ref ? { Referer: ref } : {}, timeoutMs: 3800 });
+  if (!res || !res.text || res.text.indexOf("#EXT-X-STREAM-INF") === -1) return [item];
+  var lines = res.text.split(/\r?\n/);
+  var base = res.url || item.url;
+  var variants = [];
+  var seenQ = {};
+  for (var i = 0; i < lines.length; i++) {
+    var line = lines[i].trim();
+    if (line.indexOf("#EXT-X-STREAM-INF:") !== 0) continue;
+    var nextUri = "";
+    for (var j = i + 1; j < lines.length; j++) {
+      var c = lines[j].trim();
+      if (c && c.charAt(0) !== "#") { nextUri = c; i = j; break; }
+    }
+    if (!nextUri) continue;
+    var resM = line.match(/RESOLUTION=\d+x(\d+)/i);
+    var bwM = line.match(/BANDWIDTH=(\d+)/i);
+    var q = "720p";
+    if (resM) {
+      var h = parseInt(resM[1], 10);
+      q = h >= 2000 ? "2160p" : (h >= 1000 ? "1080p" : (h >= 700 ? "720p" : (h >= 460 ? "480p" : "360p")));
+    } else if (bwM) {
+      var b = parseInt(bwM[1], 10);
+      q = b >= 2500000 ? "1080p" : (b >= 1000000 ? "720p" : (b >= 500000 ? "480p" : "360p"));
+    }
+    var absUri = absUrl(nextUri, base);
+    if (!absUri || seenQ[q]) continue;
+    seenQ[q] = true;
+    var baseLabel = String(item.title || item.name || "").replace(/\s*\u2022\s*(?:Auto|HD|2160p|1440p|1080p|720p|480p|360p|320p|240p)(?:\s*\((?:HLS|MP4)\))?.*$/i, "").trim();
+    var srcPrefix = String(item.name || "").replace(/\s+(?:Auto|2160p|1440p|1080p|720p|480p|360p|320p|240p|HD)$/i, "").trim();
+    variants.push({
+      name: srcPrefix + " " + q,
+      title: (baseLabel || srcPrefix) + " \u2022 " + q + " (HLS)",
+      url: absUri,
+      quality: q,
+      language: item.language || "ar",
+      provider: item.provider || PROVIDER_ID,
+      type: "hls",
+      headers: item.headers,
+      subtitles: item.subtitles || [],
+      _priority: item._priority || 82
+    });
+  }
+  if (variants.length > 1) {
+    var autoBase = String(item.title || item.name || "").replace(/\s*\u2022\s*(?:Auto|HD|2160p|1440p|1080p|720p|480p|360p|320p|240p)(?:\s*\((?:HLS|MP4)\))?.*$/i, "").trim();
+    var autoPrefix = String(item.name || "").replace(/\s+(?:Auto|2160p|1440p|1080p|720p|480p|360p|320p|240p|HD)$/i, "").trim();
+    variants.push(Object.assign({}, item, {
+      name: autoPrefix + " Auto",
+      title: (autoBase || autoPrefix) + " \u2022 Auto (HLS)",
+      quality: "Auto"
+    }));
+  }
+  return variants.length > 0 ? variants : [item];
+}
+
+async function resolveEmbedToStreams(embUrl, refererUrl, sourceLabel, serverIdx, prio, allowHop) {
   var er = await safeTextFetch(embUrl, { headers: { Referer: refererUrl }, timeoutMs: 4200 });
   if (!er || !er.text) return [];
   var finalEmb = er.url || embUrl;
+  // ShoofLive player wrapper (shooof.online/play/...) with JSON server list
+  if (allowHop !== false && /shooof\.online\/play\//i.test(finalEmb)) {
+    var spM = er.text.match(/<script[^>]*id=["']sp-data["'][^>]*>([\s\S]*?)<\/script>/i);
+    var spServers = [];
+    if (spM && spM[1]) {
+      try {
+        var spJson = JSON.parse(spM[1]);
+        if (spJson && Array.isArray(spJson.servers)) {
+          for (var si = 0; si < spJson.servers.length; si++) {
+            var sv = spJson.servers[si];
+            if (sv && sv.src && /^https?:\/\//i.test(sv.src)) {
+              spServers.push({ url: String(sv.src).replace(/\\\//g, "/"), name: String(sv.name || ("Server " + (si + 1))) });
+            }
+          }
+        }
+      } catch (e) {}
+    }
+    if (spServers.length > 0) {
+      var spResolved = await awaitAllWithin(spServers.slice(0, 6).map(function (sv, idx) {
+        return resolveEmbedToStreams(sv.url, finalEmb, sourceLabel, sv.name || (idx + 1), prio, false);
+      }), 6000);
+      return spResolved;
+    }
+  }
   // DoodStream /pass_md5/ support
   var doodM = er.text.match(/\/pass_md5\/[^'"\s]+/);
   if (doodM) {
@@ -583,8 +676,19 @@ async function resolveEmbedToStreams(embUrl, refererUrl, sourceLabel, serverIdx,
     } catch (e) {}
   }
   var found = extractDirectMediaFromHtml(er.text, finalEmb, sourceLabel, prio);
+  var srvLabel = typeof serverIdx === "number" ? ("Server " + serverIdx) : String(serverIdx || "Server");
   for (var i = 0; i < found.length; i++) {
-    found[i].title = sourceLabel + " \u2022 Server " + serverIdx + " \u2022 " + found[i].quality + " (" + (found[i].type === "hls" ? "HLS" : "MP4") + ")";
+    found[i].title = sourceLabel + " \u2022 " + srvLabel + " \u2022 " + found[i].quality + " (" + (found[i].type === "hls" ? "HLS" : "MP4") + ")";
+  }
+  if (found.some(function (x) { return x && x.type === "hls"; })) {
+    var expandedLists = await Promise.all(found.map(function (x) {
+      return x && x.type === "hls" ? expandHlsStreamVariants(x) : Promise.resolve([x]);
+    }));
+    var flat = [];
+    for (var ei = 0; ei < expandedLists.length; ei++) {
+      for (var ej = 0; ej < expandedLists[ei].length; ej++) flat.push(expandedLists[ei][ej]);
+    }
+    return flat;
   }
   return found;
 }

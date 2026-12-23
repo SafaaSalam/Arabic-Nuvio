@@ -106,12 +106,12 @@
         "id": "folder-src_akwam_movies",
         "title": "Akwam — Movies",
         "name": "Akwam — Movies",
-        "coverImageUrl": "https://img-akwam.dl365s.com/thumb/178x260/uploads/y2siL.webp",
+        "coverImageUrl": "https://img-akwam.dl365s.com/thumb/178x260/uploads/pStxt.webp",
         "focusGifEnabled": true,
         "coverEmoji": "🎬",
         "tileShape": "POSTER",
         "hideTitle": false,
-        "heroBackdropUrl": "https://img-akwam.dl365s.com/thumb/178x260/uploads/y2siL.webp",
+        "heroBackdropUrl": "https://img-akwam.dl365s.com/thumb/178x260/uploads/pStxt.webp",
         "titleLogoUrl": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQ2vuGLv4zY3XpoN2jza2unCQ95xFfypfe-h3k3xteMbGxl7taw-ziXyNg&s=10",
         "sources": [
           {
@@ -805,12 +805,12 @@
         "id": "folder-src_3isk_series",
         "title": "3isk — Series",
         "name": "3isk — Series",
-        "coverImageUrl": "https://3shq.net/wp-content/uploads/2026/09/medine-S03-long-201x300.jpg",
+        "coverImageUrl": "https://3shq.net/wp-content/uploads/2026/09/images-1-170x300.jpg",
         "focusGifEnabled": true,
         "coverEmoji": "📺",
         "tileShape": "POSTER",
         "hideTitle": false,
-        "heroBackdropUrl": "https://3shq.net/wp-content/uploads/2026/09/medine-S03-long-201x300.jpg",
+        "heroBackdropUrl": "https://3shq.net/wp-content/uploads/2026/09/images-1-170x300.jpg",
         "titleLogoUrl": "https://3esk.onl/wp-content/uploads/2021/01/3isk-logo.png",
         "sources": [
           {
@@ -913,12 +913,12 @@
         "id": "folder-src_eseek_series",
         "title": "Eseek — Series",
         "name": "Eseek — Series",
-        "coverImageUrl": "https://qeseh.net/wp-content/uploads/2025/11/medine-S03-long.jpg",
+        "coverImageUrl": "https://qeseh.net/wp-content/uploads/2026/08/Coffe-long.jpg",
         "focusGifEnabled": true,
         "coverEmoji": "📺",
         "tileShape": "POSTER",
         "hideTitle": false,
-        "heroBackdropUrl": "https://qeseh.net/wp-content/uploads/2025/11/medine-S03-long.jpg",
+        "heroBackdropUrl": "https://qeseh.net/wp-content/uploads/2026/08/Coffe-long.jpg",
         "titleLogoUrl": "https://gesseh.net/wp-content/uploads/2024/10/keesatlogo.png",
         "sources": [
           {
@@ -942,7 +942,7 @@
     "id": "asian-drama-collection",
     "title": "Korean & Asian Drama",
     "name": "Korean & Asian Drama",
-    "backdropImageUrl": "https://live.metahub.space/background/medium/tt33298903/img",
+    "backdropImageUrl": "https://ww2.asia2tv.pw/wp-content/uploads/2026/12/zvBxgP_4f-1-238x320.jpg",
     "pinToTop": false,
     "focusGlowEnabled": true,
     "viewMode": "TABBED_GRID",
@@ -952,12 +952,12 @@
         "id": "folder-src_aia2tv_series",
         "title": "Asia2TV — Series",
         "name": "Asia2TV — Series",
-        "coverImageUrl": "https://live.metahub.space/poster/small/tt33298903/img",
+        "coverImageUrl": "https://ww2.asia2tv.pw/wp-content/uploads/2026/12/zvBxgP_4f-1-238x320.jpg",
         "focusGifEnabled": true,
         "coverEmoji": "📺",
         "tileShape": "POSTER",
         "hideTitle": false,
-        "heroBackdropUrl": "https://live.metahub.space/background/medium/tt33298903/img",
+        "heroBackdropUrl": "https://ww2.asia2tv.pw/wp-content/uploads/2026/12/zvBxgP_4f-1-238x320.jpg",
         "titleLogoUrl": "https://media.licdn.com/dms/image/v2/C4D0BAQEhyYSi351HRw/company-logo_200_200/company-logo_200_200/0/1630489719119?e=2147483647&v=beta&t=Br69OJ2AwT5vdJHgl-DTvliEqOmp6VQLYwUWcFqG4u4",
         "sources": [
           {
@@ -979,12 +979,12 @@
         "id": "folder-src_qdrama_series",
         "title": "QDrama — Series",
         "name": "QDrama — Series",
-        "coverImageUrl": "https://q-drama.com/uploads/thumbs/8cf39313-1.jpg",
+        "coverImageUrl": "https://q-drama.com/uploads/thumbs/3efc3311-1.jpg",
         "focusGifEnabled": true,
         "coverEmoji": "📺",
         "tileShape": "POSTER",
         "hideTitle": false,
-        "heroBackdropUrl": "https://q-drama.com/uploads/thumbs/8cf39313-1.jpg",
+        "heroBackdropUrl": "https://q-drama.com/uploads/thumbs/3efc3311-1.jpg",
         "titleLogoUrl": "https://www.google.com/s2/favicons?domain=w3.q-drama.com&sz=128",
         "sources": [
           {

@@ -7,8 +7,8 @@
  * - NuvioMobile (QuickJS 1.0.15)
  */
 
-var GATEWAY_URL = "https://fitnur.com/alooytv";
-var FALLBACK_DOMAIN = "https://ch.alooy-tv.xyz";
+var GATEWAY_URL = "https://ilooytv.ink/";
+var FALLBACK_DOMAIN = "https://ah.alooytv18.xyz";
 var DEFAULT_MAIN_URL = FALLBACK_DOMAIN;
 var FALLBACK_URLS = [];
 var DOMAIN_CACHE = null;
@@ -167,9 +167,9 @@ async function resolveActiveDomain() {
   if (ACTIVE_DOMAIN_CACHE) return ACTIVE_DOMAIN_CACHE;
   var gate = await safeTextFetch(GATEWAY_URL, { timeoutMs: 2800 });
   if (gate && gate.text) {
-    var m = gate.text.match(/href=["'](https?:\/\/[^"']*alooy-?tv[^"']*\.xyz)[^"']*["']/i);
+    var m = gate.text.match(/href=["'](https?:\/\/[^"']*(?:a|i)looy-?tv[^"']*\.xyz)[^"']*["']/i);
     if (m && m[1]) {
-      ACTIVE_DOMAIN_CACHE = m[1].replace(/\/+$/, "");
+      ACTIVE_DOMAIN_CACHE = m[1].replace(/^(https?:\/\/[^/?#]+).*$/i, "$1");
       return ACTIVE_DOMAIN_CACHE;
     }
   }

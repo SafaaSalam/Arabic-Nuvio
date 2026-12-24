@@ -2,7 +2,7 @@
  * Live Catalog Scraper & Seed Persistence for Priority 2..42 Providers:
  *   - Priority 2: CEE (https://cee.buzz)
  *   - Priority 3: 3isk (https://3iskk.xyz)
- *   - Priority 4: AlooyTv (https://fitnur.com/alooytv -> https://ga.alooytv16.xyz)
+ *   - Priority 4: AlooyTv (https://ilooytv.ink/ -> rotating mirror)
  *   - Priority 5: Akwam (https://ak.sv -> https://akwam.ss)
  *   - Priority 6+: Eseek, Krmzy, LodyNet, Asia2TV, 5TV, Aflaam,
  *                  ShahidWBas, TuniFlix, Anime3rb, Anime4Up, Animerco,
@@ -801,10 +801,10 @@ function buildSources(options = {}) {
 let _alooyDomain = null;
 async function alooyDomain() {
   if (_alooyDomain) return _alooyDomain;
-  let domain = "https://ch.alooy-tv.xyz";
-  const gate = await fetchText("https://fitnur.com/alooytv", 8000);
+  let domain = "https://ah.alooytv18.xyz";
+  const gate = await fetchText("https://ilooytv.ink/", 8000);
   if (gate && gate.ok && gate.text) {
-    const dm = gate.text.match(/href=["'](https?:\/\/[^"']*alooy-?tv[^"']*\.xyz)[^"']*["']/i);
+    const dm = gate.text.match(/href=["'](https?:\/\/[^"']*(?:a|i)looy-?tv[^"']*\.xyz)[^"']*["']/i);
     if (dm && dm[1]) domain = new URL(dm[1]).origin;
   }
   return (_alooyDomain = domain);

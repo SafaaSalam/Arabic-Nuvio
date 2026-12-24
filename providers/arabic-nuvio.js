@@ -794,7 +794,7 @@ function parseInputId(rawId, mediaType, season, episode) {
   var sn = season != null ? parseInt(season, 10) : null;
   var ep = episode != null ? parseInt(episode, 10) : null;
   var parts = s.split(":");
-  if (parts.length >= 4 && /^(?:tmdb|imdb)$/i.test(parts[0])) {
+  if (parts.length >= 4 && /^(?:tmdb|imdb|tvdb)$/i.test(parts[0])) {
     baseId = parts[0] + ":" + parts[1];
     if (sn == null || isNaN(sn)) sn = parseInt(parts[2], 10);
     if (ep == null || isNaN(ep)) ep = parseInt(parts[3], 10);
@@ -852,6 +852,37 @@ async function resolveTmdbMetadata(parsed) {
       if (!out.tmdbId && hitAr.id) out.tmdbId = String(hitAr.id);
       out.arabicTitle = hitAr.title || hitAr.name || null;
       addTitle(out.arabicTitle);
+    }
+    return out;
+  }
+  var tvdbM = id.match(/^tvdb:(\d+)$/i);
+  if (tvdbM) {
+    var tvdbId = tvdbM[1];
+    var tvdbPair = await Promise.all([
+      safeJsonFetch("https://api.themoviedb.org/3/find/" + encodeURIComponent(tvdbId) + "?api_key=" + key + "&external_source=tvdb_id", { timeoutMs: 7000 }),
+      safeJsonFetch("https://api.themoviedb.org/3/find/" + encodeURIComponent(tvdbId) + "?api_key=" + key + "&external_source=tvdb_id&language=ar", { timeoutMs: 7000 })
+    ]);
+    var tvdbEnList = tvdbPair[0] && (parsed.type === "movie" ? tvdbPair[0].movie_results : tvdbPair[0].tv_results);
+    var tvdbArList = tvdbPair[1] && (parsed.type === "movie" ? tvdbPair[1].movie_results : tvdbPair[1].tv_results);
+    var tvdbHit = (tvdbEnList && tvdbEnList[0]) || (tvdbArList && tvdbArList[0]);
+    var tvdbHitAr = tvdbArList && tvdbArList[0];
+    if (tvdbHit) {
+      out.tmdbId = String(tvdbHit.id);
+      out.originalTitle = tvdbHit.original_title || tvdbHit.original_name || tvdbHit.title || tvdbHit.name || null;
+      addTitle(tvdbHit.title || tvdbHit.name);
+      addTitle(tvdbHit.original_title || tvdbHit.original_name);
+      var tvdbRd = tvdbHit.release_date || tvdbHit.first_air_date || "";
+      var tvdbYm = tvdbRd.match(/^(\d{4})/);
+      if (tvdbYm) out.year = tvdbYm[1];
+    }
+    if (tvdbHitAr) {
+      if (!out.tmdbId && tvdbHitAr.id) out.tmdbId = String(tvdbHitAr.id);
+      out.arabicTitle = tvdbHitAr.title || tvdbHitAr.name || null;
+      addTitle(out.arabicTitle);
+    }
+    if (out.tmdbId) {
+      var tvdbExt = await safeJsonFetch("https://api.themoviedb.org/3/" + epType + "/" + out.tmdbId + "/external_ids?api_key=" + key, { timeoutMs: 5000 });
+      if (tvdbExt && tvdbExt.imdb_id) out.imdbId = String(tvdbExt.imdb_id).toLowerCase();
     }
     return out;
   }
@@ -1567,13 +1598,16 @@ function normalizeWorkerStream(st, idxBase) {
 // 7. Arabic Nuvio Live Addon Worker — searches ALL synced catalogs simultaneously at edge speed.
 // When the runtime supports ReadableStream (getReader + TextDecoder) and a progress callback is provided,
 // reads NDJSON batches progressively so fast links appear immediately while scanning continues.
-async function resolveFromWorker(parsed, imdbOverride, onBatch) {
+async function resolveFromWorker(parsed, imdbOverride, onBatch, tmdbOverride) {
   try {
     var workerBase = getWorkerBase();
     var targetId = parsed.rawId;
     if (/^\d+$/.test(parsed.baseId)) {
       var idHead = imdbOverride || ("tmdb:" + parsed.baseId);
       targetId = parsed.type === "movie" ? idHead : (idHead + ":" + (parsed.season || 1) + ":" + (parsed.episode || 1));
+    } else if (/^tvdb:\d+$/i.test(parsed.baseId)) {
+      var tvdbHead = imdbOverride || (tmdbOverride ? ("tmdb:" + tmdbOverride) : parsed.baseId);
+      targetId = parsed.type === "movie" ? tvdbHead : (tvdbHead + ":" + (parsed.season || 1) + ":" + (parsed.episode || 1));
     } else if (parsed.type !== "movie" && parsed.episode != null && targetId.indexOf(":") === -1 && !/_s\d+e\d+$/i.test(targetId)) {
       targetId = parsed.baseId + ":" + (parsed.season || 1) + ":" + parsed.episode;
     }
@@ -1721,6 +1755,8 @@ async function getStreams(tmdbId, mediaType, season, episode, options) {
 
     var tasks = [];
     var isBareNumericTmdb = /^\d+$/.test(parsed.baseId);
+    var isTvdbId = /^tvdb:\d+$/i.test(parsed.baseId);
+    var deferWorkerForMeta = isBareNumericTmdb || isTvdbId;
     var earlyTmdbMatch = parsed.baseId.match(/^(?:tmdb:|cinebymom_)?(\d+)$/i);
     var vixLaunchedEarly = false;
     var deadMap = getDeadProvidersMapSync();
@@ -1734,7 +1770,7 @@ async function getStreams(tmdbId, mediaType, season, episode, options) {
       var eNb = parsed.baseId.slice(4).replace(/^cee-/, "");
       tasks.push(track("cee", resolveShabakaty(DEFAULT_CEE_URL, "CEE \uD83C\uDDEE\uD83C\uDDF6", parsed, { titles: [] }, eNb)));
     }
-    if (!isBareNumericTmdb) {
+    if (!deferWorkerForMeta) {
       tasks.push(track("worker", resolveFromWorker(parsed, null, emitBatch)));
     }
     if (earlyTmdbMatch && !isDead("vixsrc")) {
@@ -1761,8 +1797,8 @@ async function getStreams(tmdbId, mediaType, season, episode, options) {
         }
         // Tier 2: Worker (handles MySeed + all 45+ Arabic catalogs + live sites in 1 call on NuvioTV's sync bridge),
         // VixSrc, and (when async timers are available on Desktop/Mobile) direct client-side Arabic CMS scrapers.
-        if (isBareNumericTmdb) {
-          fanout.push(track("worker", resolveFromWorker(parsed, metaInfo.imdbId, emitBatch)));
+        if (deferWorkerForMeta) {
+          fanout.push(track("worker", resolveFromWorker(parsed, metaInfo.imdbId, emitBatch, metaInfo.tmdbId)));
         }
         if (!vixLaunchedEarly && metaInfo.tmdbId && !isDead("vixsrc")) {
           fanout.push(track("vixsrc", resolveVixSrc(metaInfo.tmdbId, parsed)));

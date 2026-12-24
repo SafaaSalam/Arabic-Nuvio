@@ -4,7 +4,7 @@
  *   - Priority 3: 3isk (https://3iskk.xyz)
  *   - Priority 4: AlooyTv (https://fitnur.com/alooytv -> https://ga.alooytv16.xyz)
  *   - Priority 5: Akwam (https://ak.sv -> https://akwam.ss)
- *   - Priority 6+: Eseek, Krmzy, LodyNet, TukTukcima, Asia2TV, 5TV, Aflaam,
+ *   - Priority 6+: Eseek, Krmzy, LodyNet, Asia2TV, 5TV, Aflaam,
  *                  ShahidWBas, TuniFlix, Anime3rb, Anime4Up, Animerco,
  *                  WitAnime, Anime Phoenix, FullMatchShows, TVgarden
  */
@@ -30,7 +30,6 @@ const LOGOS = {
   eseek: "https://gesseh.net/wp-content/uploads/2024/10/keesatlogo.png",
   krmzy: "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRwTnAJOvyri3uHzHxjkEdlaBBKs8MAvIuJtFmCoo9u5qYiuFpHZjcl6tDi&s=10",
   lodynet: "https://lodynet.watch/wp-content/themes/Lodynet2020/Img/Logo.webp",
-  tuktukcima: "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQ10TEG3tTtkEF9_g3IslEP3xs0wx9EVhBs7b_H5M1gpg&s=10",
   aia2tv: "https://media.licdn.com/dms/image/v2/C4D0BAQEhyYSi351HRw/company-logo_200_200/company-logo_200_200/0/1630489719119?e=2147483647&v=beta&t=Br69OJ2AwT5vdJHgl-DTvliEqOmp6VQLYwUWcFqG4u4",
   aflaam: "https://aflaam.com/style/assets/images/logo.png",
   shahidwbas: "https://cdn.wccftech.com/wp-content/uploads/2018/01/Youtube-music.png",
@@ -459,9 +458,6 @@ async function htmlSource(fetchPageUrls, parse) {
 
 const SERIES_RE = /season|series|\bS\d{1,2}\b|\bE\d{1,3}\b|episode/i;
 const GENERIC_SOURCES = [
-  { id: "tuktukcima_recent", providerKey: "tuktukcima", prefix: "tuktukcima", group: "drama", type: "movie", base: "https://www.tuktukcinemas.com", bases: ["https://www.tuktukcinemas.com", "https://tuktukcinemas.com", "https://tuktukhd.com"], pageUrl: (n) => `/recent/page/${n}`,
-    arTitle: "توك توك سيما - المضاف حديثاً", enTitle: "TukTukcima Recently Added", emoji: "🎬", logo: LOGOS.tuktukcima,
-    itemRegex: /<(?:li|div)[^>]*class=["'][^"']*(?:Small--Box|Block--Item)[^"']*["'][^>]*>[\s\S]*?<\/(?:li|div)>/gi },
   { id: "lodynet_latest", providerKey: "lodynet", prefix: "lodynet", group: "drama", type: "series", base: "https://lodynet.watch", pageUrl: (n) => (n > 1 ? `/page/${n}/` : "/"),
     arTitle: "لودي نت - أحدث الحلقات والمسلسلات", enTitle: "LodyNet Latest Drama & Series", emoji: "📺", logo: LOGOS.lodynet, styleBg: true,
     itemRegex: /<div[^>]*class=["'][^"']*ItemNewlyField[^"']*["'][^>]*>[\s\S]*?<\/a>\s*<\/div>/gi,

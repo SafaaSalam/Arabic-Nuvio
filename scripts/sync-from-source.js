@@ -53,7 +53,7 @@ const GROUP_TRANSLATIONS = {
 
 // Display names for the one-collection-per-source layout
 const PROVIDER_NAMES = {
-  cinemana: "Cinemana", cee: "CEE", "3isk": "3isk", alooytv: "AlooyTv", akwam: "Akwam", tuktukcima: "TukTukcima", lodynet: "LodyNet",
+  cinemana: "Cinemana", cee: "CEE", "3isk": "3isk", alooytv: "AlooyTv", akwam: "Akwam", lodynet: "LodyNet",
   krmzy: "Krmzy", eseek: "Eseek", aia2tv: "Asia2TV", "5tv": "5TV", aflaam: "Aflaam", shahidwbas: "ShahidWBas",
   tuniflix: "TuniFlix", anim3rb: "Anime3rb", anime4up: "Anime4Up", animerco: "Animerco", witanime: "WitAnime",
   "anime-phoenix": "Anime Phoenix", replaymatch: "FullMatchShows",
@@ -64,7 +64,7 @@ const PROVIDER_NAMES = {
 };
 const PROVIDER_SUBTITLES = {
   cinemana: "Movies & Series (🇮🇶)", cee: "Movies & Series (🇮🇶)", "3isk": "Turkish Drama", alooytv: "Gulf, Arabic & Turkish Series", akwam: "Movies & Series",
-  tuktukcima: "Movies", lodynet: "Turkish & Asian Series", krmzy: "Turkish Series", eseek: "Turkish Series", aia2tv: "Asian Drama",
+  lodynet: "Turkish & Asian Series", krmzy: "Turkish Series", eseek: "Turkish Series", aia2tv: "Asian Drama",
   "5tv": "Movies & Series", aflaam: "Arabic Movies", shahidwbas: "Arabic Series", tuniflix: "Movies", anim3rb: "Anime",
   anime4up: "Anime", animerco: "Anime", witanime: "Anime", "anime-phoenix": "Anime", replaymatch: "Football Replays",
   bollyflix: "Hindi & English Movies", moviesdrive: "Hindi & English Movies",
@@ -1541,7 +1541,7 @@ async function main() {
         if (!fs.existsSync(dir)) continue;
         for (const f of fs.readdirSync(dir)) {
           if (isLocalOnlySourceId(f) && isCiSync) continue;
-          if (!/^(?:3isk|alooy|akwam|tuktukcima|lodynet|krmzy|eseek|aia2tv|5tv|aflaam|shahidwbas|tuniflix|anim3rb|anime4up|animerco|witanime|animephoenix|replaymatch|bollyflix|moviesdrive)_/.test(f)) continue;
+          if (!/^(?:3isk|alooy|akwam|lodynet|krmzy|eseek|aia2tv|5tv|aflaam|shahidwbas|tuniflix|anim3rb|anime4up|animerco|witanime|animephoenix|replaymatch|bollyflix|moviesdrive)_/.test(f)) continue;
           const full = path.join(dir, f);
           if (!expectedMetaFiles.has(full)) { try { fs.unlinkSync(full); } catch (_) {} }
         }
@@ -1757,7 +1757,7 @@ async function main() {
   const firstBannerPoster = (catalogDataMap.get("movie/cinemana_banner_movies") || {}).heroBackdrop || cinemanaLogoUrl;
   const supportedPrefixes = [
     "tt", "cine_", "cee_", "3isk_", "alooy_", "akwam_",
-    "tuktukcima_", "lodynet_", "krmzy_", "eseek_", "aia2tv_",
+    "lodynet_", "krmzy_", "eseek_", "aia2tv_",
     "5tv_", "aflaam_", "shahidwbas_", "tuniflix_",
     "anim3rb_", "anime4up_", "animerco_", "witanime_", "animephoenix_",
     "replaymatch_", "bollyflix_", "moviesdrive_",
@@ -1880,7 +1880,7 @@ async function main() {
       id: "arabic-movies-collection",
       title: "Arabic & Translated Movies",
       pinToTop: true,
-      providers: new Set(["akwam", "aflaam", "shahidwbas", "myseed", "egybet", "tuniflix", "aflamstream", "faselhd2", "tuktukcima", "tukcima", "egydeadca", "flixmomo", "ramoflix", "cinebymom", "egybeest", "cinemana", "cee"]),
+      providers: new Set(["akwam", "aflaam", "shahidwbas", "myseed", "egybet", "tuniflix", "aflamstream", "faselhd2", "egydeadca", "flixmomo", "ramoflix", "cinebymom", "egybeest", "cinemana", "cee"]),
       types: new Set(["movie"])
     },
     {

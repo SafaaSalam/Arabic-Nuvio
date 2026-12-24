@@ -121,7 +121,6 @@ npx wrangler deploy
 | 9 | **TopCinema \| توب سينما** | `topcinema` | Movies & TV Series |
 | 10 | **EgyDead \| ايجي ديد** | `egydead` | Movies & TV Series |
 | 11 | **EgyWatch** | `egy` | Movies, TV Series, Anime & Live |
-| 12 | **TukTukcima \| توك توك سيما** | `tuktukcima` | Movies & TV Series |
 | 13 | **CimaClub \| سيما كلوب** | `cimaclub` | Movies & TV Series |
 | 14 | **CimaTN \| سيما تونس** | `cimatn` | Movies & TV Series |
 | 15 | **LodyNet \| لودي نت** | `lodynet` | Turkish, Indian & Asian Series |

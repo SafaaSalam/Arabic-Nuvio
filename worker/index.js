@@ -1671,7 +1671,6 @@ const SEARCH_CATALOG_POOL = {
     "src_ramoflix_movies",
     "src_cinebymom_movies",
     "src_cinemana_movies",
-    "src_tuktukcima_movies",
   ],
   series: [
     "arabic_latest_series",
@@ -2191,7 +2190,6 @@ const LIVE_DIRECT_SITES = [
   { id: "akwam", label: "AKWAM", domains: ["https://akwam.ss"], search: "/search?q={q}" },
   { id: "3isk", label: "3ISK", domains: ["https://3shq.net", "https://3iskk.xyz"], search: "/?s={q}" },
   { id: "krmzy", label: "KRMZY", domains: ["https://krmzy.cam", "https://krmzy.org"], search: "/?s={q}" },
-  { id: "tuktukcima", label: "TUKTUKCIMA", domains: ["https://tuktukcinema.top", "https://tuktukcinemas.com"], search: "/?s={q}" },
   { id: "aia2tv", label: "ASIA2TV", domains: ["https://ww2.asia2tv.pw"], search: "/?s={q}" },
   { id: "anime4up", label: "ANIME4UP", domains: ["https://animee4up.com", "https://w1.anime4up.rest"], search: "/?search_param=animes&s={q}" },
   { id: "animerco", label: "ANIMERCO", domains: ["https://jet.animerco.org", "https://eva.animerco.org"], search: "/?s={q}" },
@@ -2604,7 +2602,6 @@ function detectSourceProvider(baseId, meta, targetUrl) {
     [/aflaam/i, "aflaam"],
     [/lodynet/i, "lodynet"],
     [/eseek|gesseh/i, "eseek"],
-    [/tuktuk/i, "tuktukcima"],
     [/fasel|fassel/i, "faselhd"],
   ];
   for (const [re, name] of rules) {
@@ -2634,7 +2631,6 @@ const PREFIX_BASES = {
   faselhd2: "https://w.fasel-hd.net",
   mycima: "https://mycima.tours",
   shahid4u: "https://shahied-4u.net",
-  tuktukcima: "https://tuktukcima.com",
   aflaam: "https://aflaam.com",
   aia2tv: "https://aia2tv.com",
 };

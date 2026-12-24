@@ -20,7 +20,7 @@ const PROVIDERS_DIR = path.join(ROOT_DIR, "providers");
   assert.strictEqual(plugins.length, 1, "plugins.json must list 1 unified Arabic Nuvio plugin");
 
   const providerFiles = fs.readdirSync(PROVIDERS_DIR).filter((f) => f.endsWith(".js"));
-  assert(providerFiles.length >= 29, `Expected at least 29 provider JS files, got ${providerFiles.length}`);
+  assert(providerFiles.length >= 27, `Expected at least 27 provider JS files, got ${providerFiles.length}`);
   for (const file of providerFiles) {
     const fullPath = path.join(PROVIDERS_DIR, file);
     const mod = require(fullPath);

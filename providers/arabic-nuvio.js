@@ -8,7 +8,7 @@
  *  - CEE Buzz (🇮🇶 all MP4 qualities + Arabic/English subtitles)
  *  - VixSrc / Cineby.mom / FlixMomo (1080p HLS multi-audio + subtitles)
  *  - Direct Parallel Arabic Scrapers: EgyBeest, Akwam, MySeed, 3isk, RamoFlix,
- *    FaselHD, MyCima, Shahid4U, Aflaam, TukTukCima, LodyNet, Krmzy, EgyBet
+ *    FaselHD, MyCima, Shahid4U, Aflaam, LodyNet, Krmzy, EgyBet
  *  - Arabic Nuvio Live Addon Worker (all 45+ synced Arabic catalogs simultaneously)
  *
  * Compatible with:
@@ -88,7 +88,6 @@ var DIRECT_CMS_SITES = [
   { label: "QDrama", domains: ["https://hd.q-drama.com", "https://w3.q-drama.com"], search: "/search.php?keywords={q}", prio: 86 },
   { label: "3isk", domains: ["https://3shq.net", "https://3iskk.xyz"], search: "/?s={q}", prio: 85 },
   { label: "Krmzy", domains: ["https://krmzy.cam", "https://krmzy.org"], search: "/?s={q}", prio: 82 },
-  { label: "TukTukCima", domains: ["https://tuktukcinema.top", "https://tuktukcinemas.com"], search: "/?s={q}", prio: 82 },
   { label: "Asia2TV", domains: ["https://ww2.asia2tv.pw"], search: "/?s={q}", prio: 80 },
   { label: "Anime4Up", domains: ["https://animee4up.com", "https://w1.anime4up.rest"], search: "/?search_param=animes&s={q}", prio: 79 },
   { label: "Animerco", domains: ["https://jet.animerco.org", "https://eva.animerco.org"], search: "/?s={q}", prio: 79 },
@@ -1501,7 +1500,7 @@ async function resolveAkwamDirect(parsed, metaInfo) {
   }
 }
 
-// 6. Generic parallel Arabic CMS resolver (MySeed, 3isk, FaselHD, MyCima, Shahid4U, Aflaam, TukTukCima, Krmzy, LodyNet, EgyBet)
+// 6. Generic parallel Arabic CMS resolver (MySeed, 3isk, FaselHD, MyCima, Shahid4U, Aflaam, Krmzy, LodyNet, EgyBet)
 async function resolveGenericArabicSite(site, parsed, metaInfo) {
   try {
     if (!metaInfo.titles || metaInfo.titles.length === 0) return [];

@@ -28,7 +28,6 @@ const FALLBACK_DOMAINS = {
   // no-op fallbacks removed for deleted dead providers
   egydead: ["https://egydead.live", "https://egydead.ca"],
   egy: ["https://egibest.be"],
-  tuktukcima: ["https://www.tuktukcinemas.com", "https://tuktukcinemas.com", "https://tuktukhd.com"],
   cimaclub: [],
 
   cimatn: [],
@@ -194,17 +193,6 @@ const PROVIDERS_CATALOG = [
     supportedTypes: ["movie", "tv"],
     tvTypes: ["Movie", "TvSeries", "Anime", "Live"],
     searchPath: "/search/{query}",
-  },
-  {
-    id: "tuktukcima",
-    name: "TukTukcima | توك توك سيما",
-    description: "TukTukcima — Latest Movies, Series & Dubbed Content",
-    version: "1.1.0",
-    mainUrl: "https://tuktukcinemas.com",
-    logo: "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQ10TEG3tTtkEF9_g3IslEP3xs0wx9EVhBs7b_H5M1gpg&s=10",
-    supportedTypes: ["movie", "tv"],
-    tvTypes: ["Movie", "TvSeries", "Anime"],
-    searchPath: "/?s={query}&page=1",
   },
   {
     id: "cimaclub",

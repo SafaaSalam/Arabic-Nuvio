@@ -608,7 +608,7 @@ const GENERIC_SEARCH_PATHS = [
 // Providers that are APIs or video platforms: probing CMS-style search URLs is pointless there.
 const NO_GENERIC_SEARCH = new Set([
   "youtube", "viu", "egy", "tvgarden", "replaymatch",
-  "yacintv", "syria-live",
+  "syria-live",
 ]);
 
 function searchPathsFor(p) {

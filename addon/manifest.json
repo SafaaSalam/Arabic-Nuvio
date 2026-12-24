@@ -17,7 +17,6 @@
     "3isk_",
     "alooy_",
     "akwam_",
-    "tuktukcima_",
     "lodynet_",
     "krmzy_",
     "eseek_",
@@ -61,7 +60,6 @@
         "3isk_",
         "alooy_",
         "akwam_",
-        "tuktukcima_",
         "lodynet_",
         "krmzy_",
         "eseek_",
@@ -104,7 +102,6 @@
         "3isk_",
         "alooy_",
         "akwam_",
-        "tuktukcima_",
         "lodynet_",
         "krmzy_",
         "eseek_",
@@ -244,19 +241,6 @@
       "type": "series",
       "id": "src_akwam_series",
       "name": "Akwam — Latest Series",
-      "pageSize": 50,
-      "extra": [
-        {
-          "name": "skip",
-          "isRequired": false
-        }
-      ],
-      "showInHome": true
-    },
-    {
-      "type": "movie",
-      "id": "src_tuktukcima_movies",
-      "name": "TukTukcima — Latest Movies",
       "pageSize": 50,
       "extra": [
         {

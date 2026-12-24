@@ -130,33 +130,6 @@
         ]
       },
       {
-        "id": "folder-src_tuktukcima_movies",
-        "title": "TukTukcima — Movies",
-        "name": "TukTukcima — Movies",
-        "coverImageUrl": "https://live.metahub.space/poster/small/tt14371256/img",
-        "focusGifEnabled": true,
-        "coverEmoji": "🎬",
-        "tileShape": "POSTER",
-        "hideTitle": false,
-        "heroBackdropUrl": "https://live.metahub.space/background/medium/tt14371256/img",
-        "titleLogoUrl": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQ10TEG3tTtkEF9_g3IslEP3xs0wx9EVhBs7b_H5M1gpg&s=10",
-        "sources": [
-          {
-            "provider": "addon",
-            "addonId": "org.nuvio.arabic.cinemana",
-            "type": "movie",
-            "catalogId": "src_tuktukcima_movies"
-          }
-        ],
-        "catalogSources": [
-          {
-            "addonId": "org.nuvio.arabic.cinemana",
-            "type": "movie",
-            "catalogId": "src_tuktukcima_movies"
-          }
-        ]
-      },
-      {
         "id": "folder-src_aflaam_movies",
         "title": "Aflaam — Movies",
         "name": "Aflaam — Movies",
@@ -241,12 +214,12 @@
         "id": "folder-src_egybet_movies",
         "title": "EGYBET — Movies",
         "name": "EGYBET — Movies",
-        "coverImageUrl": "https://images.metahub.space/poster/small/tt32642706/img",
+        "coverImageUrl": "https://images.metahub.space/poster/small/tt15940132/img",
         "focusGifEnabled": true,
         "coverEmoji": "🎬",
         "tileShape": "POSTER",
         "hideTitle": false,
-        "heroBackdropUrl": "https://images.metahub.space/background/medium/tt32642706/img",
+        "heroBackdropUrl": "https://images.metahub.space/background/medium/tt15940132/img",
         "titleLogoUrl": "https://www.google.com/s2/favicons?domain=egibest.info&sz=128",
         "sources": [
           {
@@ -496,12 +469,12 @@
         "id": "folder-src_5tv_series",
         "title": "5TV — Series",
         "name": "5TV — Series",
-        "coverImageUrl": "https://5tv.rest/wp-content/uploads/2026/12/mkWgTOVB5WUNMoLnhdtvaTrOnP7-768x1152.jpg",
+        "coverImageUrl": "https://5tv.rest/wp-content/uploads/2026/12/kltutuHuFMzvQ3LWbDFcOAebC12-768x1152.jpg",
         "focusGifEnabled": true,
         "coverEmoji": "📺",
         "tileShape": "POSTER",
         "hideTitle": false,
-        "heroBackdropUrl": "https://5tv.rest/wp-content/uploads/2026/12/mkWgTOVB5WUNMoLnhdtvaTrOnP7-768x1152.jpg",
+        "heroBackdropUrl": "https://5tv.rest/wp-content/uploads/2026/12/kltutuHuFMzvQ3LWbDFcOAebC12-768x1152.jpg",
         "titleLogoUrl": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcTZlAGH56cEnNEL93W3QqZWpUe8XR8i90olTA&s",
         "sources": [
           {
@@ -604,12 +577,12 @@
         "id": "folder-src_egybet_series",
         "title": "EGYBET — Series",
         "name": "EGYBET — Series",
-        "coverImageUrl": "https://images.metahub.space/poster/small/tt16447750/img",
+        "coverImageUrl": "https://egybesttv.net/wp-content/uploads/2026/12/مسلسل-Between-Lands-الموسم-الثاني-الحلقة-1-الاولي-مترجمة-25403.jpg",
         "focusGifEnabled": true,
         "coverEmoji": "📺",
         "tileShape": "POSTER",
         "hideTitle": false,
-        "heroBackdropUrl": "https://images.metahub.space/background/medium/tt16447750/img",
+        "heroBackdropUrl": "https://egybesttv.net/wp-content/uploads/2026/12/مسلسل-Between-Lands-الموسم-الثاني-الحلقة-1-الاولي-مترجمة-25403.jpg",
         "titleLogoUrl": "https://www.google.com/s2/favicons?domain=egibest.info&sz=128",
         "sources": [
           {
@@ -712,12 +685,12 @@
         "id": "folder-src_cinebymom_series",
         "title": "Cineby.mom — Series",
         "name": "Cineby.mom — Series",
-        "coverImageUrl": "https://live.metahub.space/poster/small/tt37196475/img",
+        "coverImageUrl": "https://images.metahub.space/poster/small/tt13918446/img",
         "focusGifEnabled": true,
         "coverEmoji": "📺",
         "tileShape": "POSTER",
         "hideTitle": false,
-        "heroBackdropUrl": "https://live.metahub.space/background/medium/tt37196475/img",
+        "heroBackdropUrl": "https://images.metahub.space/background/medium/tt13918446/img",
         "titleLogoUrl": "https://www.google.com/s2/favicons?domain=cineby.mom&sz=128",
         "sources": [
           {
@@ -942,7 +915,7 @@
     "id": "asian-drama-collection",
     "title": "Korean & Asian Drama",
     "name": "Korean & Asian Drama",
-    "backdropImageUrl": "https://ww2.asia2tv.pw/wp-content/uploads/2026/12/DyyBmr_4f-1-238x320.jpg",
+    "backdropImageUrl": "https://images.metahub.space/background/medium/tt44072314/img",
     "pinToTop": false,
     "focusGlowEnabled": true,
     "viewMode": "TABBED_GRID",
@@ -952,12 +925,12 @@
         "id": "folder-src_aia2tv_series",
         "title": "Asia2TV — Series",
         "name": "Asia2TV — Series",
-        "coverImageUrl": "https://ww2.asia2tv.pw/wp-content/uploads/2026/12/DyyBmr_4f-1-238x320.jpg",
+        "coverImageUrl": "https://images.metahub.space/poster/small/tt44072314/img",
         "focusGifEnabled": true,
         "coverEmoji": "📺",
         "tileShape": "POSTER",
         "hideTitle": false,
-        "heroBackdropUrl": "https://ww2.asia2tv.pw/wp-content/uploads/2026/12/DyyBmr_4f-1-238x320.jpg",
+        "heroBackdropUrl": "https://images.metahub.space/background/medium/tt44072314/img",
         "titleLogoUrl": "https://media.licdn.com/dms/image/v2/C4D0BAQEhyYSi351HRw/company-logo_200_200/company-logo_200_200/0/1630489719119?e=2147483647&v=beta&t=Br69OJ2AwT5vdJHgl-DTvliEqOmp6VQLYwUWcFqG4u4",
         "sources": [
           {

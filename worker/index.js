@@ -361,8 +361,25 @@ function extractImdbId(meta) {
   return null;
 }
 
-function buildBetterPosterUrl(imdbId) {
-  return `${BETTER_POSTERS_BASE}/${BETTER_POSTERS_ROUTE}/imdb/poster-default/${imdbId}.jpg`;
+function extractTmdbPosterId(meta) {
+  if (!meta || typeof meta !== "object") return null;
+  const media = meta.type === "movie" ? "movie" : "series";
+  for (const val of [meta.tmdb_id, meta.id]) {
+    if (!val) continue;
+    const s = String(val).trim();
+    const m = s.match(/^(?:tmdb:|cinebymom_)(\d+)(?:$|:)/i);
+    if (m) return `tmdb:${media}-${m[1]}`;
+  }
+  return null;
+}
+
+function buildBetterPosterUrl(posterId) {
+  const s = String(posterId || "").trim().toLowerCase();
+  const tm = s.match(/^tmdb:(movie|series)-(\d+)$/);
+  if (tm) {
+    return `${BETTER_POSTERS_BASE}/${BETTER_POSTERS_ROUTE}/tmdb/poster-default/${tm[1]}-${tm[2]}.jpg`;
+  }
+  return `${BETTER_POSTERS_BASE}/${BETTER_POSTERS_ROUTE}/imdb/poster-default/${s}.jpg`;
 }
 
 function rewritePosterUrl(rawUrl, workerOrigin) {
@@ -386,13 +403,13 @@ function rewriteMetaPosters(meta, workerOrigin) {
       if (next !== out[field]) { out[field] = next; changed = true; }
     }
   }
-  const imdbId = extractImdbId(out);
-  if (imdbId) {
+  const bpId = extractImdbId(out) || extractTmdbPosterId(out);
+  if (bpId) {
     const currentPoster = out.poster ? String(out.poster) : "";
     const isAlreadyBp = currentPoster.startsWith(`${workerOrigin}/poster?`) || currentPoster.startsWith(`${BETTER_POSTERS_BASE}/`);
     if (!isAlreadyBp) {
       const fbParam = currentPoster ? `&fb=${encodeURIComponent(currentPoster)}` : "";
-      const nextPoster = `${workerOrigin}/poster?id=${encodeURIComponent(imdbId)}${fbParam}`;
+      const nextPoster = `${workerOrigin}/poster?id=${encodeURIComponent(bpId)}${fbParam}`;
       if (nextPoster !== out.poster) { out.poster = nextPoster; changed = true; }
     }
   }
@@ -421,21 +438,23 @@ function rewritePayloadPosters(payload, workerOrigin) {
   return payload;
 }
 
-async function handleBetterPoster(request, imdbIdParam, fallbackParam, ctx) {
-  const imdbId = String(imdbIdParam || "").trim().toLowerCase();
-  if (!/^tt\d{5,}$/.test(imdbId)) {
-    return new Response("Invalid imdb id", { status: 400, headers: CORS_HEADERS });
+async function handleBetterPoster(request, posterIdParam, fallbackParam, ctx) {
+  const posterId = String(posterIdParam || "").trim().toLowerCase();
+  const isImdb = /^tt\d{5,}$/.test(posterId);
+  const isTmdb = /^tmdb:(movie|series)-\d+$/.test(posterId);
+  if (!isImdb && !isTmdb) {
+    return new Response("Invalid poster id", { status: 400, headers: CORS_HEADERS });
   }
 
   const cache = typeof caches !== "undefined" ? caches.default : null;
   const cacheUrl = new URL(request.url);
-  const bpCacheKey = new Request(`${cacheUrl.origin}/poster?id=${encodeURIComponent(imdbId)}`, { method: "GET" });
+  const bpCacheKey = new Request(`${cacheUrl.origin}/poster?id=${encodeURIComponent(posterId)}`, { method: "GET" });
   if (cache) {
     const cached = await cache.match(bpCacheKey);
     if (cached) return cached;
   }
 
-  const bpUrl = buildBetterPosterUrl(imdbId);
+  const bpUrl = buildBetterPosterUrl(posterId);
   try {
     const r = await fetchWithTimeout(bpUrl, {
       headers: {
@@ -475,8 +494,11 @@ async function handleBetterPoster(request, imdbIdParam, fallbackParam, ctx) {
       }
     } catch (_) {}
   }
+  if (!fbUrl && isImdb) {
+    fbUrl = `https://images.metahub.space/poster/medium/${posterId}/img`;
+  }
   if (!fbUrl) {
-    fbUrl = `https://images.metahub.space/poster/medium/${imdbId}/img`;
+    return new Response("Poster unavailable", { status: 404, headers: CORS_HEADERS });
   }
   return new Response(null, {
     status: 302,
@@ -3252,7 +3274,7 @@ export default {
                 website,
               });
             }
-            if (metas.length > 0) return jsonResponse({ metas }, 200, 300);
+            if (metas.length > 0) return jsonResponse(rewritePayloadPosters({ metas }, workerOrigin), 200, 300);
           }
         }
         const SHOOFLIVE_CATALOGS = {
@@ -3310,7 +3332,7 @@ export default {
                 website,
               });
             }
-            if (metas.length > 0) return jsonResponse({ metas }, 200, 300);
+            if (metas.length > 0) return jsonResponse(rewritePayloadPosters({ metas }, workerOrigin), 200, 300);
           }
         }
         if (catId === "src_egyseed_movies" || catId === "src_egyseed_series") {
@@ -3346,7 +3368,7 @@ export default {
                 website,
               });
             }
-            if (metas.length > 0) return jsonResponse({ metas }, 200, 300);
+            if (metas.length > 0) return jsonResponse(rewritePayloadPosters({ metas }, workerOrigin), 200, 300);
           }
         }
         if (catId === "src_cinebymom_movies" || catId === "src_cinebymom_series") {
@@ -3371,7 +3393,7 @@ export default {
               website: `https://cineby.mom/${tmdbType}/${x.id}`,
             };
           });
-          if (metas.length > 0) return jsonResponse({ metas }, 200, 300);
+          if (metas.length > 0) return jsonResponse(rewritePayloadPosters({ metas }, workerOrigin), 200, 300);
         }
         const upstream = skip && Number(skip) > 0
           ? `${dataBase}/addon/catalog/${type}/${catId}/skip=${Number(skip)}.json`

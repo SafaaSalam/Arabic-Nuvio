@@ -1621,7 +1621,7 @@ async function resolveFromWorker(parsed, imdbOverride, onBatch, tmdbOverride) {
         var ndRes = await fetchWithTimeout(basePath + ".ndjson", {
           method: "GET",
           headers: safeHeaders({ "User-Agent": USER_AGENT, "Accept": "application/x-ndjson, application/json" })
-        }, 20000);
+        }, 9500);
         if (ndRes && ndRes.ok && ndRes.body && typeof ndRes.body.getReader === "function") {
           var reader = ndRes.body.getReader();
           var decoder = new TextDecoder("utf-8");
@@ -1675,7 +1675,7 @@ async function resolveFromWorker(parsed, imdbOverride, onBatch, tmdbOverride) {
       }
     }
 
-    var data = await safeJsonFetch(basePath + ".json", { timeoutMs: 20000 });
+    var data = await safeJsonFetch(basePath + ".json", { timeoutMs: 9500 });
     var list = data && Array.isArray(data.streams) ? data.streams : [];
     var out = [];
     for (var i = 0; i < list.length; i++) {
@@ -1772,7 +1772,7 @@ async function getStreams(tmdbId, mediaType, season, episode, options) {
       tasks.push(track("cee", resolveShabakaty(DEFAULT_CEE_URL, "CEE \uD83C\uDDEE\uD83C\uDDF6", parsed, { titles: [] }, eNb)));
     }
     if (!deferWorkerForMeta) {
-      tasks.push(track("worker", resolveFromWorker(parsed, null, emitBatch)));
+      tasks.push(track("worker", resolveFromWorker(parsed, null, progressCb ? emitBatch : null)));
     }
     if (earlyTmdbMatch && !isDead("vixsrc")) {
       vixLaunchedEarly = true;
@@ -1799,7 +1799,7 @@ async function getStreams(tmdbId, mediaType, season, episode, options) {
         // Tier 2: Worker (handles MySeed + all 45+ Arabic catalogs + live sites in 1 call on NuvioTV's sync bridge),
         // VixSrc, and (when async timers are available on Desktop/Mobile) direct client-side Arabic CMS scrapers.
         if (deferWorkerForMeta) {
-          fanout.push(track("worker", resolveFromWorker(parsed, metaInfo.imdbId, emitBatch, metaInfo.tmdbId)));
+          fanout.push(track("worker", resolveFromWorker(parsed, metaInfo.imdbId, progressCb ? emitBatch : null, metaInfo.tmdbId)));
         }
         if (!vixLaunchedEarly && metaInfo.tmdbId && !isDead("vixsrc")) {
           fanout.push(track("vixsrc", resolveVixSrc(metaInfo.tmdbId, parsed)));
@@ -1813,13 +1813,13 @@ async function getStreams(tmdbId, mediaType, season, episode, options) {
             }
           }
         }
-        return awaitAllWithin(fanout, 19000);
+        return awaitAllWithSoftDeadline(fanout, { softMs: 6500, graceMs: 1200, hardMs: 10000 });
       })
     );
 
-    // Wait for ALL providers to finish scanning completely (up to 20s) without dropping any source,
-    // while fast top-priority links emit immediately via onProgress.
-    var all = await awaitAllWithin(tasks, 20000);
+    // Wait for the outer metadata+fanout task to finish (capped at 12s) so a single fast
+    // task like VixSrc cannot cut off Cinemana/CEE/Worker before fanout returns.
+    var all = await awaitAllWithin(tasks, 12000);
     function buildSortedStreams(items) {
       var seen = {};
       var deduped = [];

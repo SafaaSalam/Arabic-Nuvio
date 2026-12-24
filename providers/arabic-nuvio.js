@@ -642,7 +642,8 @@ function decodeVoeJsonPayload(html) {
     var shifted = "";
     for (var i = 0; i < b1.length; i++) shifted += String.fromCharCode(b1.charCodeAt(i) - 3);
     var rev = shifted.split("").reverse().join("");
-    var jsonStr = atob(rev);
+    var jsonStr = typeof atob === "function" ? atob(rev) : "";
+    if (!jsonStr) return null;
     return JSON.parse(jsonStr);
   } catch (e) {
     return null;

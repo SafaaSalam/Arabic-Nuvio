@@ -2,7 +2,7 @@
 const assert = require("assert");
 const D = "https://gg.alooytv16.xyz";
 const pages = {
-  "https://fitnur.com/alooytv": `<a href="${D}/">AlooyTv</a>`,
+  "https://ilooytv.ink/": `<a href="${D}/">AlooyTv</a>`,
   [`${D}/watch/tuzlu-kahve.html`]: `<div class="season"><a href="${D}/watch/tuzlu-kahve.html?key=k1" class="btn btn-inline btn-ep">Ep#1</a><a href="${D}/watch/tuzlu-kahve.html?key=k3" class="btn btn-inline btn-ep">Ep#3</a></div>`,
   [`${D}/watch/tuzlu-kahve.html?key=k3`]: `<video><source src="https://vid5.example.site/ep3.mp4" type="video/mp4"></video>`,
   [`${D}/watch/tuzlu-kahve.html?key=k1`]: `<video><source src="https://vid5.example.site/ep1.mp4" type="video/mp4"></video>`,

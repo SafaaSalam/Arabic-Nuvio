@@ -248,10 +248,15 @@ async function runHealthCheck(rawOpts = {}) {
   const deadProviders = [];
   const summary = { total: results.length, healthy: 0, degraded: 0, dead_domain: 0, broken_scraper: 0 };
 
+  // These providers are geo-restricted to Iraq, so unreachable checks from CI should not
+  // disable them for end users in Iraq.
+  const GEO_RESTRICTED_PROVIDERS = new Set(["cinemana", "cee"]);
+
   for (const r of results) {
     providers[r.id] = r;
     summary[r.status] = (summary[r.status] || 0) + 1;
-    if (r.status === "dead_domain" || r.status === "broken_scraper") {
+    const isGeoDead = r.status === "dead_domain" && GEO_RESTRICTED_PROVIDERS.has(String(r.id || "").toLowerCase());
+    if ((r.status === "dead_domain" && !isGeoDead) || r.status === "broken_scraper") {
       deadProviders.push(r.id);
     }
   }

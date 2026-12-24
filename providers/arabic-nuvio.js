@@ -55,6 +55,8 @@ function recordHostStatus(url, ok) {
   HOST_HEALTH[h] = rec;
 }
 
+var IRAQ_ONLY_PROVIDERS = { cinemana: true, cee: true };
+
 // Non-blocking: returns cached dead-provider map immediately and refreshes in background
 function getDeadProvidersMapSync() {
   var now = Date.now();
@@ -65,7 +67,7 @@ function getDeadProvidersMapSync() {
       if (data && Array.isArray(data.deadProviders)) {
         for (var i = 0; i < data.deadProviders.length; i++) {
           var id = String(data.deadProviders[i] || "").toLowerCase();
-          if (id) map[id] = true;
+          if (id && !IRAQ_ONLY_PROVIDERS[id]) map[id] = true;
         }
       }
       DEAD_PROVIDERS_CACHE.t = Date.now();

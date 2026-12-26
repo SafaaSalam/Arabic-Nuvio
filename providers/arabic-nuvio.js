@@ -1794,18 +1794,20 @@ async function getStreams(tmdbId, mediaType, season, episode, options) {
             fanout.push(track("cee", resolveShabakaty(DEFAULT_CEE_URL, "CEE \uD83C\uDDEE\uD83C\uDDF6", parsed, metaInfo, null)));
           }
         }
-        if (metaInfo.titles.length > 0 && HAS_TIMERS && !isDead("myseed")) {
+        var directCmsEnabled = Boolean(getSettings().directCmsFallback);
+        if (directCmsEnabled && metaInfo.titles.length > 0 && HAS_TIMERS && !isDead("myseed")) {
           fanout.push(track("myseed", resolveGenericArabicSite(MYSEED_SITE, parsed, metaInfo)));
         }
-        // Tier 2: Worker (handles MySeed + all 45+ Arabic catalogs + live sites in 1 call on NuvioTV's sync bridge),
-        // VixSrc, and (when async timers are available on Desktop/Mobile) direct client-side Arabic CMS scrapers.
+        // Tier 2: Worker (handles MySeed + all 45+ Arabic catalogs + live sites in 1 call),
+        // VixSrc, and optional direct client-side Arabic CMS scrapers (off by default to avoid
+        // saturating Nuvio Android QuickJS/OkHttp with ~70 concurrent requests per lookup).
         if (deferWorkerForMeta) {
           fanout.push(track("worker", resolveFromWorker(parsed, metaInfo.imdbId, progressCb ? emitBatch : null, metaInfo.tmdbId)));
         }
         if (!vixLaunchedEarly && metaInfo.tmdbId && !isDead("vixsrc")) {
           fanout.push(track("vixsrc", resolveVixSrc(metaInfo.tmdbId, parsed)));
         }
-        if (HAS_TIMERS && metaInfo.titles.length > 0) {
+        if (directCmsEnabled && HAS_TIMERS && metaInfo.titles.length > 0) {
           if (!isDead("akwam")) fanout.push(track("akwam", resolveAkwamDirect(parsed, metaInfo)));
           for (var si = 0; si < DIRECT_CMS_SITES.length; si++) {
             var cmsId = DIRECT_CMS_SITES[si].label.toLowerCase();
@@ -1864,6 +1866,12 @@ function onSettings() {
       label: "Arabic Nuvio Worker URL",
       placeholder: DEFAULT_WORKER_URL,
       defaultValue: DEFAULT_WORKER_URL
+    },
+    {
+      type: "toggle",
+      key: "directCmsFallback",
+      label: "Enable direct CMS scraping (slower on mobile/TV)",
+      defaultValue: false
     }
   ];
 }

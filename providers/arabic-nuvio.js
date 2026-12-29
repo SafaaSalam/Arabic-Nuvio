@@ -96,12 +96,13 @@ var DIRECT_CMS_SITES = [
   { label: "ShoofLive", domains: ["https://shooflive.watch"], search: "/?s={q}", prio: 85 }
 ];
 
-// Fast fallback sites queried automatically only if Tier 1 + Worker + VixSrc return 0 streams
+// Quick fallback sites queried only if Tier 1 + Worker + VixSrc return 0 streams.
+// Single primary domain per site to avoid saturating Nuvio Android/TV OkHttp pool.
 var ZERO_RESULT_FALLBACK_SITES = [
-  { label: "3isk", domains: ["https://3shq.net", "https://3iskk.xyz"], search: "/?s={q}", prio: 85 },
-  { label: "Krmzy", domains: ["https://krmzi.org", "https://krmzy.cam"], search: "/?s={q}", prio: 82 },
-  { label: "Eseek", domains: ["https://qeseh.net"], search: "/?s={q}", prio: 82 },
-  MYSEED_SITE
+  { label: "3isk", domains: ["https://3shq.net"], search: "/?s={q}", prio: 85, maxTitles: 2 },
+  { label: "Krmzy", domains: ["https://krmzi.org"], search: "/?s={q}", prio: 82, maxTitles: 2 },
+  { label: "Eseek", domains: ["https://qeseh.net"], search: "/?s={q}", prio: 82, maxTitles: 2 },
+  { label: "MySeed", domains: ["https://myseed.sbs"], search: "/find/?word={q}", prio: 110, maxTitles: 2 }
 ];
 
 function getSettings() {
@@ -172,6 +173,20 @@ function safeClearTimeout(id) {
   try { clearTimeout(id); } catch (e) {}
 }
 
+function withPromiseTimeout(promise, ms, label) {
+  return new Promise(function (resolve, reject) {
+    var settled = false;
+    var timer = safeSetTimeout(function () {
+      if (!settled) { settled = true; reject(new Error(label || "Timeout")); }
+    }, ms);
+    Promise.resolve(promise).then(function (val) {
+      if (!settled) { settled = true; safeClearTimeout(timer); resolve(val); }
+    }, function (err) {
+      if (!settled) { settled = true; safeClearTimeout(timer); reject(err); }
+    });
+  });
+}
+
 function isResponseOk(res) {
   if (!res) return false;
   if (typeof res.ok === "boolean") return res.ok;
@@ -223,10 +238,11 @@ async function safeJsonFetch(url, options) {
       headers: headers
     };
     if (opts.body != null) reqOpts.body = opts.body;
+    var bodyTimeout = Math.min(opts.timeoutMs || 4800, 4800);
     var res = await fetchWithTimeout(url, reqOpts, opts.timeoutMs || 4800);
     if (!isResponseOk(res) || res.status === 0) return null;
-    if (typeof res.json === "function") return await res.json();
-    if (typeof res.text === "function") return JSON.parse(await res.text());
+    if (typeof res.json === "function") return await withPromiseTimeout(res.json(), bodyTimeout, "BodyTimeout");
+    if (typeof res.text === "function") return JSON.parse(await withPromiseTimeout(res.text(), bodyTimeout, "BodyTimeout"));
     return null;
   } catch (e) {
     return null;
@@ -245,6 +261,7 @@ async function safeTextFetch(url, options) {
       headers: headers
     };
     if (opts.body != null) reqOpts.body = opts.body;
+    var bodyTimeout = Math.min(opts.timeoutMs || 4500, 4500);
     var res = await fetchWithTimeout(url, reqOpts, opts.timeoutMs || 4500);
     if (!isResponseOk(res) || res.status === 0) return null;
     var cookie = "";
@@ -254,7 +271,7 @@ async function safeTextFetch(url, options) {
         if (sc) cookie = sc.split(",").map(function (c) { return c.trim().split(";")[0]; }).join("; ");
       }
     } catch (e2) {}
-    return { text: await res.text(), url: res.url || url, cookie: cookie };
+    return { text: await withPromiseTimeout(res.text(), bodyTimeout, "BodyTimeout"), url: res.url || url, cookie: cookie };
   } catch (e) {
     return null;
   }
@@ -297,27 +314,29 @@ function awaitAllWithin(promises, maxMs) {
   });
 }
 
-// Smart soft-deadline collector: returns promptly once softMs elapses AND at least one source
-// already produced streams (while letting late providers keep updating cache & onProgress in the background).
-// If no streams have arrived yet at softMs, waits until the first batch arrives (plus short grace) or hardMs.
+// Smart deadline collector: returns immediately when all tasks settle, or shortly after
+// the first playable streams arrive (graceMs), or even faster once fastCount streams are collected.
+// This prevents a single slow/blocked provider (e.g. Cinemana outside Iraq or cold Worker) from
+// stalling the UI on "Finding streams..." for 6-16 seconds.
 function awaitAllWithSoftDeadline(promises, opts) {
   if (!promises || promises.length === 0) return Promise.resolve([]);
   var cfg = opts || {};
-  var softMs = cfg.softMs || 5200;
-  var graceMs = cfg.graceMs || 1200;
-  var hardMs = cfg.hardMs || 9500;
+  var graceMs = cfg.graceMs != null ? cfg.graceMs : 1400;
+  var fastCount = cfg.fastCount || 0;
+  var fastGraceMs = cfg.fastGraceMs != null ? cfg.fastGraceMs : 450;
+  var hardMs = cfg.hardMs || 5500;
   return new Promise(function (resolve) {
     var results = new Array(promises.length);
     var settled = 0;
+    var totalCount = 0;
     var hasStreams = false;
-    var softPassed = false;
+    var fastArmed = false;
     var done = false;
     var graceTimer = null;
 
     function finish() {
       if (done) return;
       done = true;
-      safeClearTimeout(softTimer);
       safeClearTimeout(hardTimer);
       safeClearTimeout(graceTimer);
       var flat = [];
@@ -329,19 +348,22 @@ function awaitAllWithSoftDeadline(promises, opts) {
       resolve(flat);
     }
 
-    var softTimer = safeSetTimeout(function () {
-      softPassed = true;
-      if (hasStreams) finish();
-    }, softMs);
     var hardTimer = safeSetTimeout(finish, hardMs);
     for (var idx = 0; idx < promises.length; idx++) {
       (function (i) {
         Promise.resolve(promises[i]).then(function (val) {
-          results[i] = Array.isArray(val) ? val : [];
-          if (results[i].length > 0) {
-            hasStreams = true;
-            if (softPassed && !graceTimer && !done) {
-              graceTimer = safeSetTimeout(finish, graceMs);
+          var arr = Array.isArray(val) ? val : [];
+          results[i] = arr;
+          if (arr.length > 0) {
+            totalCount += arr.length;
+            if (!hasStreams) {
+              hasStreams = true;
+              if (!done) graceTimer = safeSetTimeout(finish, graceMs);
+            }
+            if (fastCount > 0 && totalCount >= fastCount && !fastArmed && !done) {
+              fastArmed = true;
+              safeClearTimeout(graceTimer);
+              graceTimer = safeSetTimeout(finish, fastGraceMs);
             }
           }
           settled++;
@@ -843,8 +865,8 @@ async function resolveTmdbMetadata(parsed) {
   if (imdbM) {
     out.imdbId = imdbM[1].toLowerCase();
     var pair = await Promise.all([
-      safeJsonFetch("https://api.themoviedb.org/3/find/" + encodeURIComponent(out.imdbId) + "?api_key=" + key + "&external_source=imdb_id", { timeoutMs: 7000 }),
-      safeJsonFetch("https://api.themoviedb.org/3/find/" + encodeURIComponent(out.imdbId) + "?api_key=" + key + "&external_source=imdb_id&language=ar", { timeoutMs: 7000 })
+      safeJsonFetch("https://api.themoviedb.org/3/find/" + encodeURIComponent(out.imdbId) + "?api_key=" + key + "&external_source=imdb_id", { timeoutMs: 4500 }),
+      safeJsonFetch("https://api.themoviedb.org/3/find/" + encodeURIComponent(out.imdbId) + "?api_key=" + key + "&external_source=imdb_id&language=ar", { timeoutMs: 4500 })
     ]);
     var listEn = pair[0] && (parsed.type === "movie" ? pair[0].movie_results : pair[0].tv_results);
     var listAr = pair[1] && (parsed.type === "movie" ? pair[1].movie_results : pair[1].tv_results);
@@ -870,8 +892,8 @@ async function resolveTmdbMetadata(parsed) {
   if (tvdbM) {
     var tvdbId = tvdbM[1];
     var tvdbPair = await Promise.all([
-      safeJsonFetch("https://api.themoviedb.org/3/find/" + encodeURIComponent(tvdbId) + "?api_key=" + key + "&external_source=tvdb_id", { timeoutMs: 7000 }),
-      safeJsonFetch("https://api.themoviedb.org/3/find/" + encodeURIComponent(tvdbId) + "?api_key=" + key + "&external_source=tvdb_id&language=ar", { timeoutMs: 7000 })
+      safeJsonFetch("https://api.themoviedb.org/3/find/" + encodeURIComponent(tvdbId) + "?api_key=" + key + "&external_source=tvdb_id", { timeoutMs: 4500 }),
+      safeJsonFetch("https://api.themoviedb.org/3/find/" + encodeURIComponent(tvdbId) + "?api_key=" + key + "&external_source=tvdb_id&language=ar", { timeoutMs: 4500 })
     ]);
     var tvdbEnList = tvdbPair[0] && (parsed.type === "movie" ? tvdbPair[0].movie_results : tvdbPair[0].tv_results);
     var tvdbArList = tvdbPair[1] && (parsed.type === "movie" ? tvdbPair[1].movie_results : tvdbPair[1].tv_results);
@@ -892,7 +914,7 @@ async function resolveTmdbMetadata(parsed) {
       addTitle(out.arabicTitle);
     }
     if (out.tmdbId) {
-      var tvdbExt = await safeJsonFetch("https://api.themoviedb.org/3/" + epType + "/" + out.tmdbId + "/external_ids?api_key=" + key, { timeoutMs: 5000 });
+      var tvdbExt = await safeJsonFetch("https://api.themoviedb.org/3/" + epType + "/" + out.tmdbId + "/external_ids?api_key=" + key, { timeoutMs: 3500 });
       if (tvdbExt && tvdbExt.imdb_id) out.imdbId = String(tvdbExt.imdb_id).toLowerCase();
     }
     return out;
@@ -901,8 +923,8 @@ async function resolveTmdbMetadata(parsed) {
   if (tmdbM) {
     out.tmdbId = tmdbM[1];
     var detPair = await Promise.all([
-      safeJsonFetch("https://api.themoviedb.org/3/" + epType + "/" + out.tmdbId + "?api_key=" + key + "&append_to_response=external_ids", { timeoutMs: 7000 }),
-      safeJsonFetch("https://api.themoviedb.org/3/" + epType + "/" + out.tmdbId + "?api_key=" + key + "&language=ar", { timeoutMs: 7000 })
+      safeJsonFetch("https://api.themoviedb.org/3/" + epType + "/" + out.tmdbId + "?api_key=" + key + "&append_to_response=external_ids", { timeoutMs: 4500 }),
+      safeJsonFetch("https://api.themoviedb.org/3/" + epType + "/" + out.tmdbId + "?api_key=" + key + "&language=ar", { timeoutMs: 4500 })
     ]);
     var det = detPair[0];
     var detAr = detPair[1];
@@ -1167,7 +1189,7 @@ async function resolveShabakaty(baseUrl, sourceLabel, parsed, metaInfo, directNb
         var enc = encodeURIComponent(q);
         return safeJsonFetch(
           apiV2 + "/AdvancedSearch?level=0&videoTitle=" + enc + "&staffTitle=" + enc + "&year=1900," + curYear + "&page=0&type=" + kindFilter + "&itemsPerPage=12",
-          { headers: { Referer: baseUrl + "/" }, timeoutMs: 7500 }
+          { headers: { Referer: baseUrl + "/" }, timeoutMs: 3600 }
         ).then(function (list) { return { query: q, list: list }; });
       }));
 
@@ -1204,7 +1226,7 @@ async function resolveShabakaty(baseUrl, sourceLabel, parsed, metaInfo, directNb
 
     var videoNb = nb;
     if (parsed.type !== "movie" && parsed.episode != null) {
-      var eps = await safeJsonFetch(apiV2 + "/videoSeason/id/" + encodeURIComponent(nb), { headers: { Referer: baseUrl + "/" }, timeoutMs: 7000 });
+      var eps = await safeJsonFetch(apiV2 + "/videoSeason/id/" + encodeURIComponent(nb), { headers: { Referer: baseUrl + "/" }, timeoutMs: 3200 });
       if (!Array.isArray(eps) || eps.length === 0) return [];
       var wantS = Number(parsed.season || 1);
       var wantE = Number(parsed.episode);
@@ -1221,8 +1243,8 @@ async function resolveShabakaty(baseUrl, sourceLabel, parsed, metaInfo, directNb
     }
 
     var pair = await Promise.all([
-      safeJsonFetch(apiV2 + "/transcoddedFiles/id/" + encodeURIComponent(videoNb), { headers: { Referer: baseUrl + "/" }, timeoutMs: 7500 }),
-      safeJsonFetch(apiV2 + "/translationFiles/id/" + encodeURIComponent(videoNb), { headers: { Referer: baseUrl + "/" }, timeoutMs: 6500 })
+      safeJsonFetch(apiV2 + "/transcoddedFiles/id/" + encodeURIComponent(videoNb), { headers: { Referer: baseUrl + "/" }, timeoutMs: 3200 }),
+      safeJsonFetch(apiV2 + "/translationFiles/id/" + encodeURIComponent(videoNb), { headers: { Referer: baseUrl + "/" }, timeoutMs: 2800 })
     ]);
     var files = pair[0];
     var trans = pair[1];
@@ -1273,9 +1295,9 @@ async function resolveVixSrc(tmdbId, parsed) {
   try {
     var base = DEFAULT_VIXSRC_URL;
     var apiPath = parsed.type === "movie" ? "movie/" + tmdbId : "tv/" + tmdbId + "/" + (parsed.season || 1) + "/" + (parsed.episode || 1);
-    var api = await safeJsonFetch(base + "/api/" + apiPath, { headers: { Referer: base + "/" }, timeoutMs: 7500 });
+    var api = await safeJsonFetch(base + "/api/" + apiPath, { headers: { Referer: base + "/" }, timeoutMs: 3600 });
     if (!api || !api.src) return [];
-    var embed = await safeTextFetch(base + api.src, { headers: { Referer: base + "/" }, timeoutMs: 7500 });
+    var embed = await safeTextFetch(base + api.src, { headers: { Referer: base + "/" }, timeoutMs: 3600 });
     if (!embed || !embed.text) return [];
     var token = embed.text.match(/'token':\s*'([^']+)'/);
     var expires = embed.text.match(/'expires':\s*'([^']+)'/);
@@ -1302,7 +1324,7 @@ async function resolveVixSrc(tmdbId, parsed) {
 
 // Searches multiple title variants (English, original, Arabic) across candidate domains in parallel
 // so titles opened externally via IMDb/TMDB never miss Arabic-indexed sites.
-async function searchVariantTarget(domains, pathTemplate, metaInfo, parsed, linkFinder, timeoutMs) {
+async function searchVariantTarget(domains, pathTemplate, metaInfo, parsed, linkFinder, timeoutMs, maxTitles) {
   var rawTitles = (metaInfo && Array.isArray(metaInfo.titles)) ? metaInfo.titles : [];
   var arTitles = [];
   var otherTitles = [];
@@ -1310,7 +1332,7 @@ async function searchVariantTarget(domains, pathTemplate, metaInfo, parsed, link
     if (/[\u0600-\u06FF]/.test(rawTitles[ti])) arTitles.push(rawTitles[ti]);
     else otherTitles.push(rawTitles[ti]);
   }
-  var titles = arTitles.concat(otherTitles).slice(0, 3);
+  var titles = arTitles.concat(otherTitles).slice(0, maxTitles || 3);
   if (titles.length === 0) return null;
   var tries = await Promise.all(titles.map(function (q) {
     var urls = domains.map(function (d) {
@@ -1520,11 +1542,11 @@ async function resolveAkwamDirect(parsed, metaInfo) {
 async function resolveGenericArabicSite(site, parsed, metaInfo) {
   try {
     if (!metaInfo.titles || metaInfo.titles.length === 0) return [];
-    var hit = await searchVariantTarget(site.domains, site.search, metaInfo, parsed, null, 4500);
+    var hit = await searchVariantTarget(site.domains, site.search, metaInfo, parsed, null, site.searchTimeoutMs || 3200, site.maxTitles || 3);
     if (!hit) return [];
     var base = hit.base;
     var target = hit.target;
-    var pr = await safeTextFetch(target, { headers: { Referer: base + "/" }, timeoutMs: 4800 });
+    var pr = await safeTextFetch(target, { headers: { Referer: base + "/" }, timeoutMs: 3200 });
     if (!pr || !pr.text) return [];
     var pageUrl = pr.url || target;
     if (parsed.type !== "movie" && parsed.episode != null) {
@@ -1533,7 +1555,7 @@ async function resolveGenericArabicSite(site, parsed, metaInfo) {
       if (!alreadyEp) {
         var epUrl = findMatchingEpisodeUrl(pr.text, pageUrl, parsed.season, parsed.episode);
         if (!epUrl) return [];
-        pr = await safeTextFetch(epUrl, { headers: { Referer: pageUrl }, timeoutMs: 4800 });
+        pr = await safeTextFetch(epUrl, { headers: { Referer: pageUrl }, timeoutMs: 3200 });
         if (!pr || !pr.text) return [];
         pageUrl = pr.url || epUrl;
       }
@@ -1544,7 +1566,7 @@ async function resolveGenericArabicSite(site, parsed, metaInfo) {
     if (wLinkM && wLinkM[1]) {
       var wUrl = absUrl(wLinkM[1], pageUrl);
       if (wUrl && wUrl !== pageUrl) {
-        var wr = await safeTextFetch(wUrl, { headers: { Referer: pageUrl }, timeoutMs: 4500 });
+        var wr = await safeTextFetch(wUrl, { headers: { Referer: pageUrl }, timeoutMs: 3000 });
         if (wr && wr.text) {
           html = wr.text + "\n" + html;
           pageUrl = wr.url || wUrl;
@@ -1564,9 +1586,9 @@ async function resolveGenericArabicSite(site, parsed, metaInfo) {
     }
     var embeds = collectEmbedUrls(html, pageUrl);
     var embedStreams = embeds.length > 0
-      ? await awaitAllWithin(embeds.slice(0, 8).map(function (emb, idx) {
+      ? await awaitAllWithSoftDeadline(embeds.slice(0, 6).map(function (emb, idx) {
           return resolveEmbedToStreams(emb, pageUrl, site.label, idx + 1, site.prio);
-        }), 5200)
+        }), { graceMs: 700, fastCount: 3, fastGraceMs: 300, hardMs: 3500 })
       : [];
     return direct.concat(embedStreams);
   } catch (e) {
@@ -1632,21 +1654,29 @@ async function resolveFromWorker(parsed, imdbOverride, onBatch, tmdbOverride) {
 
     var canStream = typeof onBatch === "function" && typeof TextDecoder !== "undefined";
     var basePath = workerBase + "/stream/" + parsed.stremioType + "/" + encodeURIComponent(targetId);
+    var streamStart = Date.now();
+    var streamBudgetMs = 4800;
 
     if (canStream) {
+      var reader = null;
+      var collected = [];
       try {
         var ndRes = await fetchWithTimeout(basePath + ".ndjson", {
           method: "GET",
           headers: safeHeaders({ "User-Agent": USER_AGENT, "Accept": "application/x-ndjson, application/json" })
-        }, 9500);
+        }, 4200);
         if (ndRes && ndRes.ok && ndRes.body && typeof ndRes.body.getReader === "function") {
-          var reader = ndRes.body.getReader();
+          reader = ndRes.body.getReader();
           var decoder = new TextDecoder("utf-8");
           var buf = "";
-          var collected = [];
           while (true) {
-            var chunk = await reader.read();
-            if (chunk.done) break;
+            var remaining = streamBudgetMs - (Date.now() - streamStart);
+            if (remaining <= 150) {
+              try { if (typeof reader.cancel === "function") reader.cancel(); } catch (ce) {}
+              break;
+            }
+            var chunk = await withPromiseTimeout(reader.read(), Math.min(2500, remaining), "StreamReadTimeout");
+            if (!chunk || chunk.done) break;
             buf += decoder.decode(chunk.value, { stream: true });
             var lines = buf.split(/\r?\n/);
             buf = lines.pop() || "";
@@ -1685,14 +1715,17 @@ async function resolveFromWorker(parsed, imdbOverride, onBatch, tmdbOverride) {
               }
             } catch (pe2) {}
           }
-          return collected;
+          if (collected.length > 0) return collected;
         }
       } catch (se) {
-        // Fall through to standard JSON endpoint below
+        try { if (reader && typeof reader.cancel === "function") reader.cancel(); } catch (ce2) {}
+        // Return partial results immediately instead of stalling on a second .json fetch
+        if (collected.length > 0) return collected;
       }
     }
 
-    var data = await safeJsonFetch(basePath + ".json", { timeoutMs: 9500 });
+    var jsonTimeout = canStream ? Math.max(1500, streamBudgetMs - (Date.now() - streamStart)) : 4800;
+    var data = await safeJsonFetch(basePath + ".json", { timeoutMs: jsonTimeout });
     var list = data && Array.isArray(data.streams) ? data.streams : [];
     var out = [];
     for (var i = 0; i < list.length; i++) {
@@ -1730,6 +1763,7 @@ async function getStreams(tmdbId, mediaType, season, episode, options) {
 
     var emittedUrls = {};
     var emittedList = [];
+    var finished = false;
     function formatPublicStream(s) {
       return {
         name: s.name,
@@ -1746,6 +1780,7 @@ async function getStreams(tmdbId, mediaType, season, episode, options) {
 
     function emitBatch(sourceLabel, rawList) {
       if (!Array.isArray(rawList) || rawList.length === 0) return rawList;
+      if (finished) return rawList;
       var fresh = [];
       for (var i = 0; i < rawList.length; i++) {
         var item = rawList[i];
@@ -1796,12 +1831,12 @@ async function getStreams(tmdbId, mediaType, season, episode, options) {
       tasks.push(track("vixsrc", resolveVixSrc(earlyTmdbMatch[1], parsed)));
     }
 
-    // ZERO-WATERFALL TRACK B (t = 0ms): Fetch English + Arabic TMDB metadata, query Cinemana, CEE, and MySeed FIRST,
-    // then scan ALL remaining providers to completion without dropping any source!
+    // ZERO-WATERFALL TRACK B (t = 0ms): Fetch English + Arabic TMDB metadata, query Cinemana, CEE, and Worker in parallel,
+    // returning promptly once playable streams arrive (without holding results hostage for slow/blocked sources).
     tasks.push(
-      resolveTmdbMetadata(parsed).then(async function (metaInfo) {
+      resolveTmdbMetadata(parsed).then(function (metaInfo) {
         var fanout = [];
-        // Tier 1 (highest priority): Cinemana, CEE, MySeed queried first
+        // Tier 1 (highest priority): Cinemana, CEE queried first
         if (parsed.baseId.indexOf("cine_") !== 0 && parsed.baseId.indexOf("cee_") !== 0 && (metaInfo.imdbId || metaInfo.titles.length > 0)) {
           if (!isDead("cinemana")) {
             fanout.push(track("cinemana", resolveShabakaty(DEFAULT_CINEMANA_URL, "Cinemana \uD83C\uDDEE\uD83C\uDDF6", parsed, metaInfo, null)));
@@ -1832,29 +1867,48 @@ async function getStreams(tmdbId, mediaType, season, episode, options) {
             }
           }
         }
-        var fanoutResult = await awaitAllWithSoftDeadline(fanout, { softMs: 6500, graceMs: 1200, hardMs: 10000 });
-        // If Tier 1 + Worker + VixSrc returned 0 streams (e.g. Turkish/Arabic drama not in
-        // Cinemana/CEE or Worker IP blocked), run a targeted fallback on 3isk/Krmzy/Eseek/MySeed.
-        if (!directCmsEnabled && fanoutResult.length === 0 && emittedList.length === 0 && HAS_TIMERS && metaInfo.titles.length > 0) {
-          var fbTasks = [];
-          for (var fbi = 0; fbi < ZERO_RESULT_FALLBACK_SITES.length; fbi++) {
-            var fbSite = ZERO_RESULT_FALLBACK_SITES[fbi];
-            var fbId = fbSite.label.toLowerCase();
-            if (!isDead(fbId)) {
-              fbTasks.push(track(fbId, resolveGenericArabicSite(fbSite, parsed, metaInfo)));
+        return awaitAllWithSoftDeadline(fanout, {
+          graceMs: 1400,
+          fastCount: 8,
+          fastGraceMs: 450,
+          hardMs: 5200
+        }).then(function (fanoutResult) {
+          // If Tier 1 + Worker + VixSrc returned 0 streams, run a lightweight fallback (max 8 requests)
+          // on 3isk/Krmzy/Eseek/MySeed so non-Cinemana dramas still resolve quickly.
+          if (!directCmsEnabled && fanoutResult.length === 0 && emittedList.length === 0 && HAS_TIMERS && metaInfo.titles.length > 0) {
+            var fbTasks = [];
+            for (var fbi = 0; fbi < ZERO_RESULT_FALLBACK_SITES.length; fbi++) {
+              var fbSite = ZERO_RESULT_FALLBACK_SITES[fbi];
+              var fbId = fbSite.label.toLowerCase();
+              if (!isDead(fbId)) {
+                fbTasks.push(track(fbId, resolveGenericArabicSite(fbSite, parsed, metaInfo)));
+              }
+            }
+            if (fbTasks.length > 0) {
+              return awaitAllWithSoftDeadline(fbTasks, {
+                graceMs: 800,
+                fastCount: 4,
+                fastGraceMs: 350,
+                hardMs: 4000
+              }).then(function (fbRes) {
+                return fanoutResult.concat(fbRes);
+              });
             }
           }
-          if (fbTasks.length > 0) {
-            var fbRes = await awaitAllWithSoftDeadline(fbTasks, { softMs: 5500, graceMs: 1000, hardMs: 8500 });
-            fanoutResult = fanoutResult.concat(fbRes);
-          }
-        }
-        return fanoutResult;
+          return fanoutResult;
+        });
       })
     );
 
-    // Wait for the outer metadata+fanout task to finish (capped at 16s to allow zero-result fallback)
-    var all = await awaitAllWithin(tasks, 16000);
+    // Smart top-level deadline: returns fast once playable streams arrive from EITHER Track A or Track B
+    // (capped at 9.8s worst-case even when a title has 0 streams and triggers fallback).
+    var all = await awaitAllWithSoftDeadline(tasks, {
+      graceMs: 1500,
+      fastCount: 8,
+      fastGraceMs: 450,
+      hardMs: 9800
+    });
+    finished = true;
     function buildSortedStreams(items) {
       var seen = {};
       var deduped = [];

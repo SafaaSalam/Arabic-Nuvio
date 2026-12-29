@@ -2202,7 +2202,7 @@ async function searchOtherCatalogSources({ imdbId, titles, year, type, season, e
     }
   });
 
-  return dedupeStreams(await awaitAllWithin(tasks, 18000));
+  return dedupeStreams(await awaitAllWithin(tasks, 9000));
 }
 
 const MYSEED_LIVE_SITE = { id: "myseed", label: "MYSEED", domains: ["https://myseed.sbs", "https://m.myseed.tv"], search: "/find/?word={q}" };
@@ -2387,7 +2387,7 @@ async function searchLiveArabicSites({ titles, year, type, season, episode, excl
     resolveSingleLiveArabicSite(site, { titles, year, type, season, episode, onProviderResult })
   );
 
-  return dedupeStreams(await awaitAllWithin(tasks, 18000));
+  return dedupeStreams(await awaitAllWithin(tasks, 9000));
 }
 
 let TMDB_API_KEY = "8265bd1679663a7ea12ac168da84d2e8";
@@ -3154,7 +3154,43 @@ async function handleStreamInner(type, rawId, dataBase, respondAndCache, onProgr
     );
   }
 
-  await awaitAllWithin(tasks, 20000);
+  // Return promptly once playable streams arrive (while streaming mode waits slightly longer for extra batches).
+  await new Promise((resolve) => {
+    if (!tasks || tasks.length === 0) { resolve(); return; }
+    let settled = 0;
+    let done = false;
+    let graceTimer = null;
+    const isStreaming = typeof onProgress === "function";
+    const hardMs = isStreaming ? 11000 : 8500;
+    const graceMs = isStreaming ? 2400 : 1400;
+    const fastGraceMs = isStreaming ? 1200 : 600;
+    let fastArmed = false;
+    const countFound = () => buckets.cine.length + buckets.cee.length + buckets.myseed.length + buckets.catalog.length + buckets.vix.length + buckets.source.length;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      clearTimeout(hardTimer);
+      if (graceTimer) clearTimeout(graceTimer);
+      resolve();
+    };
+    const hardTimer = setTimeout(finish, hardMs);
+    for (const p of tasks) {
+      Promise.resolve(p).then(() => {
+        const cnt = countFound();
+        if (cnt > 0 && !graceTimer && !done) {
+          graceTimer = setTimeout(finish, graceMs);
+        }
+        if (cnt >= 6 && !fastArmed && !done) {
+          fastArmed = true;
+          if (graceTimer) clearTimeout(graceTimer);
+          graceTimer = setTimeout(finish, fastGraceMs);
+        }
+      }, () => {}).finally(() => {
+        settled++;
+        if (settled >= tasks.length) finish();
+      });
+    }
+  });
 
   let combined;
   if (sourceProvider === "cinemana") {

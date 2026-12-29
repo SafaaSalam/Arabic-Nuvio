@@ -17,7 +17,64 @@ const DEFAULT_OUT = path.resolve(__dirname, "..", "status.json");
 const DEFAULT_PROVIDERS_DIR = path.resolve(__dirname, "..", "providers");
 const DEFAULT_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 
-const IGNORE_DOMAIN_RE = /(?:themoviedb\.org|image\.tmdb\.org|imdb\.com|media-imdb\.com|metahub\.space|github\.com|githubusercontent\.com|googleapis\.com|cloudflare\.com|w3\.org|schema\.org|example\.com|localhost|127\.0\.0\.1|workers\.dev)/i;
+const IGNORE_DOMAIN_RE = /(?:themoviedb\.org|image\.tmdb\.org|imdb\.com|media-imdb\.com|metahub\.space|anilist\.co|github\.com|githubusercontent\.com|googleapis\.com|cloudflare\.com|w3\.org|schema\.org|example\.com|localhost|127\.0\.0\.1|workers\.dev)/i;
+
+// Map niche-catalog providers to their content category so health checks test
+// each provider against titles it actually carries instead of only one Hollywood movie.
+const PROVIDER_CATEGORIES = {
+  anime4up: "anime",
+  animerco: "anime",
+  "3isk": "turkish",
+  eseek: "turkish",
+  krmzy: "turkish",
+  aia2tv: "asian",
+  qdrama: "asian",
+  lodynet: "asian",
+  alooytv: "arabic_tv",
+  myseed: "arabic_tv",
+};
+
+const CATEGORY_SAMPLE_QUERIES = {
+  general: [
+    { tmdbId: "157336", imdbId: "tt0816692", type: "movie", season: null, episode: null, title: "Interstellar" },
+    { tmdbId: "866398", imdbId: "tt15314262", type: "movie", season: null, episode: null, title: "The Beekeeper" },
+  ],
+  anime: [
+    { tmdbId: "85937", imdbId: "tt9335498", type: "tv", season: 1, episode: 1, title: "Demon Slayer" },
+    { tmdbId: "1429", imdbId: "tt2560140", type: "tv", season: 1, episode: 1, title: "Attack on Titan" },
+  ],
+  turkish: [
+    { tmdbId: "95594", imdbId: "tt11093794", type: "tv", season: 1, episode: 1, title: "Kurulus: Osman" },
+    { tmdbId: "210577", imdbId: "tt21445072", type: "tv", season: 1, episode: 1, title: "Yali Capkini" },
+  ],
+  asian: [
+    { tmdbId: "215720", imdbId: "tt27668559", type: "tv", season: 1, episode: 1, title: "Queen of Tears" },
+    { tmdbId: "93405", imdbId: "tt10919420", type: "tv", season: 1, episode: 1, title: "Squid Game" },
+  ],
+  arabic_tv: [
+    { tmdbId: "93405", imdbId: "tt10919420", type: "tv", season: 1, episode: 1, title: "Squid Game" },
+    { tmdbId: "72295", imdbId: "tt7015524", type: "tv", season: 1, episode: 1, title: "Al Hayba" },
+  ],
+};
+
+function getQueriesForProvider(id, opts) {
+  const category = PROVIDER_CATEGORIES[String(id || "").toLowerCase()] || "general";
+  if (opts.noCategoryQueries) {
+    return {
+      category,
+      queries: [{ tmdbId: opts.tmdbId, imdbId: opts.imdbId, type: opts.type, season: null, episode: null, title: opts.title }],
+    };
+  }
+  if (category !== "general") {
+    return { category, queries: CATEGORY_SAMPLE_QUERIES[category] };
+  }
+  const primary = { tmdbId: opts.tmdbId, imdbId: opts.imdbId, type: opts.type, season: null, episode: null, title: opts.title };
+  const queries = [primary];
+  for (const fb of CATEGORY_SAMPLE_QUERIES.general) {
+    if (String(fb.tmdbId) !== String(primary.tmdbId)) queries.push(fb);
+  }
+  return { category, queries };
+}
 
 function parseArgs(argv) {
   const opts = {
@@ -25,10 +82,11 @@ function parseArgs(argv) {
     providersDir: DEFAULT_PROVIDERS_DIR,
     timeoutMs: 15000,
     concurrency: 6,
-    imdbId: "tt0137523",
-    tmdbId: "550",
+    imdbId: "tt0816692",
+    tmdbId: "157336",
     type: "movie",
-    title: "Fight Club",
+    title: "Interstellar",
+    noCategoryQueries: false,
   };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
@@ -40,6 +98,7 @@ function parseArgs(argv) {
     else if (a === "--tmdb" && argv[i + 1]) opts.tmdbId = argv[++i];
     else if (a === "--type" && argv[i + 1]) opts.type = argv[++i];
     else if (a === "--title" && argv[i + 1]) opts.title = argv[++i];
+    else if (a === "--no-category-queries") opts.noCategoryQueries = true;
   }
   return opts;
 }
@@ -158,16 +217,32 @@ async function checkSingleProvider(filePath, opts) {
     }
   }
 
+  const { category, queries } = getQueriesForProvider(id, opts);
+  let testedQuery = queries[0];
+
   if (!loadError && mod) {
-    try {
-      const res = await withTimeout(
-        Promise.resolve(mod.getStreams(opts.tmdbId, opts.type, null, null)),
-        opts.timeoutMs,
-        `${id}.getStreams`
-      );
-      streams = Array.isArray(res) ? res : [];
-    } catch (err) {
-      runtimeError = String((err && err.message) || err);
+    for (let qi = 0; qi < queries.length; qi++) {
+      const q = queries[qi];
+      testedQuery = q;
+      const elapsed = Date.now() - start;
+      const remaining = opts.timeoutMs - elapsed;
+      if (remaining < 1500) break;
+      try {
+        const res = await withTimeout(
+          Promise.resolve(mod.getStreams(q.tmdbId, q.type, q.season, q.episode)),
+          remaining,
+          `${id}.getStreams`
+        );
+        const list = Array.isArray(res) ? res : [];
+        if (list.some((s) => s && s.url && /^https?:\/\//i.test(String(s.url)))) {
+          streams = list;
+          runtimeError = null;
+          break;
+        }
+      } catch (err) {
+        runtimeError = String((err && err.message) || err);
+        break;
+      }
     }
   }
 
@@ -181,6 +256,8 @@ async function checkSingleProvider(filePath, opts) {
 
   return {
     id,
+    category,
+    testedQuery: testedQuery ? `${testedQuery.title} (${testedQuery.tmdbId})` : null,
     file: `providers/${filename}`,
     status: classified.status,
     streams: streams.filter((s) => s && s.url).length,
@@ -212,10 +289,11 @@ async function runHealthCheck(rawOpts = {}) {
     providersDir: DEFAULT_PROVIDERS_DIR,
     timeoutMs: 15000,
     concurrency: 6,
-    imdbId: "tt0137523",
-    tmdbId: "550",
+    imdbId: "tt0816692",
+    tmdbId: "157336",
     type: "movie",
-    title: "Fight Club",
+    title: "Interstellar",
+    noCategoryQueries: false,
     writeFile: true,
     quiet: false,
     ...rawOpts,
@@ -228,7 +306,9 @@ async function runHealthCheck(rawOpts = {}) {
     .map((f) => path.join(opts.providersDir, f));
 
   if (!opts.quiet) {
-    console.log(`Checking ${files.length} providers against "${opts.title}" (TMDB ${opts.tmdbId} / ${opts.imdbId})...`);
+    console.log(
+      `Checking ${files.length} providers (default: "${opts.title}" TMDB ${opts.tmdbId} / ${opts.imdbId}${opts.noCategoryQueries ? "" : ", category-aware"})...`
+    );
   }
 
   const results = await runPool(files, opts.concurrency, async (fp) => {
@@ -239,7 +319,8 @@ async function runHealthCheck(rawOpts = {}) {
           : r.status === "degraded" ? "[WARN]"
             : r.status === "dead_domain" ? "[DEAD]"
               : "[ERR]";
-      console.log(`${badge} ${r.id} (${r.latencyMs}ms, ${r.streams} streams) — ${r.reason}`);
+      const tag = r.category && r.category !== "general" ? ` [${r.category}]` : "";
+      console.log(`${badge} ${r.id}${tag} (${r.latencyMs}ms, ${r.streams} streams, ${r.testedQuery || "-"}) — ${r.reason}`);
     }
     return r;
   });

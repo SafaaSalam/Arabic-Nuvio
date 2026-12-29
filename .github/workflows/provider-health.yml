@@ -9,15 +9,15 @@ on:
       imdb_id:
         description: "Sample IMDb ID to test"
         required: false
-        default: "tt0137523"
+        default: "tt0816692"
       tmdb_id:
         description: "Sample TMDB ID to test"
         required: false
-        default: "550"
+        default: "157336"
       title:
         description: "Sample title label"
         required: false
-        default: "Fight Club"
+        default: "Interstellar"
 
 permissions:
   contents: write
@@ -54,9 +54,9 @@ jobs:
             --out status.json \
             --timeout 15000 \
             --concurrency 6 \
-            --imdb "${{ github.event.inputs.imdb_id || 'tt0137523' }}" \
-            --tmdb "${{ github.event.inputs.tmdb_id || '550' }}" \
-            --title "${{ github.event.inputs.title || 'Fight Club' }}"
+            --imdb "${{ github.event.inputs.imdb_id || 'tt0816692' }}" \
+            --tmdb "${{ github.event.inputs.tmdb_id || '157336' }}" \
+            --title "${{ github.event.inputs.title || 'Interstellar' }}"
 
       - name: Write job summary
         if: always()

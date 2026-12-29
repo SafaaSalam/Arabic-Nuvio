@@ -22,13 +22,13 @@ const FALLBACK_DOMAINS = {
   alooytv: ["https://ilooytv.ink", "https://ah.alooytv18.xyz", "https://ag.ilooytv.xyz"],
   akwam: ["https://akwam.ss", "https://akwam.live"],
   faselhd: ["https://w.fasel-hd.net", "https://www.fasel-hd.co", "https://web12116x.faselhdx.life"],
-  mycima: ["https://mycima.living"],
+  mycima: ["https://mycima.tours", "https://mycima.living"],
   shahid4u: ["https://sshahed4u.net", "https://shahed4u.im"],
-  topcinema: ["https://topcinemaa.here"],
+  topcinema: ["https://web8.topcinema.cam", "https://topcinemaa.here"],
   // no-op fallbacks removed for deleted dead providers
   egydead: ["https://egydead.live", "https://egydead.ca"],
   egy: ["https://egibest.be"],
-  cimaclub: [],
+  cimaclub: ["https://cimacub.com"],
 
   cimatn: [],
   lodynet: [],
@@ -59,7 +59,7 @@ const FALLBACK_DOMAINS = {
 
   aflamstream: [],
 
-  egybet: ["https://egybest.be"],
+  egybet: ["https://egibest.info", "https://egybest.be"],
   tukcima: [],
   faselhd2: ["https://www.fasel-hd.co", "https://fasel-hd.net"],
   egydeadca: ["https://egydead.ca"],
@@ -144,11 +144,11 @@ const PROVIDERS_CATALOG = [
     name: "MyCima | ماي سيما",
     description: "MyCima — Arabic & Foreign Movies and Series",
     version: "1.1.0",
-    mainUrl: "https://mycima.tours",
+    mainUrl: "https://mycima.business",
     logo: "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcTxoF3lscri32oVf0iQlhbjFEoUn2xg3OmQIx4wYdDmqw&s",
     supportedTypes: ["movie", "tv"],
     tvTypes: ["Movie", "TvSeries", "Anime"],
-    searchPath: "/search/{query}",
+    searchPath: "POST:/filtering/|keywords={query}",
   },
   {
     id: "shahid4u",
@@ -166,7 +166,7 @@ const PROVIDERS_CATALOG = [
     name: "Top Cinema | توب سينما",
     description: "Top Cinema — Latest Movies, Series & Box Office",
     version: "1.1.0",
-    mainUrl: "https://web8.topcinema.cam",
+    mainUrl: "https://topcineema.info",
     logo: "https://web8.topcinema.cam/wp-content/uploads/2023/05/cropped-icon-32x32.png",
     supportedTypes: ["movie", "tv"],
     tvTypes: ["Movie", "TvSeries", "Anime"],
@@ -199,7 +199,7 @@ const PROVIDERS_CATALOG = [
     name: "CimaClub | سيما كلوب",
     description: "CimaClub — Arabic, Foreign, Turkish & Asian Movies and Series",
     version: "1.1.0",
-    mainUrl: "https://cimacub.com",
+    mainUrl: "https://w.cimacub.com",
     logo: "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQX1z-0NYyzyEiFs4q7X9c8SSBR6kJtVl7f7A&s",
     supportedTypes: ["movie", "tv"],
     tvTypes: ["Movie", "TvSeries"],
@@ -469,7 +469,7 @@ const PROVIDERS_CATALOG = [
     name: "CVN-EGYBET",
     description: "EGYBET — Movies and series",
     version: "1.0.0",
-    mainUrl: "https://egibest.info",
+    mainUrl: "https://egybesttv.net",
     logo: "https://www.google.com/s2/favicons?domain=egibest.info&sz=128",
     supportedTypes: ["movie", "tv"],
     tvTypes: ["Movie", "TvSeries"],
@@ -958,12 +958,31 @@ async function searchTargetUrl(baseUrl, targetInfo) {
   var runPath = function (path) {
     return firstTruthy(searchTitles.map(function (q) {
       var cleanQ = String(q || "").replace(/[:\\-–—]/g, " ").replace(/\\s+/g, " ").trim();
-      var sUrl = baseUrl + path.replace("{query}", encodeURIComponent(cleanQ));
-      return safeTextFetch(sUrl, { headers: { Referer: baseUrl + "/" }, timeoutMs: 3000 }).then(function (sRes) {
+      var fetchPromise;
+      if (path.indexOf("POST:") === 0) {
+        var parts = path.slice(5).split("|");
+        var endpoint = parts[0] || "/";
+        var bodyTpl = parts[1] || "s={query}";
+        var bodyStr = bodyTpl.replace("{query}", encodeURIComponent(cleanQ));
+        fetchPromise = safeTextFetch(baseUrl + endpoint, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/x-www-form-urlencoded",
+            Referer: baseUrl + "/",
+            Origin: baseUrl
+          },
+          body: bodyStr,
+          timeoutMs: 3500
+        });
+      } else {
+        var sUrl = baseUrl + path.replace("{query}", encodeURIComponent(cleanQ));
+        fetchPromise = safeTextFetch(sUrl, { headers: { Referer: baseUrl + "/" }, timeoutMs: 3000 });
+      }
+      return fetchPromise.then(function (sRes) {
         if (!sRes || !sRes.text) return null;
         return pickBestSearchResult(sRes.text, sRes.url || baseUrl, targetInfo.titles);
       }).catch(function () { return null; });
-    }), 3200);
+    }), 3800);
   };
   var first = await runPath(SEARCH_PATHS[0]);
   if (first) return first;
@@ -1348,6 +1367,19 @@ async function resolveOneEmbedPage(emb, refererUrl, idxLabel, allowHop) {
     }
   }
 
+  // Hex-encoded media URLs (e.g. govid.live: "68747470733a2f2f...6d337538...")
+  var hexMatches = eHtml.match(/["']((?:68747470733a2f2f|687474703a2f2f)[0-9a-f]{16,})["']/gi) || [];
+  for (var hx = 0; hx < hexMatches.length; hx++) {
+    var hexStr = hexMatches[hx].slice(1, -1);
+    var decHex = "";
+    for (var hi = 0; hi + 1 < hexStr.length; hi += 2) {
+      decHex += String.fromCharCode(parseInt(hexStr.substr(hi, 2), 16));
+    }
+    if (/^https?:\\/\\/.+\\.(?:m3u8|mp4)(?:[?#]|$)/i.test(decHex) && !isJunkMediaUrl(decHex)) {
+      out.push({ url: decHex, quality: detectQuality(decHex, ""), referer: finalEmb, label: idxLabel });
+    }
+  }
+
   // 1-hop wrapper fallback (parallel)
   if (out.length === 0 && allowHop) {
     var origM2 = finalEmb.match(/^(https?:\\/\\/[^/]+)/i);
@@ -1556,13 +1588,21 @@ async function getStreams(tmdbId, mediaType, season, episode) {
       }
     }
 
-    // Check if there is an intermediate watch link (e.g. a.watch_player, a.xtgo, /watching/, /watch/...)
-    var watchBtnMatch = html.match(/<a[^>]*href=["']([^"']+)["'][^>]*class=["'][^"']*(?:watch_player|xtgo|link-show)[^"']*["']|<a[^>]*class=["'][^"']*(?:watch_player|xtgo|link-show)[^"']*["'][^>]*href=["']([^"']+)["']|<a[^>]*href=["'](https?:\\/\\/[^"']*\\/watch\\/[^"'?#]+)["']/i);
-    if (watchBtnMatch && (watchBtnMatch[1] || watchBtnMatch[2] || watchBtnMatch[3])) {
-      var wUrl = fixUrl(watchBtnMatch[1] || watchBtnMatch[2] || watchBtnMatch[3], mainUrl);
-      var wRes = await safeTextFetch(wUrl, { headers: { Referer: finalPageUrl } });
-      if (wRes && wRes.text) {
-        html = wRes.text + "\\n" + html;
+    // Check if there is an intermediate watch link (e.g. a.watch_player, a.xtgo, .../watch/, ...//watch, /watch/?id=...)
+    var pageOriginM = String(finalPageUrl || "").match(/^(https?:\\/\\/[^/?#]+)/i);
+    var pageOrigin = pageOriginM ? pageOriginM[1] : mainUrl;
+    var watchBtnMatch = html.match(/<a[^>]*href=["']([^"']+)["'][^>]*class=["'][^"']*(?:watch_player|xtgo|link-show)[^"']*["']|<a[^>]*class=["'][^"']*(?:watch_player|xtgo|link-show)[^"']*["'][^>]*href=["']([^"']+)["']|<a[^>]*href=["'](https?:\\/\\/[^"'/?#]+(?:\\/[^"'?#]+\\/+watch(?:\\/[^"'#]*)?|\\/watch\\/[^"'?#]+))["']|<a[^>]*href=["'](\\/watch\\/?\\?[^"'#]+)["']/i);
+    if (watchBtnMatch) {
+      var rawWatchUrl = watchBtnMatch[1] || watchBtnMatch[2] || watchBtnMatch[3] || watchBtnMatch[4];
+      if (rawWatchUrl) {
+        var normWatchUrl = String(rawWatchUrl).replace(/([^:])\\/\\/+watch\\b/i, "$1/watch");
+        var wUrl = fixUrl(normWatchUrl, pageOrigin);
+        if (wUrl && wUrl !== finalPageUrl) {
+          var wRes = await safeTextFetch(wUrl, { headers: { Referer: finalPageUrl } });
+          if (wRes && wRes.text) {
+            html = wRes.text + "\\n" + html;
+          }
+        }
       }
     }
 

@@ -7,8 +7,8 @@
  * - NuvioMobile (QuickJS 1.0.15)
  */
 
-var DEFAULT_MAIN_URL = "https://mycima.tours";
-var FALLBACK_URLS = ["https://mycima.living"];
+var DEFAULT_MAIN_URL = "https://mycima.business";
+var FALLBACK_URLS = ["https://mycima.tours","https://mycima.living"];
 var DOMAIN_CACHE = null;
 var DOMAIN_PROBED = false;
 var TARGET_INFO_CACHE = {};
@@ -19,8 +19,8 @@ var DEFAULT_TMDB_API_KEY = "8265bd1679663a7ea12ac168da84d2e8";
 var PROVIDER_ID = "mycima";
 var PROVIDER_NAME = "MyCima | ماي سيما";
 var CUSTOM_PREFIX = "mycima_";
-var SEARCH_PATH = "/search/{query}";
-var SEARCH_PATHS = ["/search/{query}","/?s={query}","/search.php?keywords={query}","/search?q={query}","/search/?q={query}"];
+var SEARCH_PATH = "POST:/filtering/|keywords={query}";
+var SEARCH_PATHS = ["POST:/filtering/|keywords={query}","/search/{query}","/?s={query}","/search.php?keywords={query}","/search?q={query}"];
 var USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36";
 
 function getSettings() {
@@ -504,12 +504,31 @@ async function searchTargetUrl(baseUrl, targetInfo) {
   var runPath = function (path) {
     return firstTruthy(searchTitles.map(function (q) {
       var cleanQ = String(q || "").replace(/[:\-–—]/g, " ").replace(/\s+/g, " ").trim();
-      var sUrl = baseUrl + path.replace("{query}", encodeURIComponent(cleanQ));
-      return safeTextFetch(sUrl, { headers: { Referer: baseUrl + "/" }, timeoutMs: 3000 }).then(function (sRes) {
+      var fetchPromise;
+      if (path.indexOf("POST:") === 0) {
+        var parts = path.slice(5).split("|");
+        var endpoint = parts[0] || "/";
+        var bodyTpl = parts[1] || "s={query}";
+        var bodyStr = bodyTpl.replace("{query}", encodeURIComponent(cleanQ));
+        fetchPromise = safeTextFetch(baseUrl + endpoint, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/x-www-form-urlencoded",
+            Referer: baseUrl + "/",
+            Origin: baseUrl
+          },
+          body: bodyStr,
+          timeoutMs: 3500
+        });
+      } else {
+        var sUrl = baseUrl + path.replace("{query}", encodeURIComponent(cleanQ));
+        fetchPromise = safeTextFetch(sUrl, { headers: { Referer: baseUrl + "/" }, timeoutMs: 3000 });
+      }
+      return fetchPromise.then(function (sRes) {
         if (!sRes || !sRes.text) return null;
         return pickBestSearchResult(sRes.text, sRes.url || baseUrl, targetInfo.titles);
       }).catch(function () { return null; });
-    }), 3200);
+    }), 3800);
   };
   var first = await runPath(SEARCH_PATHS[0]);
   if (first) return first;
@@ -894,6 +913,19 @@ async function resolveOneEmbedPage(emb, refererUrl, idxLabel, allowHop) {
     }
   }
 
+  // Hex-encoded media URLs (e.g. govid.live: "68747470733a2f2f...6d337538...")
+  var hexMatches = eHtml.match(/["']((?:68747470733a2f2f|687474703a2f2f)[0-9a-f]{16,})["']/gi) || [];
+  for (var hx = 0; hx < hexMatches.length; hx++) {
+    var hexStr = hexMatches[hx].slice(1, -1);
+    var decHex = "";
+    for (var hi = 0; hi + 1 < hexStr.length; hi += 2) {
+      decHex += String.fromCharCode(parseInt(hexStr.substr(hi, 2), 16));
+    }
+    if (/^https?:\/\/.+\.(?:m3u8|mp4)(?:[?#]|$)/i.test(decHex) && !isJunkMediaUrl(decHex)) {
+      out.push({ url: decHex, quality: detectQuality(decHex, ""), referer: finalEmb, label: idxLabel });
+    }
+  }
+
   // 1-hop wrapper fallback (parallel)
   if (out.length === 0 && allowHop) {
     var origM2 = finalEmb.match(/^(https?:\/\/[^/]+)/i);
@@ -1102,13 +1134,21 @@ async function getStreams(tmdbId, mediaType, season, episode) {
       }
     }
 
-    // Check if there is an intermediate watch link (e.g. a.watch_player, a.xtgo, /watching/, /watch/...)
-    var watchBtnMatch = html.match(/<a[^>]*href=["']([^"']+)["'][^>]*class=["'][^"']*(?:watch_player|xtgo|link-show)[^"']*["']|<a[^>]*class=["'][^"']*(?:watch_player|xtgo|link-show)[^"']*["'][^>]*href=["']([^"']+)["']|<a[^>]*href=["'](https?:\/\/[^"']*\/watch\/[^"'?#]+)["']/i);
-    if (watchBtnMatch && (watchBtnMatch[1] || watchBtnMatch[2] || watchBtnMatch[3])) {
-      var wUrl = fixUrl(watchBtnMatch[1] || watchBtnMatch[2] || watchBtnMatch[3], mainUrl);
-      var wRes = await safeTextFetch(wUrl, { headers: { Referer: finalPageUrl } });
-      if (wRes && wRes.text) {
-        html = wRes.text + "\n" + html;
+    // Check if there is an intermediate watch link (e.g. a.watch_player, a.xtgo, .../watch/, ...//watch, /watch/?id=...)
+    var pageOriginM = String(finalPageUrl || "").match(/^(https?:\/\/[^/?#]+)/i);
+    var pageOrigin = pageOriginM ? pageOriginM[1] : mainUrl;
+    var watchBtnMatch = html.match(/<a[^>]*href=["']([^"']+)["'][^>]*class=["'][^"']*(?:watch_player|xtgo|link-show)[^"']*["']|<a[^>]*class=["'][^"']*(?:watch_player|xtgo|link-show)[^"']*["'][^>]*href=["']([^"']+)["']|<a[^>]*href=["'](https?:\/\/[^"'/?#]+(?:\/[^"'?#]+\/+watch(?:\/[^"'#]*)?|\/watch\/[^"'?#]+))["']|<a[^>]*href=["'](\/watch\/?\?[^"'#]+)["']/i);
+    if (watchBtnMatch) {
+      var rawWatchUrl = watchBtnMatch[1] || watchBtnMatch[2] || watchBtnMatch[3] || watchBtnMatch[4];
+      if (rawWatchUrl) {
+        var normWatchUrl = String(rawWatchUrl).replace(/([^:])\/\/+watch\b/i, "$1/watch");
+        var wUrl = fixUrl(normWatchUrl, pageOrigin);
+        if (wUrl && wUrl !== finalPageUrl) {
+          var wRes = await safeTextFetch(wUrl, { headers: { Referer: finalPageUrl } });
+          if (wRes && wRes.text) {
+            html = wRes.text + "\n" + html;
+          }
+        }
       }
     }
 

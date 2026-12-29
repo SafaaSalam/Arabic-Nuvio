@@ -1102,13 +1102,21 @@ async function getStreams(tmdbId, mediaType, season, episode) {
       }
     }
 
-    // Check if there is an intermediate watch link (e.g. a.watch_player, a.xtgo, /watching/, /watch/...)
-    var watchBtnMatch = html.match(/<a[^>]*href=["']([^"']+)["'][^>]*class=["'][^"']*(?:watch_player|xtgo|link-show)[^"']*["']|<a[^>]*class=["'][^"']*(?:watch_player|xtgo|link-show)[^"']*["'][^>]*href=["']([^"']+)["']|<a[^>]*href=["'](https?:\/\/[^"']*\/watch\/[^"'?#]+)["']/i);
-    if (watchBtnMatch && (watchBtnMatch[1] || watchBtnMatch[2] || watchBtnMatch[3])) {
-      var wUrl = fixUrl(watchBtnMatch[1] || watchBtnMatch[2] || watchBtnMatch[3], mainUrl);
-      var wRes = await safeTextFetch(wUrl, { headers: { Referer: finalPageUrl } });
-      if (wRes && wRes.text) {
-        html = wRes.text + "\n" + html;
+    // Check if there is an intermediate watch link (e.g. a.watch_player, a.xtgo, .../watch/, ...//watch, /watch/?id=...)
+    var pageOriginM = String(finalPageUrl || "").match(/^(https?:\/\/[^/?#]+)/i);
+    var pageOrigin = pageOriginM ? pageOriginM[1] : mainUrl;
+    var watchBtnMatch = html.match(/<a[^>]*href=["']([^"']+)["'][^>]*class=["'][^"']*(?:watch_player|xtgo|link-show)[^"']*["']|<a[^>]*class=["'][^"']*(?:watch_player|xtgo|link-show)[^"']*["'][^>]*href=["']([^"']+)["']|<a[^>]*href=["'](https?:\/\/[^"'/?#]+(?:\/[^"'?#]+\/+watch(?:\/[^"'#]*)?|\/watch\/[^"'?#]+))["']|<a[^>]*href=["'](\/watch\/?\?[^"'#]+)["']/i);
+    if (watchBtnMatch) {
+      var rawWatchUrl = watchBtnMatch[1] || watchBtnMatch[2] || watchBtnMatch[3] || watchBtnMatch[4];
+      if (rawWatchUrl) {
+        var normWatchUrl = String(rawWatchUrl).replace(/([^:])\/\/+watch\b/i, "$1/watch");
+        var wUrl = fixUrl(normWatchUrl, pageOrigin);
+        if (wUrl && wUrl !== finalPageUrl) {
+          var wRes = await safeTextFetch(wUrl, { headers: { Referer: finalPageUrl } });
+          if (wRes && wRes.text) {
+            html = wRes.text + "\n" + html;
+          }
+        }
       }
     }
 

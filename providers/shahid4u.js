@@ -7,8 +7,8 @@
  * - NuvioMobile (QuickJS 1.0.15)
  */
 
-var DEFAULT_MAIN_URL = "https://shahied-4u.net";
-var FALLBACK_URLS = ["https://sshahed4u.net","https://shahed4u.im"];
+var DEFAULT_MAIN_URL = "https://sheed4u.net";
+var FALLBACK_URLS = ["https://shahied-4u.net","https://sshahed4u.net"];
 var DOMAIN_CACHE = null;
 var DOMAIN_PROBED = false;
 var TARGET_INFO_CACHE = {};
@@ -276,7 +276,21 @@ async function safeTextFetch(url, options) {
     }, opts.timeoutMs || 4500);
     if (!res || !res.ok || res.status === 0) return null;
     var text = await res.text();
-    return { text: text, url: res.url || url };
+    var cookie = "";
+    try {
+      if (res.headers && typeof res.headers.getSetCookie === "function") {
+        var sc = res.headers.getSetCookie();
+        if (Array.isArray(sc) && sc.length) {
+          cookie = sc.map(function (c) { return String(c || "").split(";")[0]; }).filter(Boolean).join("; ");
+        }
+      } else if (res.headers && typeof res.headers.get === "function") {
+        var rawSc = res.headers.get("set-cookie");
+        if (rawSc) {
+          cookie = String(rawSc).split(/,(?=[^;,=\s]+=)/).map(function (c) { return c.split(";")[0].trim(); }).filter(Boolean).join("; ");
+        }
+      }
+    } catch (ce) {}
+    return { text: text, url: res.url || url, cookie: cookie };
   } catch (e) {
     return null;
   }
@@ -1102,14 +1116,66 @@ async function getStreams(tmdbId, mediaType, season, episode) {
       }
     }
 
-    // Check if there is an intermediate watch link (e.g. a.watch_player, a.xtgo, /watching/, /watch/...)
-    var watchBtnMatch = html.match(/<a[^>]*href=["']([^"']+)["'][^>]*class=["'][^"']*(?:watch_player|xtgo|link-show)[^"']*["']|<a[^>]*class=["'][^"']*(?:watch_player|xtgo|link-show)[^"']*["'][^>]*href=["']([^"']+)["']|<a[^>]*href=["'](https?:\/\/[^"']*\/watch\/[^"'?#]+)["']/i);
-    if (watchBtnMatch && (watchBtnMatch[1] || watchBtnMatch[2] || watchBtnMatch[3])) {
-      var wUrl = fixUrl(watchBtnMatch[1] || watchBtnMatch[2] || watchBtnMatch[3], mainUrl);
-      var wRes = await safeTextFetch(wUrl, { headers: { Referer: finalPageUrl } });
-      if (wRes && wRes.text) {
-        html = wRes.text + "\n" + html;
+    // Check if there is an intermediate watch link (e.g. a.watch_player, a.xtgo, .../watch/, ...//watch, /watch/?id=...)
+    var pageOriginM = String(finalPageUrl || "").match(/^(https?:\/\/[^/?#]+)/i);
+    var pageOrigin = pageOriginM ? pageOriginM[1] : mainUrl;
+    var watchCookie = pageRes.cookie || "";
+    var watchUrlUsed = finalPageUrl;
+    var watchBtnMatch = html.match(/<a[^>]*href=["']([^"']+)["'][^>]*class=["'][^"']*(?:watch_player|xtgo|link-show)[^"']*["']|<a[^>]*class=["'][^"']*(?:watch_player|xtgo|link-show)[^"']*["'][^>]*href=["']([^"']+)["']|<a[^>]*href=["'](https?:\/\/[^"'/?#]+(?:\/[^"'?#]+\/+watch(?:\/[^"'#]*)?|\/watch\/[^"'?#]+))["']|<a[^>]*href=["'](\/watch\/?\?[^"'#]+)["']/i);
+    if (watchBtnMatch) {
+      var rawWatchUrl = watchBtnMatch[1] || watchBtnMatch[2] || watchBtnMatch[3] || watchBtnMatch[4];
+      if (rawWatchUrl) {
+        var normWatchUrl = String(rawWatchUrl).replace(/([^:])\/\/+watch\b/i, "$1/watch");
+        var wUrl = fixUrl(normWatchUrl, pageOrigin);
+        if (wUrl && wUrl !== finalPageUrl) {
+          var wRes = await safeTextFetch(wUrl, { headers: { Referer: finalPageUrl } });
+          if (wRes && wRes.text) {
+            html = wRes.text + "\n" + html;
+            watchUrlUsed = wRes.url || wUrl;
+            if (wRes.cookie) watchCookie = wRes.cookie;
+          }
+        }
       }
+    }
+
+    // Shahid4u /watch/resolve AJAX server resolver
+    var keyM = html.match(/watchResolveKey\s*=\s*["']([^"']+)["']/);
+    var csrfM = html.match(/csrfToken\s*=\s*["']([^"']+)["']/);
+    var rUrlM = html.match(/resolveUrl\s*=\s*["']([^"']+)["']/);
+    var srvsM = html.match(/const\s+servers\s*=\s*(\[[\s\S]*?\]);/);
+    if (keyM && csrfM && rUrlM && srvsM) {
+      try {
+        var srvList = JSON.parse(srvsM[1]);
+        var rEndpoint = rUrlM[1].replace(/\\\//g, "/");
+        var rOriginM = String(watchUrlUsed || "").match(/^(https?:\/\/[^/?#]+)/i);
+        var rOrigin = rOriginM ? rOriginM[1] : pageOrigin;
+        var resolvedParts = await Promise.all(srvList.slice(0, 4).map(async function (srv) {
+          if (!srv || !srv.resolve_token) return "";
+          var rHdrs = {
+            "Accept": "application/json",
+            "Content-Type": "application/json",
+            "X-CSRF-TOKEN": csrfM[1],
+            "X-Requested-With": "XMLHttpRequest",
+            "Referer": watchUrlUsed,
+            "Origin": rOrigin
+          };
+          if (watchCookie) rHdrs["Cookie"] = watchCookie;
+          var rJson = await safeJsonFetch(rEndpoint, {
+            method: "POST",
+            headers: rHdrs,
+            body: JSON.stringify({ key: keyM[1], token: srv.resolve_token }),
+            timeoutMs: 3200
+          });
+          if (!rJson || !rJson.url) return "";
+          var mUrl = fixUrl(rJson.url, rOrigin);
+          var mHdrs = { Referer: watchUrlUsed };
+          if (watchCookie) mHdrs["Cookie"] = watchCookie;
+          var mRes = await safeTextFetch(mUrl, { headers: mHdrs, timeoutMs: 3200 });
+          return (mRes && mRes.text) ? mRes.text : "";
+        }));
+        var joinedResolved = resolvedParts.filter(Boolean).join("\n");
+        if (joinedResolved) html = joinedResolved + "\n" + html;
+      } catch (se) {}
     }
 
     var extracted = await extractMediaFromHtml(html, finalPageUrl, mainUrl);

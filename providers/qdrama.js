@@ -7,8 +7,8 @@
  * - NuvioMobile (QuickJS 1.0.15)
  */
 
-var DEFAULT_MAIN_URL = "https://w3.q-drama.com";
-var FALLBACK_URLS = ["https://hd.q-drama.com","https://w3.q-drama.com"];
+var DEFAULT_MAIN_URL = "https://w4.q-drama.com";
+var FALLBACK_URLS = ["https://w3.q-drama.com","https://hd.q-drama.com"];
 var DOMAIN_CACHE = null;
 var DOMAIN_PROBED = false;
 var TARGET_INFO_CACHE = {};

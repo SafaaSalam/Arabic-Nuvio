@@ -44,12 +44,12 @@ const CATEGORY_SAMPLE_QUERIES = {
     { tmdbId: "1429", imdbId: "tt2560140", type: "tv", season: 1, episode: 1, title: "Attack on Titan" },
   ],
   turkish: [
+    { tmdbId: "274556", imdbId: "tt34125164", type: "tv", season: 1, episode: 1, title: "Uzak Sehir" },
     { tmdbId: "95594", imdbId: "tt11093794", type: "tv", season: 1, episode: 1, title: "Kurulus: Osman" },
-    { tmdbId: "210577", imdbId: "tt21445072", type: "tv", season: 1, episode: 1, title: "Yali Capkini" },
   ],
   asian: [
     { tmdbId: "215720", imdbId: "tt27668559", type: "tv", season: 1, episode: 1, title: "Queen of Tears" },
-    { tmdbId: "93405", imdbId: "tt10919420", type: "tv", season: 1, episode: 1, title: "Squid Game" },
+    { tmdbId: "1399", imdbId: "tt0944947", type: "tv", season: 1, episode: 1, title: "Game of Thrones" },
   ],
   arabic_tv: [
     { tmdbId: "93405", imdbId: "tt10919420", type: "tv", season: 1, episode: 1, title: "Squid Game" },

@@ -23,7 +23,7 @@ const FALLBACK_DOMAINS = {
   akwam: ["https://akwam.ss", "https://akwam.live"],
   faselhd: ["https://w.fasel-hd.net", "https://www.fasel-hd.co", "https://web12116x.faselhdx.life"],
   mycima: ["https://mycima.tours", "https://mycima.living"],
-  shahid4u: ["https://sshahed4u.net", "https://shahed4u.im"],
+  shahid4u: ["https://shahied-4u.net", "https://sshahed4u.net"],
   topcinema: ["https://web8.topcinema.cam", "https://topcinemaa.here"],
   // no-op fallbacks removed for deleted dead providers
   egydead: ["https://egydead.live", "https://egydead.ca"],
@@ -44,8 +44,8 @@ const FALLBACK_DOMAINS = {
   // deleted dead providers removed
 
   anim3rb: [],
-  anime4up: ["https://4k.qqv2tio.shop", "https://4f.pnsd77v.shop"],
-  animerco: ["https://jet.animerco.org"],
+  anime4up: ["https://w1.anime4up.rest", "https://4k.qqv2tio.shop", "https://4f.pnsd77v.shop"],
+  animerco: ["https://eva.animerco.org"],
   animewitcher: [],
   witanime: [],
   "anime-phoenix": [],
@@ -63,7 +63,7 @@ const FALLBACK_DOMAINS = {
   tukcima: [],
   faselhd2: ["https://www.fasel-hd.co", "https://fasel-hd.net"],
   egydeadca: ["https://egydead.ca"],
-  qdrama: ["https://hd.q-drama.com", "https://w3.q-drama.com"],
+  qdrama: ["https://w3.q-drama.com", "https://hd.q-drama.com"],
   myseed: [],
 
   flixmomo: ["https://flixmomo.digital"],
@@ -155,7 +155,7 @@ const PROVIDERS_CATALOG = [
     name: "Shahid4u | شاهد فور يو",
     description: "Shahid4u — Arabic, Turkish & Foreign Movies, Series and Anime",
     version: "1.2.0",
-    mainUrl: "https://shahied-4u.net",
+    mainUrl: "https://sheed4u.net",
     logo: "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcS3Ig85ZYdRsjDw--peeI2RsBqOWmvnmvKKsT4UONdPMQ&s=10",
     supportedTypes: ["movie", "tv"],
     tvTypes: ["Movie", "TvSeries", "Anime"],
@@ -889,7 +889,21 @@ async function safeTextFetch(url, options) {
     }, opts.timeoutMs || 4500);
     if (!res || !res.ok || res.status === 0) return null;
     var text = await res.text();
-    return { text: text, url: res.url || url };
+    var cookie = "";
+    try {
+      if (res.headers && typeof res.headers.getSetCookie === "function") {
+        var sc = res.headers.getSetCookie();
+        if (Array.isArray(sc) && sc.length) {
+          cookie = sc.map(function (c) { return String(c || "").split(";")[0]; }).filter(Boolean).join("; ");
+        }
+      } else if (res.headers && typeof res.headers.get === "function") {
+        var rawSc = res.headers.get("set-cookie");
+        if (rawSc) {
+          cookie = String(rawSc).split(/,(?=[^;,=\\s]+=)/).map(function (c) { return c.split(";")[0].trim(); }).filter(Boolean).join("; ");
+        }
+      }
+    } catch (ce) {}
+    return { text: text, url: res.url || url, cookie: cookie };
   } catch (e) {
     return null;
   }
@@ -1576,6 +1590,25 @@ async function getStreams(tmdbId, mediaType, season, episode) {
     // TV episode: use the exact URL scraped at sync time, else find the episode link on the series page
     if (String(mediaType || "").toLowerCase() !== "movie" && episode != null && !episodeResolved) {
       var epUrl = findEpisodeUrl(html, finalPageUrl, season, episode);
+      // 1-hop season page lookup (e.g. Animerco /animes/... -> /seasons/...-season-1/ -> /episodes/...)
+      if (!epUrl) {
+        var seasonLinks = [];
+        var sRe = /href=["'](https?:\\/\\/[^"'#]+\\/seasons\\/[^"'#]+)["']/gi;
+        var sm;
+        while ((sm = sRe.exec(html)) !== null) {
+          if (seasonLinks.indexOf(sm[1]) === -1) seasonLinks.push(sm[1]);
+        }
+        if (seasonLinks.length > 0) {
+          var sNum = season != null ? String(season) : "1";
+          var pickedSeason = seasonLinks.find(function (u) { return new RegExp("(?:season|s)[\\\\-_]?" + sNum + "(?:\\\\b|\\\\/|$)", "i").test(u); })
+            || seasonLinks.find(function (u) { return /season/i.test(u); })
+            || seasonLinks[0];
+          var sRes = await safeTextFetch(pickedSeason, { headers: { Referer: finalPageUrl } });
+          if (sRes && sRes.text) {
+            epUrl = findEpisodeUrl(sRes.text, sRes.url || pickedSeason, season, episode);
+          }
+        }
+      }
       if (epUrl) {
         var epRes = await safeTextFetch(epUrl, { headers: { Referer: finalPageUrl } });
         if (epRes && epRes.text) {
@@ -1588,9 +1621,42 @@ async function getStreams(tmdbId, mediaType, season, episode) {
       }
     }
 
+    // DooPlay / Animerco player_ajax server resolver
+    var dtSecM = html.match(/var\\s+dtAjax\\s*=\\s*\\{[^}]*["']security["']\\s*:\\s*["']([^"']+)["']/i);
+    if (dtSecM) {
+      var dpOriginM = String(finalPageUrl || "").match(/^(https?:\\/\\/[^/?#]+)/i);
+      var dpOrigin = dpOriginM ? dpOriginM[1] : mainUrl;
+      var dpRe = /data-type=["']([^"']+)["'][^>]*data-post=["'](\\d+)["'][^>]*data-nume=["'](\\d+)["']/gi;
+      var dpItems = [];
+      var dpm;
+      while ((dpm = dpRe.exec(html)) !== null && dpItems.length < 5) {
+        dpItems.push({ type: dpm[1], post: dpm[2], nume: dpm[3] });
+      }
+      if (dpItems.length > 0) {
+        var dpEmbeds = await Promise.all(dpItems.map(async function (it) {
+          var pj = await safeJsonFetch(dpOrigin + "/wp-admin/admin-ajax.php", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/x-www-form-urlencoded",
+              "X-Requested-With": "XMLHttpRequest",
+              "Referer": finalPageUrl,
+              "Origin": dpOrigin
+            },
+            body: "action=player_ajax&post=" + encodeURIComponent(it.post) + "&nume=" + encodeURIComponent(it.nume) + "&type=" + encodeURIComponent(it.type) + "&security=" + encodeURIComponent(dtSecM[1]),
+            timeoutMs: 3200
+          });
+          return (pj && pj.embed_url) ? ('<iframe src="' + String(pj.embed_url).replace(/\\\\\\//g, "/") + '"></iframe>') : "";
+        }));
+        var dpJoined = dpEmbeds.filter(Boolean).join("\\n");
+        if (dpJoined) html = dpJoined + "\\n" + html;
+      }
+    }
+
     // Check if there is an intermediate watch link (e.g. a.watch_player, a.xtgo, .../watch/, ...//watch, /watch/?id=...)
     var pageOriginM = String(finalPageUrl || "").match(/^(https?:\\/\\/[^/?#]+)/i);
     var pageOrigin = pageOriginM ? pageOriginM[1] : mainUrl;
+    var watchCookie = pageRes.cookie || "";
+    var watchUrlUsed = finalPageUrl;
     var watchBtnMatch = html.match(/<a[^>]*href=["']([^"']+)["'][^>]*class=["'][^"']*(?:watch_player|xtgo|link-show)[^"']*["']|<a[^>]*class=["'][^"']*(?:watch_player|xtgo|link-show)[^"']*["'][^>]*href=["']([^"']+)["']|<a[^>]*href=["'](https?:\\/\\/[^"'/?#]+(?:\\/[^"'?#]+\\/+watch(?:\\/[^"'#]*)?|\\/watch\\/[^"'?#]+))["']|<a[^>]*href=["'](\\/watch\\/?\\?[^"'#]+)["']/i);
     if (watchBtnMatch) {
       var rawWatchUrl = watchBtnMatch[1] || watchBtnMatch[2] || watchBtnMatch[3] || watchBtnMatch[4];
@@ -1601,9 +1667,51 @@ async function getStreams(tmdbId, mediaType, season, episode) {
           var wRes = await safeTextFetch(wUrl, { headers: { Referer: finalPageUrl } });
           if (wRes && wRes.text) {
             html = wRes.text + "\\n" + html;
+            watchUrlUsed = wRes.url || wUrl;
+            if (wRes.cookie) watchCookie = wRes.cookie;
           }
         }
       }
+    }
+
+    // Shahid4u /watch/resolve AJAX server resolver
+    var keyM = html.match(/watchResolveKey\\s*=\\s*["']([^"']+)["']/);
+    var csrfM = html.match(/csrfToken\\s*=\\s*["']([^"']+)["']/);
+    var rUrlM = html.match(/resolveUrl\\s*=\\s*["']([^"']+)["']/);
+    var srvsM = html.match(/const\\s+servers\\s*=\\s*(\\[[\\s\\S]*?\\]);/);
+    if (keyM && csrfM && rUrlM && srvsM) {
+      try {
+        var srvList = JSON.parse(srvsM[1]);
+        var rEndpoint = rUrlM[1].replace(/\\\\\\//g, "/");
+        var rOriginM = String(watchUrlUsed || "").match(/^(https?:\\/\\/[^/?#]+)/i);
+        var rOrigin = rOriginM ? rOriginM[1] : pageOrigin;
+        var resolvedParts = await Promise.all(srvList.slice(0, 4).map(async function (srv) {
+          if (!srv || !srv.resolve_token) return "";
+          var rHdrs = {
+            "Accept": "application/json",
+            "Content-Type": "application/json",
+            "X-CSRF-TOKEN": csrfM[1],
+            "X-Requested-With": "XMLHttpRequest",
+            "Referer": watchUrlUsed,
+            "Origin": rOrigin
+          };
+          if (watchCookie) rHdrs["Cookie"] = watchCookie;
+          var rJson = await safeJsonFetch(rEndpoint, {
+            method: "POST",
+            headers: rHdrs,
+            body: JSON.stringify({ key: keyM[1], token: srv.resolve_token }),
+            timeoutMs: 3200
+          });
+          if (!rJson || !rJson.url) return "";
+          var mUrl = fixUrl(rJson.url, rOrigin);
+          var mHdrs = { Referer: watchUrlUsed };
+          if (watchCookie) mHdrs["Cookie"] = watchCookie;
+          var mRes = await safeTextFetch(mUrl, { headers: mHdrs, timeoutMs: 3200 });
+          return (mRes && mRes.text) ? mRes.text : "";
+        }));
+        var joinedResolved = resolvedParts.filter(Boolean).join("\\n");
+        if (joinedResolved) html = joinedResolved + "\\n" + html;
+      } catch (se) {}
     }
 
     var extracted = await extractMediaFromHtml(html, finalPageUrl, mainUrl);

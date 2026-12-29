@@ -7,8 +7,8 @@
  * - NuvioMobile (QuickJS 1.0.15)
  */
 
-var DEFAULT_MAIN_URL = "https://eva.animerco.org";
-var FALLBACK_URLS = ["https://jet.animerco.org"];
+var DEFAULT_MAIN_URL = "https://jet.animerco.org";
+var FALLBACK_URLS = ["https://eva.animerco.org"];
 var DOMAIN_CACHE = null;
 var DOMAIN_PROBED = false;
 var TARGET_INFO_CACHE = {};
@@ -1090,6 +1090,25 @@ async function getStreams(tmdbId, mediaType, season, episode) {
     // TV episode: use the exact URL scraped at sync time, else find the episode link on the series page
     if (String(mediaType || "").toLowerCase() !== "movie" && episode != null && !episodeResolved) {
       var epUrl = findEpisodeUrl(html, finalPageUrl, season, episode);
+      // 1-hop season page lookup (e.g. Animerco /animes/... -> /seasons/...-season-1/ -> /episodes/...)
+      if (!epUrl) {
+        var seasonLinks = [];
+        var sRe = /href=["'](https?:\/\/[^"'#]+\/seasons\/[^"'#]+)["']/gi;
+        var sm;
+        while ((sm = sRe.exec(html)) !== null) {
+          if (seasonLinks.indexOf(sm[1]) === -1) seasonLinks.push(sm[1]);
+        }
+        if (seasonLinks.length > 0) {
+          var sNum = season != null ? String(season) : "1";
+          var pickedSeason = seasonLinks.find(function (u) { return new RegExp("(?:season|s)[\\-_]?" + sNum + "(?:\\b|\\/|$)", "i").test(u); })
+            || seasonLinks.find(function (u) { return /season/i.test(u); })
+            || seasonLinks[0];
+          var sRes = await safeTextFetch(pickedSeason, { headers: { Referer: finalPageUrl } });
+          if (sRes && sRes.text) {
+            epUrl = findEpisodeUrl(sRes.text, sRes.url || pickedSeason, season, episode);
+          }
+        }
+      }
       if (epUrl) {
         var epRes = await safeTextFetch(epUrl, { headers: { Referer: finalPageUrl } });
         if (epRes && epRes.text) {
@@ -1099,6 +1118,37 @@ async function getStreams(tmdbId, mediaType, season, episode) {
       } else if (!urlIsEpisode(finalPageUrl, episode)) {
         // The requested episode was not found: never return the series page's links (wrong episode).
         return [];
+      }
+    }
+
+    // DooPlay / Animerco player_ajax server resolver
+    var dtSecM = html.match(/var\s+dtAjax\s*=\s*\{[^}]*["']security["']\s*:\s*["']([^"']+)["']/i);
+    if (dtSecM) {
+      var dpOriginM = String(finalPageUrl || "").match(/^(https?:\/\/[^/?#]+)/i);
+      var dpOrigin = dpOriginM ? dpOriginM[1] : mainUrl;
+      var dpRe = /data-type=["']([^"']+)["'][^>]*data-post=["'](\d+)["'][^>]*data-nume=["'](\d+)["']/gi;
+      var dpItems = [];
+      var dpm;
+      while ((dpm = dpRe.exec(html)) !== null && dpItems.length < 5) {
+        dpItems.push({ type: dpm[1], post: dpm[2], nume: dpm[3] });
+      }
+      if (dpItems.length > 0) {
+        var dpEmbeds = await Promise.all(dpItems.map(async function (it) {
+          var pj = await safeJsonFetch(dpOrigin + "/wp-admin/admin-ajax.php", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/x-www-form-urlencoded",
+              "X-Requested-With": "XMLHttpRequest",
+              "Referer": finalPageUrl,
+              "Origin": dpOrigin
+            },
+            body: "action=player_ajax&post=" + encodeURIComponent(it.post) + "&nume=" + encodeURIComponent(it.nume) + "&type=" + encodeURIComponent(it.type) + "&security=" + encodeURIComponent(dtSecM[1]),
+            timeoutMs: 3200
+          });
+          return (pj && pj.embed_url) ? ('<iframe src="' + String(pj.embed_url).replace(/\\\//g, "/") + '"></iframe>') : "";
+        }));
+        var dpJoined = dpEmbeds.filter(Boolean).join("\n");
+        if (dpJoined) html = dpJoined + "\n" + html;
       }
     }
 

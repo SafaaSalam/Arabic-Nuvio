@@ -7,8 +7,8 @@
  * - NuvioMobile (QuickJS 1.0.15)
  */
 
-var DEFAULT_MAIN_URL = "https://w1.anime4up.rest";
-var FALLBACK_URLS = ["https://4k.qqv2tio.shop","https://4f.pnsd77v.shop"];
+var DEFAULT_MAIN_URL = "https://animee4up.com";
+var FALLBACK_URLS = ["https://w1.anime4up.rest","https://4k.qqv2tio.shop","https://4f.pnsd77v.shop"];
 var DOMAIN_CACHE = null;
 var DOMAIN_PROBED = false;
 var TARGET_INFO_CACHE = {};

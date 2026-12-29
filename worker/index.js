@@ -2208,10 +2208,11 @@ async function searchOtherCatalogSources({ imdbId, titles, year, type, season, e
 const MYSEED_LIVE_SITE = { id: "myseed", label: "MYSEED", domains: ["https://myseed.sbs", "https://m.myseed.tv"], search: "/find/?word={q}" };
 
 const LIVE_DIRECT_SITES = [
-  { id: "qdrama", label: "QDRAMA", domains: ["https://hd.q-drama.com", "https://w3.q-drama.com"], search: "/search.php?keywords={q}" },
+  { id: "qdrama", label: "QDRAMA", domains: ["https://w4.q-drama.com", "https://hd.q-drama.com", "https://w3.q-drama.com"], search: "/search.php?keywords={q}" },
   { id: "akwam", label: "AKWAM", domains: ["https://akwam.ss"], search: "/search?q={q}" },
   { id: "3isk", label: "3ISK", domains: ["https://3shq.net", "https://3iskk.xyz"], search: "/?s={q}" },
-  { id: "krmzy", label: "KRMZY", domains: ["https://krmzy.cam", "https://krmzy.org"], search: "/?s={q}" },
+  { id: "krmzy", label: "KRMZY", domains: ["https://krmzi.org", "https://krmzy.cam", "https://krmzy.org"], search: "/?s={q}" },
+  { id: "eseek", label: "ESEEK", domains: ["https://qeseh.net"], search: "/?s={q}" },
   { id: "aia2tv", label: "ASIA2TV", domains: ["https://ww2.asia2tv.pw"], search: "/?s={q}" },
   { id: "anime4up", label: "ANIME4UP", domains: ["https://animee4up.com", "https://w1.anime4up.rest"], search: "/?search_param=animes&s={q}" },
   { id: "animerco", label: "ANIMERCO", domains: ["https://jet.animerco.org", "https://eva.animerco.org"], search: "/?s={q}" },
@@ -2219,8 +2220,21 @@ const LIVE_DIRECT_SITES = [
   { id: "shooflive", label: "SHOOFLIVE", domains: ["https://shooflive.watch"], search: "/?s={q}" },
 ];
 
+// Order titles with Arabic first for Arabic CMS sites so non-English shows
+// (Turkish, Korean, Japanese) are not truncated before their Arabic title is searched.
+function orderArabicFirstTitles(titles, maxCount = 3) {
+  const unique = collectUniqueTitles(titles);
+  const ar = [];
+  const other = [];
+  for (const t of unique) {
+    if (/[\u0600-\u06FF]/.test(t)) ar.push(t);
+    else other.push(t);
+  }
+  return [...ar, ...other].slice(0, maxCount);
+}
+
 async function resolveSingleLiveArabicSite(site, { titles, year, type, season, episode, onProviderResult }) {
-  const queries = collectUniqueTitles(titles).slice(0, 2);
+  const queries = orderArabicFirstTitles(titles, 3);
   if (queries.length === 0) return [];
   try {
     let targetUrl = null;
@@ -2361,7 +2375,7 @@ function findBestLiveSearchLink(html, baseOrigin, titles, year, type) {
 }
 
 async function searchLiveArabicSites({ titles, year, type, season, episode, excludeProvider, deadProviders, onProviderResult }) {
-  const queries = collectUniqueTitles(titles).slice(0, 2);
+  const queries = orderArabicFirstTitles(titles, 3);
   if (queries.length === 0) return [];
   const sites = LIVE_DIRECT_SITES.filter((s) =>
     (!excludeProvider || s.id !== excludeProvider) &&

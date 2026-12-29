@@ -85,14 +85,23 @@ var MYSEED_SITE = { label: "MySeed", domains: ["https://myseed.sbs", "https://m.
 
 // Additional direct Arabic CMS sites searched in parallel alongside Cinemana, CEE, MySeed, VixSrc, EgyBeest, Akwam, RamoFlix & Worker
 var DIRECT_CMS_SITES = [
-  { label: "QDrama", domains: ["https://hd.q-drama.com", "https://w3.q-drama.com"], search: "/search.php?keywords={q}", prio: 86 },
+  { label: "QDrama", domains: ["https://w4.q-drama.com", "https://hd.q-drama.com", "https://w3.q-drama.com"], search: "/search.php?keywords={q}", prio: 86 },
   { label: "3isk", domains: ["https://3shq.net", "https://3iskk.xyz"], search: "/?s={q}", prio: 85 },
-  { label: "Krmzy", domains: ["https://krmzy.cam", "https://krmzy.org"], search: "/?s={q}", prio: 82 },
+  { label: "Krmzy", domains: ["https://krmzi.org", "https://krmzy.cam", "https://krmzy.org"], search: "/?s={q}", prio: 82 },
+  { label: "Eseek", domains: ["https://qeseh.net"], search: "/?s={q}", prio: 82 },
   { label: "Asia2TV", domains: ["https://ww2.asia2tv.pw"], search: "/?s={q}", prio: 80 },
   { label: "Anime4Up", domains: ["https://animee4up.com", "https://w1.anime4up.rest"], search: "/?search_param=animes&s={q}", prio: 79 },
   { label: "Animerco", domains: ["https://jet.animerco.org", "https://eva.animerco.org"], search: "/?s={q}", prio: 79 },
   { label: "EgySeed", domains: ["https://egyseed.org"], search: "/?s={q}", prio: 84 },
   { label: "ShoofLive", domains: ["https://shooflive.watch"], search: "/?s={q}", prio: 85 }
+];
+
+// Fast fallback sites queried automatically only if Tier 1 + Worker + VixSrc return 0 streams
+var ZERO_RESULT_FALLBACK_SITES = [
+  { label: "3isk", domains: ["https://3shq.net", "https://3iskk.xyz"], search: "/?s={q}", prio: 85 },
+  { label: "Krmzy", domains: ["https://krmzi.org", "https://krmzy.cam"], search: "/?s={q}", prio: 82 },
+  { label: "Eseek", domains: ["https://qeseh.net"], search: "/?s={q}", prio: 82 },
+  MYSEED_SITE
 ];
 
 function getSettings() {
@@ -1294,7 +1303,14 @@ async function resolveVixSrc(tmdbId, parsed) {
 // Searches multiple title variants (English, original, Arabic) across candidate domains in parallel
 // so titles opened externally via IMDb/TMDB never miss Arabic-indexed sites.
 async function searchVariantTarget(domains, pathTemplate, metaInfo, parsed, linkFinder, timeoutMs) {
-  var titles = (metaInfo && Array.isArray(metaInfo.titles)) ? metaInfo.titles.slice(0, 3) : [];
+  var rawTitles = (metaInfo && Array.isArray(metaInfo.titles)) ? metaInfo.titles : [];
+  var arTitles = [];
+  var otherTitles = [];
+  for (var ti = 0; ti < rawTitles.length; ti++) {
+    if (/[\u0600-\u06FF]/.test(rawTitles[ti])) arTitles.push(rawTitles[ti]);
+    else otherTitles.push(rawTitles[ti]);
+  }
+  var titles = arTitles.concat(otherTitles).slice(0, 3);
   if (titles.length === 0) return null;
   var tries = await Promise.all(titles.map(function (q) {
     var urls = domains.map(function (d) {
@@ -1783,7 +1799,7 @@ async function getStreams(tmdbId, mediaType, season, episode, options) {
     // ZERO-WATERFALL TRACK B (t = 0ms): Fetch English + Arabic TMDB metadata, query Cinemana, CEE, and MySeed FIRST,
     // then scan ALL remaining providers to completion without dropping any source!
     tasks.push(
-      resolveTmdbMetadata(parsed).then(function (metaInfo) {
+      resolveTmdbMetadata(parsed).then(async function (metaInfo) {
         var fanout = [];
         // Tier 1 (highest priority): Cinemana, CEE, MySeed queried first
         if (parsed.baseId.indexOf("cine_") !== 0 && parsed.baseId.indexOf("cee_") !== 0 && (metaInfo.imdbId || metaInfo.titles.length > 0)) {
@@ -1816,13 +1832,29 @@ async function getStreams(tmdbId, mediaType, season, episode, options) {
             }
           }
         }
-        return awaitAllWithSoftDeadline(fanout, { softMs: 6500, graceMs: 1200, hardMs: 10000 });
+        var fanoutResult = await awaitAllWithSoftDeadline(fanout, { softMs: 6500, graceMs: 1200, hardMs: 10000 });
+        // If Tier 1 + Worker + VixSrc returned 0 streams (e.g. Turkish/Arabic drama not in
+        // Cinemana/CEE or Worker IP blocked), run a targeted fallback on 3isk/Krmzy/Eseek/MySeed.
+        if (!directCmsEnabled && fanoutResult.length === 0 && emittedList.length === 0 && HAS_TIMERS && metaInfo.titles.length > 0) {
+          var fbTasks = [];
+          for (var fbi = 0; fbi < ZERO_RESULT_FALLBACK_SITES.length; fbi++) {
+            var fbSite = ZERO_RESULT_FALLBACK_SITES[fbi];
+            var fbId = fbSite.label.toLowerCase();
+            if (!isDead(fbId)) {
+              fbTasks.push(track(fbId, resolveGenericArabicSite(fbSite, parsed, metaInfo)));
+            }
+          }
+          if (fbTasks.length > 0) {
+            var fbRes = await awaitAllWithSoftDeadline(fbTasks, { softMs: 5500, graceMs: 1000, hardMs: 8500 });
+            fanoutResult = fanoutResult.concat(fbRes);
+          }
+        }
+        return fanoutResult;
       })
     );
 
-    // Wait for the outer metadata+fanout task to finish (capped at 12s) so a single fast
-    // task like VixSrc cannot cut off Cinemana/CEE/Worker before fanout returns.
-    var all = await awaitAllWithin(tasks, 12000);
+    // Wait for the outer metadata+fanout task to finish (capped at 16s to allow zero-result fallback)
+    var all = await awaitAllWithin(tasks, 16000);
     function buildSortedStreams(items) {
       var seen = {};
       var deduped = [];

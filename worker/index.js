@@ -1826,9 +1826,16 @@ async function loadCatalogMetasForSearch(type, dataBase) {
   return prepared;
 }
 
+const SEARCH_QUERY_MEM_CACHE = new Map();
+
 async function handleSearch(type, query, dataBase, workerOrigin) {
   const normQ = normalizeSearch(query);
   if (!normQ) return jsonResponse({ metas: [] }, 200, 60);
+  const qCacheKey = `${type}:${normQ}`;
+  const qHit = SEARCH_QUERY_MEM_CACHE.get(qCacheKey);
+  if (qHit && Date.now() - qHit.t < 180000) {
+    return jsonResponse({ metas: qHit.metas }, 200, 180);
+  }
   const cleanQ = normalizeSearch(cleanTitleVariant(query)) || normQ;
   const tokens = normQ.split(/\s+/).filter((t) => t.length >= 2);
   const items = await loadCatalogMetasForSearch(type, dataBase);
@@ -1836,15 +1843,16 @@ async function handleSearch(type, query, dataBase, workerOrigin) {
   const rawLowerQ = String(query || "").trim().toLowerCase();
   const hasArabicQ = /[\u0600-\u06FF]/.test(rawLowerQ);
   const scored = [];
+  let titleHits = 0;
   const paddedQ = ` ${normQ} `;
   for (const m of items) {
     // Cheap pre-filter for ASCII queries; normalize Arabic items lazily so hamza/tashkeel variants still match
     if (m._norm === null) {
       if (!hasArabicQ) {
         const hasRaw = m._lower.includes(rawLowerQ) || m._lower.includes(normQ) || (tokens.length > 0 && tokens.some((t) => m._lower.includes(t)));
-        const hasDesc = m.description && m.description.toLowerCase().includes(rawLowerQ);
+        const hasDesc = titleHits < 25 && m.description && m.description.toLowerCase().includes(rawLowerQ);
         if (!hasRaw && !hasDesc) continue;
-      } else if (!/[\u0600-\u06FF]/.test(m._lower) && !(m.description && /[\u0600-\u06FF]/.test(m.description))) {
+      } else if (!/[\u0600-\u06FF]/.test(m._lower) && !(titleHits < 25 && m.description && /[\u0600-\u06FF]/.test(m.description))) {
         continue;
       }
       ensureItemNormalized(m);
@@ -1863,15 +1871,21 @@ async function handleSearch(type, query, dataBase, workerOrigin) {
       score = 600;
     } else if (tokens.length > 0 && tokens.every((t) => titleNorm.includes(t))) {
       score = 300 + tokens.length * 15;
-    } else if (m.description && normalizeSearch(m.description).includes(normQ)) {
+    } else if (titleHits < 25 && m.description && (!hasArabicQ ? m.description.toLowerCase().includes(rawLowerQ) : /[\u0600-\u06FF]/.test(m.description)) && normalizeSearch(m.description).includes(normQ)) {
       score = 50;
     }
     if (score > 0) {
+      if (score >= 300) titleHits++;
       scored.push({ score, meta: m });
     }
   }
   scored.sort((a, b) => b.score - a.score);
-  return jsonResponse({ metas: scored.slice(0, 50).map((x) => rewriteMetaPosters(toPublicMeta(x.meta), workerOrigin)) }, 200, 120);
+  const publicMetas = scored.slice(0, 50).map((x) => rewriteMetaPosters(toPublicMeta(x.meta), workerOrigin));
+  SEARCH_QUERY_MEM_CACHE.set(qCacheKey, { t: Date.now(), metas: publicMetas });
+  if (SEARCH_QUERY_MEM_CACHE.size > 250) {
+    SEARCH_QUERY_MEM_CACHE.delete(SEARCH_QUERY_MEM_CACHE.keys().next().value);
+  }
+  return jsonResponse({ metas: publicMetas }, 200, 180);
 }
 
 async function probeStreamPlayable(stream, isLive = false) {
@@ -1879,7 +1893,7 @@ async function probeStreamPlayable(stream, isLive = false) {
   if (stream._verified) return { ok: true, verified: true };
   if (isJunkMediaUrl(stream.url)) return { ok: false, verified: false };
   const reqHeaders = sanitizeHeaderMap((stream.behaviorHints && stream.behaviorHints.proxyHeaders && stream.behaviorHints.proxyHeaders.request) || { "User-Agent": UA });
-  const probeTimeout = isLive ? 850 : 1400;
+  const probeTimeout = isLive ? 500 : 1100;
   try {
     let res = await fetchWithTimeout(stream.url, { method: "HEAD", headers: reqHeaders, redirect: "follow" }, probeTimeout, true);
     if (res.status === 405 || res.status === 501) {
@@ -1965,9 +1979,10 @@ async function getAllSearchCatalogs(type, dataBase) {
 
 async function filterPlayableStreams(streams, isLive = false) {
   if (!Array.isArray(streams) || streams.length === 0) return [];
-  // Probe top 3 streams using reserved slots (38..45) so total subrequests stay under Cloudflare's 50 limit
-  const toProbe = streams.slice(0, 3);
-  const tail = streams.slice(toProbe.length, 20);
+  // Probe top 3 streams in parallel (500ms cap on live) to reject HTML error pages without adding sequential delay
+  const cleanList = streams.filter((s) => s && s.url && !isJunkMediaUrl(s.url));
+  const toProbe = cleanList.slice(0, 3);
+  const tail = cleanList.slice(toProbe.length, 20);
   if (toProbe.length === 0) return tail;
   const checks = await Promise.all(
     toProbe.map(async (s) => {
@@ -2202,7 +2217,7 @@ async function searchOtherCatalogSources({ imdbId, titles, year, type, season, e
     }
   });
 
-  return dedupeStreams(await awaitAllWithin(tasks, 9000));
+  return dedupeStreams(await awaitAllWithin(tasks, 6500));
 }
 
 const MYSEED_LIVE_SITE = { id: "myseed", label: "MYSEED", domains: ["https://myseed.sbs", "https://m.myseed.tv"], search: "/find/?word={q}" };
@@ -2234,24 +2249,39 @@ function orderArabicFirstTitles(titles, maxCount = 3) {
 }
 
 async function resolveSingleLiveArabicSite(site, { titles, year, type, season, episode, onProviderResult }) {
-  const queries = orderArabicFirstTitles(titles, 3);
+  const queries = orderArabicFirstTitles(titles, 2);
   if (queries.length === 0) return [];
   try {
     let targetUrl = null;
-    const minBudget = site.id === "myseed" ? 2 : 6;
+    const minBudget = site.id === "myseed" ? 2 : 8;
     for (const domain of site.domains) {
       if (isHostCircuitOpen(domain) || !hasSubrequestBudget(minBudget)) continue;
-      let domainResponded = false;
-      for (const q of queries) {
-        if (!hasSubrequestBudget(minBudget)) break;
-        const sr = await fetchTextSafe(`${domain}${site.search.replace("{q}", encodeURIComponent(q))}`, `${domain}/`, 4500);
-        if (!sr || !sr.text) continue;
-        domainResponded = true;
-        const origin = new URL(sr.url || domain).origin;
-        targetUrl = findBestLiveSearchLink(sr.text, origin, titles, year, type);
-        if (targetUrl) break;
+      if (site.id === "myseed" && queries.length > 1) {
+        // Tier 1 MySeed: race Arabic + English/original in parallel
+        const hits = await Promise.all(queries.map(async (q) => {
+          if (!hasSubrequestBudget(minBudget)) return { responded: false, url: null };
+          const sr = await fetchTextSafe(`${domain}${site.search.replace("{q}", encodeURIComponent(q))}`, `${domain}/`, 3000);
+          if (!sr || !sr.text) return { responded: false, url: null };
+          const origin = new URL(sr.url || domain).origin;
+          return { responded: true, url: findBestLiveSearchLink(sr.text, origin, titles, year, type) };
+        }));
+        const found = hits.find((h) => h && h.url);
+        if (found) { targetUrl = found.url; break; }
+        if (hits.some((h) => h && h.responded)) break;
+      } else {
+        // Tier 2 sites: search top-priority title (Arabic-first) first; only spend a 2nd subrequest if budget allows
+        let domainResponded = false;
+        for (let qi = 0; qi < queries.length; qi++) {
+          if (!hasSubrequestBudget(qi === 0 ? minBudget : 14)) break;
+          const sr = await fetchTextSafe(`${domain}${site.search.replace("{q}", encodeURIComponent(queries[qi]))}`, `${domain}/`, 3000);
+          if (!sr || !sr.text) continue;
+          domainResponded = true;
+          const origin = new URL(sr.url || domain).origin;
+          targetUrl = findBestLiveSearchLink(sr.text, origin, titles, year, type);
+          if (targetUrl) break;
+        }
+        if (targetUrl || domainResponded) break;
       }
-      if (targetUrl || domainResponded) break;
     }
     if (!targetUrl) return [];
     if (type === "series" && episode != null) {
@@ -2387,7 +2417,7 @@ async function searchLiveArabicSites({ titles, year, type, season, episode, excl
     resolveSingleLiveArabicSite(site, { titles, year, type, season, episode, onProviderResult })
   );
 
-  return dedupeStreams(await awaitAllWithin(tasks, 9000));
+  return dedupeStreams(await awaitAllWithin(tasks, 6500));
 }
 
 let TMDB_API_KEY = "8265bd1679663a7ea12ac168da84d2e8";
@@ -2420,7 +2450,7 @@ async function resolveShabakatyStreams(baseUrl, labelPrefix, providerId, opts = 
       let bestScore = 59;
       const queryResults = await Promise.all(queries.map(async (q) => {
         const searchUrl = `${apiV2}/AdvancedSearch?level=0&videoTitle=${encodeURIComponent(q)}&staffTitle=${encodeURIComponent(q)}&year=${yearRange}&page=0&type=${searchType}&itemsPerPage=12`;
-        return { q, results: await fetchJsonCached(searchUrl, 180000, 3800) };
+        return { q, results: await fetchJsonCached(searchUrl, 180000, 1800) };
       }));
       for (const { q, results } of queryResults) {
         if (!Array.isArray(results)) continue;
@@ -2448,7 +2478,7 @@ async function resolveShabakatyStreams(baseUrl, labelPrefix, providerId, opts = 
 
     let videoNb = baseNb;
     if (!isMovie && opts.episode != null) {
-      const eps = await fetchJsonCached(`${apiV2}/videoSeason/id/${baseNb}`, 600000, 6500);
+      const eps = await fetchJsonCached(`${apiV2}/videoSeason/id/${baseNb}`, 600000, 2800);
       if (!Array.isArray(eps) || eps.length === 0) return [];
       const wantS = opts.season != null ? Number(opts.season) : 1;
       const wantE = Number(opts.episode);
@@ -2459,8 +2489,8 @@ async function resolveShabakatyStreams(baseUrl, labelPrefix, providerId, opts = 
     }
 
     const [files, trans] = await Promise.all([
-      fetchJsonSafe(`${apiV2}/transcoddedFiles/id/${videoNb}`, 7500),
-      fetchJsonSafe(`${apiV2}/translationFiles/id/${videoNb}`, 6000),
+      fetchJsonSafe(`${apiV2}/transcoddedFiles/id/${videoNb}`, 3200),
+      fetchJsonSafe(`${apiV2}/translationFiles/id/${videoNb}`, 2200),
     ]);
     if (!Array.isArray(files) || files.length === 0) return [];
 
@@ -2531,23 +2561,37 @@ async function resolveTmdbSearchInfo(imdbId, type) {
 
 async function resolveTmdbDetailsInfo(tmdbId, type) {
   const normType = type === "movie" ? "movie" : "tv";
-  const [detEn, detAr] = await Promise.all([
-    fetchJsonCached(`https://api.themoviedb.org/3/${normType}/${tmdbId}?api_key=${TMDB_API_KEY}&append_to_response=external_ids`, 1800000, 6000),
-    fetchJsonCached(`https://api.themoviedb.org/3/${normType}/${tmdbId}?api_key=${TMDB_API_KEY}&language=ar`, 1800000, 6000),
-  ]);
-  if (!detEn && !detAr) return null;
-  const d = detEn || detAr;
+  let d = await fetchJsonCached(
+    `https://api.themoviedb.org/3/${normType}/${tmdbId}?api_key=${TMDB_API_KEY}&append_to_response=external_ids,translations`,
+    1800000,
+    3500
+  );
+  let detAr = null;
+  if (!d) {
+    const [detEn, arRes] = await Promise.all([
+      fetchJsonCached(`https://api.themoviedb.org/3/${normType}/${tmdbId}?api_key=${TMDB_API_KEY}&append_to_response=external_ids`, 1800000, 3500),
+      fetchJsonCached(`https://api.themoviedb.org/3/${normType}/${tmdbId}?api_key=${TMDB_API_KEY}&language=ar`, 1800000, 3500),
+    ]);
+    d = detEn || arRes;
+    detAr = arRes;
+  }
+  if (!d) return null;
+  let arTitle = (detAr && (detAr.title || detAr.name)) || null;
+  if (!arTitle && d.translations && Array.isArray(d.translations.translations)) {
+    const arTr = d.translations.translations.find((t) => t && t.iso_639_1 === "ar" && t.data && (t.data.title || t.data.name));
+    if (arTr) arTitle = arTr.data.title || arTr.data.name;
+  }
   const rawDate = d.release_date || d.first_air_date || "";
   const titles = collectUniqueTitles(
-    detEn && (detEn.title || detEn.name),
-    detEn && (detEn.original_title || detEn.original_name),
-    detAr && (detAr.title || detAr.name)
+    d.title || d.name,
+    d.original_title || d.original_name,
+    arTitle
   );
   return {
-    imdbId: (detEn && detEn.external_ids && detEn.external_ids.imdb_id) || d.imdb_id || null,
+    imdbId: (d.external_ids && d.external_ids.imdb_id) || d.imdb_id || null,
     tmdbId: String(tmdbId),
-    originalTitle: (detEn && (detEn.original_title || detEn.original_name || detEn.title || detEn.name)) || null,
-    arabicTitle: (detAr && (detAr.title || detAr.name)) || null,
+    originalTitle: d.original_title || d.original_name || d.title || d.name || null,
+    arabicTitle: arTitle,
     titles,
     year: extractYear(rawDate) ? String(extractYear(rawDate)) : null,
   };
@@ -3161,9 +3205,10 @@ async function handleStreamInner(type, rawId, dataBase, respondAndCache, onProgr
     let done = false;
     let graceTimer = null;
     const isStreaming = typeof onProgress === "function";
-    const hardMs = isStreaming ? 11000 : 8500;
-    const graceMs = isStreaming ? 2400 : 1400;
-    const fastGraceMs = isStreaming ? 1200 : 600;
+    const hardMs = isStreaming ? 8500 : 6500;
+    const graceMs = isStreaming ? 1800 : 950;
+    const fastGraceMs = isStreaming ? 800 : 350;
+    const fastCount = isStreaming ? 6 : 4;
     let fastArmed = false;
     const countFound = () => buckets.cine.length + buckets.cee.length + buckets.myseed.length + buckets.catalog.length + buckets.vix.length + buckets.source.length;
     const finish = () => {
@@ -3180,7 +3225,7 @@ async function handleStreamInner(type, rawId, dataBase, respondAndCache, onProgr
         if (cnt > 0 && !graceTimer && !done) {
           graceTimer = setTimeout(finish, graceMs);
         }
-        if (cnt >= 6 && !fastArmed && !done) {
+        if (cnt >= fastCount && !fastArmed && !done) {
           fastArmed = true;
           if (graceTimer) clearTimeout(graceTimer);
           graceTimer = setTimeout(finish, fastGraceMs);

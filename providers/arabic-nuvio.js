@@ -26,6 +26,9 @@ var DEFAULT_TMDB_API_KEY = "8265bd1679663a7ea12ac168da84d2e8";
 var USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 
 var STREAM_CACHE = {};
+var META_CACHE = {};
+var SHABAKATY_NB_CACHE = {};
+var SHABAKATY_SEASON_CACHE = {};
 var DEAD_PROVIDERS_CACHE = { t: 0, map: {}, inFlight: false };
 var HOST_HEALTH = {}; // host -> { fails: number, openUntil: number }
 
@@ -57,25 +60,30 @@ function recordHostStatus(url, ok) {
 
 var IRAQ_ONLY_PROVIDERS = { cinemana: true, cee: true };
 
-// Non-blocking: returns cached dead-provider map immediately and refreshes in background
+// Non-blocking: returns cached dead-provider map immediately and refreshes asynchronously
+// after a brief delay so the first 500ms of sockets are 100% dedicated to stream resolution.
 function getDeadProvidersMapSync() {
   var now = Date.now();
   if (!DEAD_PROVIDERS_CACHE.inFlight && (!DEAD_PROVIDERS_CACHE.t || (now - DEAD_PROVIDERS_CACHE.t) >= 300000)) {
     DEAD_PROVIDERS_CACHE.inFlight = true;
-    safeJsonFetch(getWorkerBase() + "/status.json", { timeoutMs: 3000 }).then(function (data) {
-      var map = {};
-      if (data && Array.isArray(data.deadProviders)) {
-        for (var i = 0; i < data.deadProviders.length; i++) {
-          var id = String(data.deadProviders[i] || "").toLowerCase();
-          if (id && !IRAQ_ONLY_PROVIDERS[id]) map[id] = true;
+    var kick = function () {
+      safeJsonFetch(getWorkerBase() + "/status.json", { timeoutMs: 2500 }).then(function (data) {
+        var map = {};
+        if (data && Array.isArray(data.deadProviders)) {
+          for (var i = 0; i < data.deadProviders.length; i++) {
+            var id = String(data.deadProviders[i] || "").toLowerCase();
+            if (id && !IRAQ_ONLY_PROVIDERS[id]) map[id] = true;
+          }
         }
-      }
-      DEAD_PROVIDERS_CACHE.t = Date.now();
-      DEAD_PROVIDERS_CACHE.map = map;
-      DEAD_PROVIDERS_CACHE.inFlight = false;
-    }).catch(function () {
-      DEAD_PROVIDERS_CACHE.inFlight = false;
-    });
+        DEAD_PROVIDERS_CACHE.t = Date.now();
+        DEAD_PROVIDERS_CACHE.map = map;
+        DEAD_PROVIDERS_CACHE.inFlight = false;
+      }).catch(function () {
+        DEAD_PROVIDERS_CACHE.inFlight = false;
+      });
+    };
+    if (HAS_TIMERS) safeSetTimeout(kick, 1200);
+    else kick();
   }
   return DEAD_PROVIDERS_CACHE.map || {};
 }
@@ -849,6 +857,19 @@ function parseInputId(rawId, mediaType, season, episode) {
 
 async function resolveTmdbMetadata(parsed) {
   var key = getTmdbKey();
+  var id = parsed.baseId;
+  var epType = parsed.type === "movie" ? "movie" : "tv";
+  var metaCacheKey = epType + ":" + id;
+  var cachedMeta = META_CACHE[metaCacheKey];
+  if (cachedMeta && (Date.now() - cachedMeta.t) < 1800000) {
+    return cachedMeta.val;
+  }
+  var saveMeta = function (val) {
+    if (val && (val.imdbId || val.tmdbId || (val.titles && val.titles.length > 0))) {
+      META_CACHE[metaCacheKey] = { t: Date.now(), val: val };
+    }
+    return val;
+  };
   var out = { imdbId: null, tmdbId: null, originalTitle: null, arabicTitle: null, titles: [], year: null };
   var seenNorm = {};
   var addTitle = function (t) {
@@ -859,14 +880,12 @@ async function resolveTmdbMetadata(parsed) {
     seenNorm[nk] = true;
     out.titles.push(v);
   };
-  var id = parsed.baseId;
-  var epType = parsed.type === "movie" ? "movie" : "tv";
   var imdbM = id.match(/^(?:imdb:)?(tt\d+)$/i);
   if (imdbM) {
     out.imdbId = imdbM[1].toLowerCase();
     var pair = await Promise.all([
-      safeJsonFetch("https://api.themoviedb.org/3/find/" + encodeURIComponent(out.imdbId) + "?api_key=" + key + "&external_source=imdb_id", { timeoutMs: 4500 }),
-      safeJsonFetch("https://api.themoviedb.org/3/find/" + encodeURIComponent(out.imdbId) + "?api_key=" + key + "&external_source=imdb_id&language=ar", { timeoutMs: 4500 })
+      safeJsonFetch("https://api.themoviedb.org/3/find/" + encodeURIComponent(out.imdbId) + "?api_key=" + key + "&external_source=imdb_id", { timeoutMs: 3600 }),
+      safeJsonFetch("https://api.themoviedb.org/3/find/" + encodeURIComponent(out.imdbId) + "?api_key=" + key + "&external_source=imdb_id&language=ar", { timeoutMs: 3600 })
     ]);
     var listEn = pair[0] && (parsed.type === "movie" ? pair[0].movie_results : pair[0].tv_results);
     var listAr = pair[1] && (parsed.type === "movie" ? pair[1].movie_results : pair[1].tv_results);
@@ -886,14 +905,14 @@ async function resolveTmdbMetadata(parsed) {
       out.arabicTitle = hitAr.title || hitAr.name || null;
       addTitle(out.arabicTitle);
     }
-    return out;
+    return saveMeta(out);
   }
   var tvdbM = id.match(/^tvdb:(\d+)$/i);
   if (tvdbM) {
     var tvdbId = tvdbM[1];
     var tvdbPair = await Promise.all([
-      safeJsonFetch("https://api.themoviedb.org/3/find/" + encodeURIComponent(tvdbId) + "?api_key=" + key + "&external_source=tvdb_id", { timeoutMs: 4500 }),
-      safeJsonFetch("https://api.themoviedb.org/3/find/" + encodeURIComponent(tvdbId) + "?api_key=" + key + "&external_source=tvdb_id&language=ar", { timeoutMs: 4500 })
+      safeJsonFetch("https://api.themoviedb.org/3/find/" + encodeURIComponent(tvdbId) + "?api_key=" + key + "&external_source=tvdb_id", { timeoutMs: 3600 }),
+      safeJsonFetch("https://api.themoviedb.org/3/find/" + encodeURIComponent(tvdbId) + "?api_key=" + key + "&external_source=tvdb_id&language=ar", { timeoutMs: 3600 })
     ]);
     var tvdbEnList = tvdbPair[0] && (parsed.type === "movie" ? tvdbPair[0].movie_results : tvdbPair[0].tv_results);
     var tvdbArList = tvdbPair[1] && (parsed.type === "movie" ? tvdbPair[1].movie_results : tvdbPair[1].tv_results);
@@ -914,20 +933,19 @@ async function resolveTmdbMetadata(parsed) {
       addTitle(out.arabicTitle);
     }
     if (out.tmdbId) {
-      var tvdbExt = await safeJsonFetch("https://api.themoviedb.org/3/" + epType + "/" + out.tmdbId + "/external_ids?api_key=" + key, { timeoutMs: 3500 });
+      var tvdbExt = await safeJsonFetch("https://api.themoviedb.org/3/" + epType + "/" + out.tmdbId + "/external_ids?api_key=" + key, { timeoutMs: 3000 });
       if (tvdbExt && tvdbExt.imdb_id) out.imdbId = String(tvdbExt.imdb_id).toLowerCase();
     }
-    return out;
+    return saveMeta(out);
   }
   var tmdbM = id.match(/^(?:tmdb:|cinebymom_)?(\d+)$/i);
   if (tmdbM) {
     out.tmdbId = tmdbM[1];
-    var detPair = await Promise.all([
-      safeJsonFetch("https://api.themoviedb.org/3/" + epType + "/" + out.tmdbId + "?api_key=" + key + "&append_to_response=external_ids", { timeoutMs: 4500 }),
-      safeJsonFetch("https://api.themoviedb.org/3/" + epType + "/" + out.tmdbId + "?api_key=" + key + "&language=ar", { timeoutMs: 4500 })
-    ]);
-    var det = detPair[0];
-    var detAr = detPair[1];
+    // Single HTTP roundtrip returns English, Original, IMDb ID, AND Arabic translation together
+    var det = await safeJsonFetch(
+      "https://api.themoviedb.org/3/" + epType + "/" + out.tmdbId + "?api_key=" + key + "&append_to_response=external_ids,translations",
+      { timeoutMs: 3600 }
+    );
     if (det) {
       if (det.external_ids && det.external_ids.imdb_id) out.imdbId = det.external_ids.imdb_id;
       else if (det.imdb_id) out.imdbId = det.imdb_id;
@@ -937,12 +955,20 @@ async function resolveTmdbMetadata(parsed) {
       var rd2 = det.release_date || det.first_air_date || "";
       var ym2 = rd2.match(/^(\d{4})/);
       if (ym2) out.year = ym2[1];
+      if (det.translations && Array.isArray(det.translations.translations)) {
+        for (var tri = 0; tri < det.translations.translations.length; tri++) {
+          var tr = det.translations.translations[tri];
+          if (tr && tr.iso_639_1 === "ar" && tr.data) {
+            var arVal = tr.data.title || tr.data.name;
+            if (arVal && String(arVal).trim()) {
+              if (!out.arabicTitle) out.arabicTitle = String(arVal).trim();
+              addTitle(arVal);
+            }
+          }
+        }
+      }
     }
-    if (detAr) {
-      out.arabicTitle = detAr.title || detAr.name || null;
-      addTitle(out.arabicTitle);
-    }
-    return out;
+    return saveMeta(out);
   }
 
   // Custom Arabic catalog IDs (eseek_, 3isk_, alooy_, akwam_, myseed_, krmzy_, qdrama_, egybeest_, ...)
@@ -1012,7 +1038,7 @@ async function resolveTmdbMetadata(parsed) {
       } catch (te) {}
     }
   }
-  return out;
+  return saveMeta(out);
 }
 
 function levenshteinSimilarity(a, b) {
@@ -1174,6 +1200,10 @@ async function resolveShabakaty(baseUrl, sourceLabel, parsed, metaInfo, directNb
   try {
     var apiV2 = baseUrl.replace(/\/+$/, "") + "/api/android";
     var nb = directNb || null;
+    var nbCacheKey = !nb ? (baseUrl + ":" + parsed.type + ":" + (metaInfo.imdbId || metaInfo.tmdbId || (metaInfo.titles && metaInfo.titles[0]) || "")) : "";
+    if (!nb && nbCacheKey && SHABAKATY_NB_CACHE[nbCacheKey] && (Date.now() - SHABAKATY_NB_CACHE[nbCacheKey].t) < 1800000) {
+      nb = SHABAKATY_NB_CACHE[nbCacheKey].nb;
+    }
     if (!nb) {
       var kindFilter = parsed.type === "movie" ? "movies" : "series";
       var expectedKind = parsed.type === "movie" ? 1 : 2;
@@ -1185,29 +1215,17 @@ async function resolveShabakaty(baseUrl, sourceLabel, parsed, metaInfo, directNb
       if (queries.length === 0) return [];
 
       var curYear = new Date().getFullYear();
-      var searchRes = await Promise.all(queries.map(function (q) {
-        var enc = encodeURIComponent(q);
-        return safeJsonFetch(
-          apiV2 + "/AdvancedSearch?level=0&videoTitle=" + enc + "&staffTitle=" + enc + "&year=1900," + curYear + "&page=0&type=" + kindFilter + "&itemsPerPage=12",
-          { headers: { Referer: baseUrl + "/" }, timeoutMs: 3600 }
-        ).then(function (list) { return { query: q, list: list }; });
-      }));
-
-      var picked = null;
-      var bestScore = -999;
-      for (var si = 0; si < searchRes.length; si++) {
-        var qStr = searchRes[si].query;
-        var list = searchRes[si].list;
-        if (!Array.isArray(list)) continue;
+      var scoreList = function (list, qStr) {
+        var best = null;
+        var bestSc = -999;
+        if (!Array.isArray(list)) return { picked: null, score: -999 };
         for (var li = 0; li < list.length; li++) {
           var it = list[li];
           if (!it || !it.nb) continue;
           var itKind = parseInt(it.kind, 10);
           if (itKind && itKind !== expectedKind) continue;
           if (metaInfo.imdbId && String(it.imdbUrlRef || "").toLowerCase().indexOf(metaInfo.imdbId.toLowerCase()) !== -1) {
-            picked = it;
-            bestScore = 999;
-            break;
+            return { picked: it, score: 999 };
           }
           if (metaInfo.year && it.year && Math.abs(parseInt(it.year, 10) - parseInt(metaInfo.year, 10)) > 1) {
             continue;
@@ -1216,17 +1234,62 @@ async function resolveShabakaty(baseUrl, sourceLabel, parsed, metaInfo, directNb
           if (sc >= 75 && metaInfo.year && it.year && parseInt(it.year, 10) === parseInt(metaInfo.year, 10)) {
             sc += 25;
           }
-          if (sc > bestScore) { bestScore = sc; picked = it; }
+          if (sc > bestSc) { bestSc = sc; best = it; }
         }
-        if (bestScore === 999) break;
-      }
-      if (!picked || !picked.nb || bestScore < 75) return [];
-      nb = String(picked.nb);
+        return { picked: best, score: bestSc };
+      };
+
+      // Race search queries: resolve immediately as soon as ANY query gets an exact IMDb or >=95 match!
+      var winner = await new Promise(function (resolve) {
+        var pending = queries.length;
+        var settled = false;
+        var bestSoFar = { picked: null, score: -999 };
+        for (var i = 0; i < queries.length; i++) {
+          (function (q) {
+            var enc = encodeURIComponent(q);
+            safeJsonFetch(
+              apiV2 + "/AdvancedSearch?level=0&videoTitle=" + enc + "&staffTitle=" + enc + "&year=1900," + curYear + "&page=0&type=" + kindFilter + "&itemsPerPage=12",
+              { headers: { Referer: baseUrl + "/" }, timeoutMs: 3200 }
+            ).then(function (list) {
+              var res = scoreList(list, q);
+              if (res.score > bestSoFar.score) bestSoFar = res;
+              if (!settled && res.picked && res.score >= 95) {
+                settled = true;
+                resolve(res);
+                return;
+              }
+              pending--;
+              if (!settled && pending <= 0) {
+                settled = true;
+                resolve(bestSoFar);
+              }
+            }).catch(function () {
+              pending--;
+              if (!settled && pending <= 0) {
+                settled = true;
+                resolve(bestSoFar);
+              }
+            });
+          })(queries[i]);
+        }
+      });
+
+      if (!winner || !winner.picked || !winner.picked.nb || winner.score < 75) return [];
+      nb = String(winner.picked.nb);
+      if (nbCacheKey) SHABAKATY_NB_CACHE[nbCacheKey] = { t: Date.now(), nb: nb };
     }
 
     var videoNb = nb;
     if (parsed.type !== "movie" && parsed.episode != null) {
-      var eps = await safeJsonFetch(apiV2 + "/videoSeason/id/" + encodeURIComponent(nb), { headers: { Referer: baseUrl + "/" }, timeoutMs: 3200 });
+      var snCacheKey = baseUrl + ":" + nb;
+      var snHit = SHABAKATY_SEASON_CACHE[snCacheKey];
+      var eps = (snHit && (Date.now() - snHit.t) < 900000) ? snHit.eps : null;
+      if (!eps) {
+        eps = await safeJsonFetch(apiV2 + "/videoSeason/id/" + encodeURIComponent(nb), { headers: { Referer: baseUrl + "/" }, timeoutMs: 2800 });
+        if (Array.isArray(eps) && eps.length > 0) {
+          SHABAKATY_SEASON_CACHE[snCacheKey] = { t: Date.now(), eps: eps };
+        }
+      }
       if (!Array.isArray(eps) || eps.length === 0) return [];
       var wantS = Number(parsed.season || 1);
       var wantE = Number(parsed.episode);
@@ -1243,8 +1306,8 @@ async function resolveShabakaty(baseUrl, sourceLabel, parsed, metaInfo, directNb
     }
 
     var pair = await Promise.all([
-      safeJsonFetch(apiV2 + "/transcoddedFiles/id/" + encodeURIComponent(videoNb), { headers: { Referer: baseUrl + "/" }, timeoutMs: 3200 }),
-      safeJsonFetch(apiV2 + "/translationFiles/id/" + encodeURIComponent(videoNb), { headers: { Referer: baseUrl + "/" }, timeoutMs: 2800 })
+      safeJsonFetch(apiV2 + "/transcoddedFiles/id/" + encodeURIComponent(videoNb), { headers: { Referer: baseUrl + "/" }, timeoutMs: 2800 }),
+      safeJsonFetch(apiV2 + "/translationFiles/id/" + encodeURIComponent(videoNb), { headers: { Referer: baseUrl + "/" }, timeoutMs: 1600 })
     ]);
     var files = pair[0];
     var trans = pair[1];
@@ -1868,10 +1931,10 @@ async function getStreams(tmdbId, mediaType, season, episode, options) {
           }
         }
         return awaitAllWithSoftDeadline(fanout, {
-          graceMs: 1400,
-          fastCount: 8,
-          fastGraceMs: 450,
-          hardMs: 5200
+          graceMs: 850,
+          fastCount: 5,
+          fastGraceMs: 250,
+          hardMs: 4200
         }).then(function (fanoutResult) {
           // If Tier 1 + Worker + VixSrc returned 0 streams, run a lightweight fallback (max 8 requests)
           // on 3isk/Krmzy/Eseek/MySeed so non-Cinemana dramas still resolve quickly.
@@ -1886,10 +1949,10 @@ async function getStreams(tmdbId, mediaType, season, episode, options) {
             }
             if (fbTasks.length > 0) {
               return awaitAllWithSoftDeadline(fbTasks, {
-                graceMs: 800,
-                fastCount: 4,
-                fastGraceMs: 350,
-                hardMs: 4000
+                graceMs: 650,
+                fastCount: 3,
+                fastGraceMs: 250,
+                hardMs: 3600
               }).then(function (fbRes) {
                 return fanoutResult.concat(fbRes);
               });
@@ -1900,13 +1963,12 @@ async function getStreams(tmdbId, mediaType, season, episode, options) {
       })
     );
 
-    // Smart top-level deadline: returns fast once playable streams arrive from EITHER Track A or Track B
-    // (capped at 9.8s worst-case even when a title has 0 streams and triggers fallback).
+    // Smart top-level deadline: returns ultra-fast once playable streams arrive from EITHER Track A or Track B
     var all = await awaitAllWithSoftDeadline(tasks, {
-      graceMs: 1500,
-      fastCount: 8,
-      fastGraceMs: 450,
-      hardMs: 9800
+      graceMs: 950,
+      fastCount: 5,
+      fastGraceMs: 250,
+      hardMs: 8200
     });
     finished = true;
     function buildSortedStreams(items) {
@@ -1933,6 +1995,19 @@ async function getStreams(tmdbId, mediaType, season, episode, options) {
     if (finalStreams.length > 0) {
       STREAM_CACHE[cacheKey] = { t: Date.now(), streams: finalStreams };
     }
+    // Silently merge any late-finishing tasks into STREAM_CACHE for instant subsequent opens
+    Promise.all(tasks.map(function (tp) { return Promise.resolve(tp).catch(function () { return []; }); })).then(function (lateGroups) {
+      var mergedRaw = all.slice();
+      for (var lg = 0; lg < lateGroups.length; lg++) {
+        if (Array.isArray(lateGroups[lg])) {
+          for (var li = 0; li < lateGroups[lg].length; li++) mergedRaw.push(lateGroups[lg][li]);
+        }
+      }
+      var enriched = buildSortedStreams(mergedRaw);
+      if (enriched.length > finalStreams.length) {
+        STREAM_CACHE[cacheKey] = { t: Date.now(), streams: enriched };
+      }
+    }).catch(function () {});
     if (progressCb) {
       try { progressCb({ provider: "done", streams: [], allStreams: finalStreams, done: true }); } catch (e2) {}
     }

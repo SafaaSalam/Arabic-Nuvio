@@ -221,9 +221,9 @@
       "backfillDone": true,
       "lastOk": "2026-12-29"
     },
-    "alooy_turkish_series": {
+    "alooy_latest_series": {
       "provider": "alooytv",
-      "items": 53,
+      "items": 60,
       "reachable": true,
       "backfillDone": true,
       "lastOk": "2026-12-29"
@@ -235,9 +235,9 @@
       "backfillDone": true,
       "lastOk": "2026-12-29"
     },
-    "alooy_latest_series": {
+    "alooy_turkish_series": {
       "provider": "alooytv",
-      "items": 60,
+      "items": 53,
       "reachable": true,
       "backfillDone": true,
       "lastOk": "2026-12-29"
@@ -256,9 +256,16 @@
       "backfillDone": true,
       "lastOk": "2026-12-29"
     },
-    "eseek_series": {
-      "provider": "eseek",
-      "items": 18,
+    "akwam_latest_movies": {
+      "provider": "akwam",
+      "items": 5272,
+      "reachable": true,
+      "backfillDone": true,
+      "lastOk": "2026-12-29"
+    },
+    "akwam_arabic_series": {
+      "provider": "akwam",
+      "items": 1656,
       "reachable": true,
       "backfillDone": true,
       "lastOk": "2026-12-29"
@@ -270,16 +277,23 @@
       "backfillDone": true,
       "lastOk": "2026-12-29"
     },
-    "5tv_featured": {
-      "provider": "5tv",
-      "items": 330,
+    "eseek_series": {
+      "provider": "eseek",
+      "items": 18,
       "reachable": true,
       "backfillDone": true,
       "lastOk": "2026-12-29"
     },
-    "akwam_latest_movies": {
+    "akwam_arabic_movies": {
       "provider": "akwam",
-      "items": 5272,
+      "items": 1153,
+      "reachable": true,
+      "backfillDone": true,
+      "lastOk": "2026-12-29"
+    },
+    "5tv_featured": {
+      "provider": "5tv",
+      "items": 331,
       "reachable": true,
       "backfillDone": true,
       "lastOk": "2026-12-29"
@@ -322,13 +336,6 @@
       "lastOk": "2026-12-29",
       "error": 403
     },
-    "akwam_arabic_series": {
-      "provider": "akwam",
-      "items": 1656,
-      "reachable": true,
-      "backfillDone": true,
-      "lastOk": "2026-12-29"
-    },
     "animephoenix_latest": {
       "provider": "anime-phoenix",
       "items": 108,
@@ -337,23 +344,9 @@
       "lastOk": "2026-12-07",
       "error": 403
     },
-    "replaymatch_latest": {
-      "provider": "replaymatch",
-      "items": 2634,
-      "reachable": true,
-      "backfillDone": true,
-      "lastOk": "2026-12-29"
-    },
-    "akwam_arabic_movies": {
-      "provider": "akwam",
-      "items": 1153,
-      "reachable": true,
-      "backfillDone": true,
-      "lastOk": "2026-12-29"
-    },
-    "asia2tv_drama": {
-      "provider": "aia2tv",
-      "items": 2159,
+    "bollyflix_series": {
+      "provider": "bollyflix",
+      "items": 162,
       "reachable": true,
       "backfillDone": true,
       "lastOk": "2026-12-29"
@@ -361,6 +354,20 @@
     "bollyflix_movies": {
       "provider": "bollyflix",
       "items": 6604,
+      "reachable": true,
+      "backfillDone": true,
+      "lastOk": "2026-12-29"
+    },
+    "replaymatch_latest": {
+      "provider": "replaymatch",
+      "items": 2634,
+      "reachable": true,
+      "backfillDone": true,
+      "lastOk": "2026-12-29"
+    },
+    "asia2tv_drama": {
+      "provider": "aia2tv",
+      "items": 2159,
       "reachable": true,
       "backfillDone": true,
       "lastOk": "2026-12-29"
@@ -373,16 +380,9 @@
       "lastOk": "2026-12-07",
       "error": 403
     },
-    "bollyflix_series": {
-      "provider": "bollyflix",
-      "items": 160,
-      "reachable": true,
-      "backfillDone": true,
-      "lastOk": "2026-12-29"
-    },
-    "moviesdrive_movies": {
-      "provider": "moviesdrive",
-      "items": 1444,
+    "myseed_movies": {
+      "provider": "myseed",
+      "items": 491,
       "reachable": true,
       "backfillDone": true,
       "lastOk": "2026-12-29"
@@ -401,16 +401,23 @@
       "backfillDone": true,
       "lastOk": "2026-12-29"
     },
-    "myseed_movies": {
-      "provider": "myseed",
-      "items": 490,
+    "ramoflix_movies": {
+      "provider": "ramoflix",
+      "items": 7885,
       "reachable": true,
       "backfillDone": true,
       "lastOk": "2026-12-29"
     },
-    "ramoflix_movies": {
-      "provider": "ramoflix",
-      "items": 7885,
+    "moviesdrive_movies": {
+      "provider": "moviesdrive",
+      "items": 1445,
+      "reachable": true,
+      "backfillDone": true,
+      "lastOk": "2026-12-29"
+    },
+    "aflaam_series": {
+      "provider": "aflaam",
+      "items": 230,
       "reachable": true,
       "backfillDone": true,
       "lastOk": "2026-12-29"
@@ -437,37 +444,9 @@
       "lastOk": "2026-12-07",
       "error": 403
     },
-    "aflamstream_movies": {
-      "provider": "aflamstream",
-      "items": 58,
-      "reachable": true,
-      "backfillDone": true,
-      "lastOk": "2026-12-29"
-    },
     "flixmomo_movies": {
       "provider": "flixmomo",
       "items": 113,
-      "reachable": true,
-      "backfillDone": true,
-      "lastOk": "2026-12-29"
-    },
-    "aflaam_series": {
-      "provider": "aflaam",
-      "items": 230,
-      "reachable": true,
-      "backfillDone": true,
-      "lastOk": "2026-12-29"
-    },
-    "cinebymom_movies": {
-      "provider": "cinebymom",
-      "items": 4838,
-      "reachable": true,
-      "backfillDone": true,
-      "lastOk": "2026-12-29"
-    },
-    "cinebymom_series": {
-      "provider": "cinebymom",
-      "items": 5125,
       "reachable": true,
       "backfillDone": true,
       "lastOk": "2026-12-29"
@@ -479,9 +458,37 @@
       "backfillDone": false,
       "lastOk": "2026-12-29"
     },
+    "cinebymom_movies": {
+      "provider": "cinebymom",
+      "items": 4838,
+      "reachable": true,
+      "backfillDone": true,
+      "lastOk": "2026-12-29"
+    },
+    "egybet_movies": {
+      "provider": "egybet",
+      "items": 1237,
+      "reachable": true,
+      "backfillDone": true,
+      "lastOk": "2026-12-29"
+    },
     "egybet_series": {
       "provider": "egybet",
-      "items": 2160,
+      "items": 2165,
+      "reachable": true,
+      "backfillDone": true,
+      "lastOk": "2026-12-29"
+    },
+    "aflamstream_movies": {
+      "provider": "aflamstream",
+      "items": 58,
+      "reachable": true,
+      "backfillDone": true,
+      "lastOk": "2026-12-29"
+    },
+    "cinebymom_series": {
+      "provider": "cinebymom",
+      "items": 5125,
       "reachable": true,
       "backfillDone": true,
       "lastOk": "2026-12-29"
@@ -493,12 +500,13 @@
       "backfillDone": false,
       "lastOk": "2026-12-29"
     },
-    "egybet_movies": {
-      "provider": "egybet",
-      "items": 1237,
-      "reachable": true,
+    "egybeest_movies": {
+      "provider": "egybeest",
+      "items": 8531,
+      "reachable": false,
       "backfillDone": true,
-      "lastOk": "2026-12-29"
+      "lastOk": "2026-12-21",
+      "error": 403
     },
     "egybeest_series": {
       "provider": "egybeest",
@@ -508,28 +516,26 @@
       "lastOk": "2026-12-21",
       "error": 403
     },
-    "egybeest_movies": {
-      "provider": "egybeest",
-      "items": 8531,
-      "reachable": false,
-      "backfillDone": true,
-      "lastOk": "2026-12-21",
-      "error": 403
-    },
     "_streams": {
       "attempted": 700,
-      "playable": 439,
-      "none": 261,
+      "playable": 460,
+      "none": 240,
       "failures": {
+        "5tv": {
+          "embeds-failed:71stream.one,ult4vid.one": 3
+        },
+        "akwam": {
+          "no-embeds": 55
+        },
         "ramoflix": {
-          "embeds-failed:ramoflix.org": 261
+          "embeds-failed:ramoflix.org": 182
         }
       }
     },
     "_episodes": {
       "checked": 250,
-      "updated": 26,
-      "noEpisodes": 51,
+      "updated": 30,
+      "noEpisodes": 52,
       "unreachable": 110
     },
     "_unplayableHidden": {}

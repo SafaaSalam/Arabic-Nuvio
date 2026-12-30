@@ -1736,6 +1736,10 @@ async function main() {
       if (metas.length === 0) metas = readPagedCatalog(g.type, id);
       metas = metas.filter(m => isPlayableItem(m, playable));
       if (metas.length === 0) continue; // no playable titles: no row and no empty folder in the collections
+      const isLandscape = g.provider === "qdrama" || g.provider === "krmzy" || (g.provider === "egybet" && g.type === "series");
+      if (isLandscape) {
+        metas = metas.map((m) => Object.assign({}, m, { posterShape: "landscape", background: m.background || m.landscapePoster || m.poster }));
+      }
       const pName = PROVIDER_NAMES[g.provider] || g.provider;
       const tabTitle = isMovie ? "Latest Movies" : "Latest Series";
       const emoji = isMovie ? "🎬" : "📺";
@@ -1747,7 +1751,7 @@ async function main() {
       if (!providerFolders.has(g.provider)) providerFolders.set(g.provider, { emoji, folders: [] });
       providerFolders.get(g.provider).folders.push({
         id: `folder-${id}`, title: tabTitle, name: tabTitle, coverImageUrl: cover, focusGifEnabled: true, coverEmoji: emoji,
-        tileShape: "POSTER", hideTitle: false, heroBackdropUrl: backdrop, titleLogoUrl: g.logo,
+        tileShape: isLandscape ? "LANDSCAPE" : "POSTER", hideTitle: false, heroBackdropUrl: backdrop, titleLogoUrl: g.logo,
         sources: [{ provider: "addon", addonId: ADDON_ID, type: g.type, catalogId: id }],
         catalogSources: [{ addonId: ADDON_ID, type: g.type, catalogId: id }]
       });

@@ -3497,7 +3497,14 @@ export default {
           ? `${dataBase}/addon/catalog/${type}/${catId}/skip=${Number(skip)}.json`
           : `${dataBase}/addon/catalog/${type}/${catId}.json`;
         const data = await fetchJsonCached(upstream, 300000, 3500);
-        return jsonResponse(rewritePayloadPosters(data || { metas: [] }, workerOrigin), 200, 300);
+        const payload = rewritePayloadPosters(data || { metas: [] }, workerOrigin);
+        if (
+          Array.isArray(payload.metas) &&
+          (catId === "src_qdrama_movies" || catId === "src_qdrama_series" || catId === "src_krmzy_movies" || catId === "src_krmzy_series" || catId === "src_egybet_series")
+        ) {
+          payload.metas = payload.metas.map((m) => (m ? { ...m, posterShape: "landscape" } : m));
+        }
+        return jsonResponse(payload, 200, 300);
       });
     }
 

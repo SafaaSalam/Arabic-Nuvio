@@ -59,6 +59,33 @@ function parseBristegeEpisodes(html, baseOrigin) {
       });
     }
   }
+  if (out.length === 0) {
+    const panels = String(html || "").split(/(?=<div[^>]*class=["'][^"']*pwr-season-panel[^"']*["'])/i);
+    const panelBlocks = panels.length > 1 ? panels.filter((b) => /^<div[^>]*pwr-season-panel/i.test(b)) : [];
+    for (let pi = 0; pi < panelBlocks.length; pi++) {
+      const pBlock = panelBlocks[pi];
+      const hM = pBlock.match(/<h3[^>]*class=["'][^"']*pwr-season-fallback[^"']*["'][^>]*>([\s\S]*?)<\/h3>/i);
+      const hTxt = hM ? hM[1].replace(/<[^>]+>/g, " ").trim() : "";
+      const sNumM = hTxt.match(/(\d+)/);
+      const sNum = sNumM ? parseInt(sNumM[1], 10) : (pi + 1);
+      for (const am of pBlock.matchAll(/<a[^>]*href=["']([^"']*\/episode\/[^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi)) {
+        const url = absUrl(am[1], baseOrigin);
+        if (!url || seen.has(url)) continue;
+        seen.add(url);
+        const tAttr = am[0].match(/title=["']([^"']+)["']/i);
+        const rawTitle = (tAttr ? tAttr[1] : am[2]).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+        const strongM = am[2].match(/<strong[^>]*>(\d+)<\/strong>/i);
+        const numM = strongM || rawTitle.match(/(?:الحلقة|حلقة|Episode)\s*:?\s*(\d+)/i) || rawTitle.match(/(\d+)/);
+        const epNum = numM ? parseInt(numM[1], 10) : (out.length + 1);
+        out.push({
+          season: sNum,
+          episode: epNum,
+          title: `الحلقة ${epNum} | Episode ${epNum}`,
+          url,
+        });
+      }
+    }
+  }
   return out.sort((a, b) => (a.season - b.season) || (a.episode - b.episode));
 }
 
@@ -1643,6 +1670,7 @@ async function handleManifest(dataBase) {
     "src_animerift_movies",
     "src_animerift_series",
     "src_bristege_movies",
+    "src_bristege_series",
     "src_qfilm_movies",
     "src_qfilm_series",
     "src_ahwaktv_series",
@@ -1711,18 +1739,6 @@ async function handleManifest(dataBase) {
       type: "series",
       id: "src_shooflive_turkish_series",
       name: "ShoofLive — Turkish Series",
-      extra: [{ name: "skip", isRequired: false }],
-    },
-    {
-      type: "series",
-      id: "src_bristege_series",
-      name: "Bristege — Latest Series",
-      extra: [{ name: "skip", isRequired: false }],
-    },
-    {
-      type: "series",
-      id: "src_bristege_ramadan",
-      name: "Bristege — Ramadan 2026",
       extra: [{ name: "skip", isRequired: false }],
     },
     {
@@ -3583,36 +3599,25 @@ export default {
           }
         }
         const BRISTEGE_CATALOGS = {
-          src_bristege_series: { path: "/cat03.php?cat=prss7-2025" },
-          src_bristege_ramadan: { path: "/cat03.php?cat=ramdan2026" },
           src_bristege_arabic: { path: "/cat03.php?cat=arab8-2025" },
           src_bristege_turkish: { path: "/cat03.php?cat=ty9-2025" },
         };
         if (BRISTEGE_CATALOGS[catId]) {
           const cfg = BRISTEGE_CATALOGS[catId];
-          const page = Math.floor(Number(skip || 0) / 36) + 1;
+          const page = Math.floor(Number(skip || 0) / 24) + 1;
           const catUrl = `https://brsteej.space${cfg.path}${page > 1 ? `&page=${page}` : ""}`;
           const r = await fetchTextSafe(catUrl, "https://brsteej.space/", 5000);
           if (r && r.text) {
             const baseOrigin = new URL(r.url || "https://brsteej.space").origin;
             const metas = [];
             const seen = new Set();
-            for (const m of r.text.matchAll(/<a\b[^>]*class=["'][^"']*pcg-series-card[^"']*["'][^>]*>([\s\S]*?)<\/a>/gi)) {
-              const full = m[0];
-              const inner = m[1];
-              const hrefM = full.match(/\bhref=["']([^"']+)["']/i);
-              if (!hrefM || !hrefM[1]) continue;
-              const website = absUrl(hrefM[1], baseOrigin);
-              if (!website || seen.has(website)) continue;
-              const titleM = full.match(/\btitle=["']([^"']+)["']/i)
-                || inner.match(/<h3[^>]*>([\s\S]*?)<\/h3>/i);
-              const rawTitle = titleM ? titleM[1].replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim() : "";
-              const imgM = inner.match(/<img\b[^>]*\bsrc=["']([^"']+)["']/i)
-                || inner.match(/\bsrcset=["']([^"'\s,]+)/i);
-              const rawImg = imgM && imgM[1] && !/^data:/i.test(imgM[1]) ? imgM[1].trim() : "";
-              if (!rawTitle || !rawImg) continue;
+            const addBristegeCard = (href, rawTitle, rawImg) => {
+              const website = absUrl(href, baseOrigin);
+              if (!website || seen.has(website)) return;
+              const cleanTitle = String(rawTitle || "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+              if (!cleanTitle || !rawImg || /^data:/i.test(rawImg)) return;
               seen.add(website);
-              const poster = absUrl(rawImg, baseOrigin);
+              const poster = absUrl(rawImg.trim(), baseOrigin);
               let rawPath = new URL(website).pathname;
               try { rawPath = decodeURIComponent(rawPath); } catch (_) {}
               const slug = rawPath.replace(/^\/+|\/+$/g, "").replace(/\//g, "__");
@@ -3620,13 +3625,39 @@ export default {
               metas.push({
                 id: `bristege_${enc}`,
                 type: "series",
-                name: rawTitle,
+                name: cleanTitle,
                 poster,
                 background: poster,
                 posterShape: "landscape",
                 tileShape: "LANDSCAPE",
                 website,
               });
+            };
+            // 1. Featured series cards (ul.pcg-series-grid)
+            for (const m of r.text.matchAll(/<a\b[^>]*class=["'][^"']*pcg-series-card[^"']*["'][^>]*>([\s\S]*?)<\/a>/gi)) {
+              const full = m[0];
+              const inner = m[1];
+              const hrefM = full.match(/\bhref=["']([^"']+)["']/i);
+              if (!hrefM || !hrefM[1]) continue;
+              const titleM = full.match(/\btitle=["']([^"']+)["']/i)
+                || inner.match(/<h3[^>]*>([\s\S]*?)<\/h3>/i);
+              const imgM = inner.match(/<img\b[^>]*\bsrc=["']([^"']+)["']/i)
+                || inner.match(/\bsrcset=["']([^"'\s,]+)/i);
+              addBristegeCard(hrefM[1], titleM ? titleM[1] : "", imgM ? imgM[1] : "");
+            }
+            // 2. Featured & latest episode/series cards (div.thumbnail.pcg-card)
+            const cardChunks = r.text.split(/(?=<div\b[^>]*class=["'][^"']*\bpcg-card\b[^"']*["'])/i);
+            for (let ci = 1; ci < cardChunks.length; ci++) {
+              const chunk = cardChunks[ci].slice(0, 2600);
+              const linkM = chunk.match(/<a\b[^>]*href=["'](https?:\/\/[^"']*\/(?:series|episode|watch|movie)\/[^"']+)["'][^>]*>/i)
+                || chunk.match(/<h3[^>]*>\s*<a\b[^>]*href=["']([^"'#]+)["'][^>]*>/i);
+              if (!linkM || !linkM[1] || /modal-login/i.test(linkM[1])) continue;
+              const titleM = linkM[0].match(/\btitle=["']([^"']+)["']/i)
+                || chunk.match(/<h3[^>]*>\s*<a\b[^>]*>([\s\S]*?)<\/a>/i)
+                || chunk.match(/\balt=["']([^"']+)["']/i);
+              const imgM = chunk.match(/<img\b[^>]*\b(?:data-src|src)=["']([^"']+)["']/i)
+                || chunk.match(/\bsrcset=["']([^"'\s,]+)/i);
+              addBristegeCard(linkM[1], titleM ? titleM[1] : "", imgM ? imgM[1] : "");
             }
             if (metas.length > 0) return jsonResponse(rewritePayloadPosters({ metas }, workerOrigin), 200, 300);
           }
@@ -3816,7 +3847,7 @@ export default {
               || pr.text.match(/<meta[^>]*name=["']description["'][^>]*content=["']([^"']+)["']/i);
             const description = descM ? descM[1].replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim() : undefined;
             const eps = parseBristegeEpisodes(pr.text, baseOrigin);
-            const videos = eps.map((e) => ({
+            const videos = (eps.length > 0 ? eps : [{ season: 1, episode: 1, title, url: pageUrl }]).map((e) => ({
               id: `${decodedId}:${e.season}:${e.episode}`,
               title: e.title,
               season: e.season,

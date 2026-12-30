@@ -8,7 +8,7 @@
  */
 
 var DEFAULT_MAIN_URL = "https://jet.animerco.org";
-var FALLBACK_URLS = ["https://eva.animerco.org"];
+var FALLBACK_URLS = ["https://gat.animerco.org","https://eva.animerco.org"];
 var DOMAIN_CACHE = null;
 var DOMAIN_PROBED = false;
 var TARGET_INFO_CACHE = {};

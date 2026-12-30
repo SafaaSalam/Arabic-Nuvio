@@ -7,8 +7,8 @@
  * - NuvioMobile (QuickJS 1.0.15)
  */
 
-var DEFAULT_MAIN_URL = "https://ww1.asia2tv.pw";
-var FALLBACK_URLS = [];
+var DEFAULT_MAIN_URL = "https://ww2.asia2tv.pw";
+var FALLBACK_URLS = ["https://ww1.asia2tv.pw"];
 var DOMAIN_CACHE = null;
 var DOMAIN_PROBED = false;
 var TARGET_INFO_CACHE = {};

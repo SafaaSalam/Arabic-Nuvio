@@ -18,11 +18,11 @@ const RAW_BASE = process.env.NUVIO_RAW_BASE || `https://raw.githubusercontent.co
 const FALLBACK_DOMAINS = {
   cinemana: [],
   cee: [],
-  "3isk": ["https://eshq.cam", "https://al3sk.online"],
+  "3isk": ["https://3isko.com", "https://eshq.cam", "https://al3sk.online"],
   alooytv: ["https://ilooytv.ink", "https://ah.alooytv18.xyz", "https://ag.ilooytv.xyz"],
   akwam: ["https://akwam.ss", "https://akwam.live"],
-  faselhd: ["https://w.fasel-hd.net", "https://www.fasel-hd.co", "https://web12116x.faselhdx.life"],
-  mycima: ["https://mycima.tours", "https://mycima.living"],
+  faselhd: ["https://web11118x.faselhdx.life", "https://fasel-hd.net", "https://w.fasel-hd.net", "https://www.fasel-hd.co"],
+  mycima: ["https://mycima.recipes", "https://wecima.delivery", "https://mycima.tours", "https://mycima.living"],
   shahid4u: ["https://shahied-4u.net", "https://sshahed4u.net"],
   topcinema: ["https://web8.topcinema.cam", "https://topcinemaa.here"],
   // no-op fallbacks removed for deleted dead providers
@@ -45,7 +45,7 @@ const FALLBACK_DOMAINS = {
 
   anim3rb: [],
   anime4up: ["https://w1.anime4up.rest", "https://4k.qqv2tio.shop", "https://4f.pnsd77v.shop"],
-  animerco: ["https://eva.animerco.org"],
+  animerco: ["https://gat.animerco.org", "https://eva.animerco.org"],
   animewitcher: [],
   witanime: [],
   "anime-phoenix": [],

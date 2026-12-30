@@ -94,12 +94,13 @@ var MYSEED_SITE = { label: "MySeed", domains: ["https://myseed.sbs", "https://m.
 // Additional direct Arabic CMS sites searched in parallel alongside Cinemana, CEE, MySeed, VixSrc, EgyBeest, Akwam, RamoFlix & Worker
 var DIRECT_CMS_SITES = [
   { label: "QDrama", domains: ["https://w4.q-drama.com", "https://hd.q-drama.com", "https://w3.q-drama.com"], search: "/search.php?keywords={q}", prio: 86 },
-  { label: "3isk", domains: ["https://3shq.net", "https://3iskk.xyz"], search: "/?s={q}", prio: 85 },
-  { label: "Krmzy", domains: ["https://krmzi.org", "https://krmzy.cam", "https://krmzy.org"], search: "/?s={q}", prio: 82 },
+  { label: "3isk", domains: ["https://3shq.net", "https://3isko.com", "https://3iskk.xyz"], search: "/?s={q}", prio: 85 },
+  { label: "Krmzy", domains: ["https://krmzi.org", "https://krmzy.cam"], search: "/?s={q}", prio: 82 },
   { label: "Eseek", domains: ["https://qeseh.net"], search: "/?s={q}", prio: 82 },
   { label: "Asia2TV", domains: ["https://ww2.asia2tv.pw"], search: "/?s={q}", prio: 80 },
   { label: "Anime4Up", domains: ["https://animee4up.com", "https://w1.anime4up.rest"], search: "/?search_param=animes&s={q}", prio: 79 },
-  { label: "Animerco", domains: ["https://jet.animerco.org", "https://eva.animerco.org"], search: "/?s={q}", prio: 79 },
+  { label: "Animerco", domains: ["https://jet.animerco.org", "https://gat.animerco.org", "https://eva.animerco.org"], search: "/?s={q}", prio: 79 },
+  { label: "FaselHD", domains: ["https://web12306x.faselhdx.life", "https://web11118x.faselhdx.life"], search: "/?s={q}", prio: 86 },
   { label: "EgySeed", domains: ["https://egyseed.org"], search: "/?s={q}", prio: 84 },
   { label: "ShoofLive", domains: ["https://shooflive.watch"], search: "/?s={q}", prio: 85 }
 ];

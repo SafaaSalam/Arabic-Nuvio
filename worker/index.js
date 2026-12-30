@@ -2225,12 +2225,13 @@ const MYSEED_LIVE_SITE = { id: "myseed", label: "MYSEED", domains: ["https://mys
 const LIVE_DIRECT_SITES = [
   { id: "qdrama", label: "QDRAMA", domains: ["https://w4.q-drama.com", "https://hd.q-drama.com", "https://w3.q-drama.com"], search: "/search.php?keywords={q}" },
   { id: "akwam", label: "AKWAM", domains: ["https://akwam.ss"], search: "/search?q={q}" },
-  { id: "3isk", label: "3ISK", domains: ["https://3shq.net", "https://3iskk.xyz"], search: "/?s={q}" },
-  { id: "krmzy", label: "KRMZY", domains: ["https://krmzi.org", "https://krmzy.cam", "https://krmzy.org"], search: "/?s={q}" },
+  { id: "3isk", label: "3ISK", domains: ["https://3shq.net", "https://3isko.com", "https://3iskk.xyz"], search: "/?s={q}" },
+  { id: "krmzy", label: "KRMZY", domains: ["https://krmzi.org", "https://krmzy.cam"], search: "/?s={q}" },
   { id: "eseek", label: "ESEEK", domains: ["https://qeseh.net"], search: "/?s={q}" },
   { id: "aia2tv", label: "ASIA2TV", domains: ["https://ww2.asia2tv.pw"], search: "/?s={q}" },
   { id: "anime4up", label: "ANIME4UP", domains: ["https://animee4up.com", "https://w1.anime4up.rest"], search: "/?search_param=animes&s={q}" },
-  { id: "animerco", label: "ANIMERCO", domains: ["https://jet.animerco.org", "https://eva.animerco.org"], search: "/?s={q}" },
+  { id: "animerco", label: "ANIMERCO", domains: ["https://jet.animerco.org", "https://gat.animerco.org", "https://eva.animerco.org"], search: "/?s={q}" },
+  { id: "faselhd", label: "FASELHD", domains: ["https://web12306x.faselhdx.life", "https://web11118x.faselhdx.life"], search: "/?s={q}" },
   { id: "egyseed", label: "EGYSEED", domains: ["https://egyseed.org"], search: "/?s={q}" },
   { id: "shooflive", label: "SHOOFLIVE", domains: ["https://shooflive.watch"], search: "/?s={q}" },
 ];

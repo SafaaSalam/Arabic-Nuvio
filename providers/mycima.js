@@ -8,7 +8,7 @@
  */
 
 var DEFAULT_MAIN_URL = "https://mycima.business";
-var FALLBACK_URLS = ["https://mycima.tours","https://mycima.living"];
+var FALLBACK_URLS = ["https://mycima.recipes","https://wecima.delivery","https://mycima.tours","https://mycima.living"];
 var DOMAIN_CACHE = null;
 var DOMAIN_PROBED = false;
 var TARGET_INFO_CACHE = {};

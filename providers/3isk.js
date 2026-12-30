@@ -8,7 +8,7 @@
  */
 
 var DEFAULT_MAIN_URL = "https://3shq.net";
-var FALLBACK_URLS = ["https://3shq.net", "https://3iskk.xyz", "https://eshq.cam", "https://al3sk.online"];
+var FALLBACK_URLS = ["https://3shq.net", "https://3isko.com", "https://3iskk.xyz", "https://eshq.cam", "https://al3sk.online"];
 var DOMAIN_CACHE = null;
 var DOMAIN_PROBED = false;
 var DEFAULT_TMDB_API_KEY = "8265bd1679663a7ea12ac168da84d2e8";

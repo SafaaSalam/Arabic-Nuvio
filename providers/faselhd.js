@@ -7,8 +7,8 @@
  * - NuvioMobile (QuickJS 1.0.15)
  */
 
-var DEFAULT_MAIN_URL = "https://fasel-hd.net";
-var FALLBACK_URLS = ["https://w.fasel-hd.net","https://www.fasel-hd.co","https://web12116x.faselhdx.life"];
+var DEFAULT_MAIN_URL = "https://web12306x.faselhdx.life";
+var FALLBACK_URLS = ["https://web11118x.faselhdx.life","https://fasel-hd.net","https://w.fasel-hd.net","https://www.fasel-hd.co"];
 var DOMAIN_CACHE = null;
 var DOMAIN_PROBED = false;
 var TARGET_INFO_CACHE = {};

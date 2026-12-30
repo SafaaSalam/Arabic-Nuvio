@@ -926,8 +926,13 @@ function extractMediaUrls(html, pageUrl, qualityOverride) {
   const clean = html.replace(/\\\//g, "/");
   const push = (url, ctx, label) => {
     const cleaned = String(url || "").split(/#intent;/i)[0];
-    const u = absUrl(cleaned, pageUrl);
-    if (!u || isJunkMediaUrl(u) || out.some((x) => x.url === u)) return;
+    let u = absUrl(cleaned, pageUrl);
+    if (!u || isJunkMediaUrl(u)) return;
+    // Matches re-3arabi Akwam.kt: *.dl365s.com / downet.net serve an incomplete TLS chain on HTTPS.
+    if (/^https:\/\/[^/]*(?:dl365s\.com|downet\.net)\//i.test(u)) {
+      u = u.replace(/^https:\/\//i, "http://");
+    }
+    if (out.some((x) => x.url === u)) return;
     out.push({ url: u, quality: qualityOverride || detectQuality(u, ctx), referer: pageUrl, label });
   };
 
@@ -3117,11 +3122,14 @@ async function handleStreamInner(type, rawId, dataBase, respondAndCache, onProgr
   // without dropping any source, emitting each provider's results immediately as it finishes.
   const buckets = { source: [], cine: [], cee: [], myseed: [], vix: [], catalog: [] };
   const tasks = [];
+  let sourceSettled = !targetUrl;
   if (targetUrl) {
     tasks.push(resolveLiveStreamsFromPage(targetUrl, providerLabel).then(async (r) => {
       buckets.source = await filterPlayableStreams(r || [], true);
       emit(sourceProvider || "source", buckets.source);
       return buckets.source;
+    }).finally(() => {
+      sourceSettled = true;
     }));
   }
   // Tier 1 (highest priority): Cinemana, CEE, and MySeed queried first
@@ -3246,7 +3254,7 @@ async function handleStreamInner(type, rawId, dataBase, respondAndCache, onProgr
     );
   }
 
-  // Return promptly once playable streams arrive (while streaming mode waits slightly longer for extra batches).
+  // Return promptly once playable streams arrive (while giving the primary source page time to finish).
   await new Promise((resolve) => {
     if (!tasks || tasks.length === 0) { resolve(); return; }
     let settled = 0;
@@ -3254,8 +3262,9 @@ async function handleStreamInner(type, rawId, dataBase, respondAndCache, onProgr
     let graceTimer = null;
     const isStreaming = typeof onProgress === "function";
     const hardMs = isStreaming ? 8500 : 6500;
-    const graceMs = isStreaming ? 1800 : 950;
-    const fastGraceMs = isStreaming ? 800 : 350;
+    const graceMs = isStreaming ? 1800 : 1400;
+    const fastGraceMs = isStreaming ? 800 : 450;
+    const sourceWaitMs = 3600;
     const fastCount = isStreaming ? 6 : 4;
     let fastArmed = false;
     const countFound = () => buckets.cine.length + buckets.cee.length + buckets.myseed.length + buckets.catalog.length + buckets.vix.length + buckets.source.length;
@@ -3266,19 +3275,30 @@ async function handleStreamInner(type, rawId, dataBase, respondAndCache, onProgr
       if (graceTimer) clearTimeout(graceTimer);
       resolve();
     };
+    const armGrace = () => {
+      if (done) return;
+      const cnt = countFound();
+      if (cnt === 0) return;
+      // Don't cut off the primary source page (e.g. Akwam 2-hop /watch/) after 450ms while it is still resolving.
+      if (!sourceSettled) {
+        if (!graceTimer) graceTimer = setTimeout(finish, sourceWaitMs);
+        return;
+      }
+      if (cnt >= fastCount && !fastArmed) {
+        fastArmed = true;
+        if (graceTimer) clearTimeout(graceTimer);
+        graceTimer = setTimeout(finish, fastGraceMs);
+      } else if (!graceTimer) {
+        graceTimer = setTimeout(finish, graceMs);
+      }
+    };
     const hardTimer = setTimeout(finish, hardMs);
     for (const p of tasks) {
       Promise.resolve(p).then(() => {
-        const cnt = countFound();
-        if (cnt > 0 && !graceTimer && !done) {
-          graceTimer = setTimeout(finish, graceMs);
-        }
-        if (cnt >= fastCount && !fastArmed && !done) {
-          fastArmed = true;
-          if (graceTimer) clearTimeout(graceTimer);
-          graceTimer = setTimeout(finish, fastGraceMs);
-        }
-      }, () => {}).finally(() => {
+        armGrace();
+      }, () => {
+        armGrace();
+      }).finally(() => {
         settled++;
         if (settled >= tasks.length) finish();
       });

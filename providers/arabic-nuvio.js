@@ -1626,7 +1626,12 @@ async function resolveAkwamDirect(parsed, metaInfo) {
       var pg = pages[pi];
       if (!pg || !pg.text) continue;
       var found = extractDirectMediaFromHtml(pg.text, pg.url || base + "/", "Akwam", 87);
-      for (var fi = 0; fi < found.length; fi++) out.push(found[fi]);
+      for (var fi = 0; fi < found.length; fi++) {
+        if (found[fi] && found[fi].url && /^https:\/\/[^/]*(?:dl365s\.com|downet\.net)\//i.test(found[fi].url)) {
+          found[fi].url = found[fi].url.replace(/^https:\/\//i, "http://");
+        }
+        out.push(found[fi]);
+      }
     }
     return out;
   } catch (e) {

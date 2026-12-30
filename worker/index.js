@@ -14,6 +14,11 @@
 
 const DEFAULT_DATA_BASE = "https://raw.githubusercontent.com/SafaaSalam/Arabic-Nuvio/data";
 const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+// AlooyTv serves dead eg-tube.com links to desktop UAs and live vid*.zxhjuhgth1.xyz MP4s to mobile UAs.
+const MOBILE_UA = "Mozilla/5.0 (Linux; Android 13; SM-S918B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36";
+function isAlooyHost(u) {
+  return /(?:a|i)looy|fitnur\.com\/alooy/i.test(String(u || ""));
+}
 
 import episodesLib from "../scripts/lib/episodes.js";
 import titleMatchLib from "../scripts/lib/title-match.js";
@@ -780,7 +785,7 @@ function extractCookieHeader(headers) {
 async function fetchTextSafe(url, referer, timeoutMs = 4500, isReserved = false, cookieHeader = "") {
   if (isHostCircuitOpen(url)) return null;
   try {
-    const headers = { "User-Agent": UA, Accept: "text/html,*/*", "Accept-Language": "ar,en-US;q=0.9,en;q=0.8" };
+    const headers = { "User-Agent": isAlooyHost(url) ? MOBILE_UA : UA, Accept: "text/html,*/*", "Accept-Language": "ar,en-US;q=0.9,en;q=0.8" };
     if (referer) headers.Referer = encodeHeaderUrl(referer);
     if (cookieHeader) headers.Cookie = cookieHeader;
     const res = await fetchWithTimeout(encodeHeaderUrl(url), { headers, redirect: "follow" }, timeoutMs, isReserved);
@@ -1507,7 +1512,7 @@ async function resolveLiveStreamsFromPage(pageUrl, labelPrefix) {
     try {
       origin = new URL(ref).origin;
     } catch (_) {}
-    const reqHeaders = { "User-Agent": UA, Referer: ref };
+    const reqHeaders = { "User-Agent": isAlooyHost(ref) ? MOBILE_UA : UA, Referer: ref };
     if (origin) reqHeaders.Origin = origin;
     return {
       name: `${labelPrefix} - ${item.quality}`,

@@ -16,8 +16,8 @@ var DOMAIN_CACHE = null;
 var DOMAIN_PROBED = false;
 var DEFAULT_TMDB_API_KEY = "8265bd1679663a7ea12ac168da84d2e8";
 var PROVIDER_NAME = "AlooyTv";
-// AlooyTV serves dead eg-tube.com links to desktop UAs and live vid*.zxhjuhgth1.xyz MP4s to mobile UAs.
-var USER_AGENT = "Mozilla/5.0 (Linux; Android 13; SM-S918B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36";
+var USER_AGENT = "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Mobile Safari/537.36";
+var ALOOY_SEC_CH_UA = '"Google Chrome";v="159", "Not/A)Brand";v="8", "Chromium";v="159"';
 
 function getSettings() {
   var s = (typeof globalThis !== "undefined" && globalThis.SCRAPER_SETTINGS) ? globalThis.SCRAPER_SETTINGS : {};
@@ -360,14 +360,17 @@ async function getStreams(tmdbId, mediaType, season, episode) {
         type: isHls ? "hls" : "mp4",
         headers: safeHeaders({
           "User-Agent": USER_AGENT,
+          "sec-ch-ua": ALOOY_SEC_CH_UA,
+          "sec-ch-ua-mobile": "?1",
+          "sec-ch-ua-platform": '"Android"',
           "Accept": "*/*",
           "Accept-Encoding": "identity",
           "Accept-Language": "ar-IQ,ar;q=0.9,en-US;q=0.8,en;q=0.7",
           "Referer": refDomain + "/",
-          "Origin": refDomain,
           "Sec-Fetch-Site": "cross-site",
           "Sec-Fetch-Mode": "no-cors",
-          "Sec-Fetch-Dest": "video"
+          "Sec-Fetch-Dest": "video",
+          "Sec-Fetch-Storage-Access": "none"
         }),
         subtitles: []
       });

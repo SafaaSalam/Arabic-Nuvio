@@ -340,7 +340,11 @@ async function getStreams(tmdbId, mediaType, season, episode) {
       var sm;
       while ((sm = srcRegex.exec(wRes.text)) !== null) {
         var tag = sm[0];
-        var mediaUrl = sm[1].trim();
+        var mediaUrl = sm[1].trim().replace(/ /g, "%20");
+        // Matches re-3arabi Akwam.kt: *.dl365s.com / downet.net serve an incomplete TLS chain on HTTPS.
+        if (/^https:\/\/[^/]*(?:dl365s\.com|downet\.net)\//i.test(mediaUrl)) {
+          mediaUrl = mediaUrl.replace(/^https:\/\//i, "http://");
+        }
         if (!mediaUrl || seenMedia[mediaUrl]) continue;
         seenMedia[mediaUrl] = true;
 

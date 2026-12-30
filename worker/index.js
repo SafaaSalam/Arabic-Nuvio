@@ -2315,7 +2315,11 @@ async function resolveSingleLiveArabicSite(site, { titles, year, type, season, e
         let domainResponded = false;
         for (let qi = 0; qi < queries.length; qi++) {
           if (!hasSubrequestBudget(qi === 0 ? minBudget : 14)) break;
-          const sr = await fetchTextSafe(`${domain}${site.search.replace("{q}", encodeURIComponent(queries[qi]))}`, `${domain}/`, 3000);
+          const qText = site.id === "akwam"
+            ? String(queries[qi] || "").replace(/[:\-–—_]+/g, " ").replace(/\s+/g, " ").trim()
+            : queries[qi];
+          if (!qText) continue;
+          const sr = await fetchTextSafe(`${domain}${site.search.replace("{q}", encodeURIComponent(qText))}`, `${domain}/`, 3000);
           if (!sr || !sr.text) continue;
           domainResponded = true;
           const origin = new URL(sr.url || domain).origin;

@@ -8,9 +8,10 @@
  */
 
 var GATEWAY_URL = "https://ilooytv.ink/";
-var FALLBACK_DOMAIN = "https://ah.alooytv18.xyz";
-var DEFAULT_MAIN_URL = FALLBACK_DOMAIN;
-var FALLBACK_URLS = [];
+var FALLBACK_GATEWAY_URL = "https://fitnur.com/alooytv";
+var FALLBACK_DOMAIN = "https://af.ilooytv.cc";
+var DEFAULT_MAIN_URL = "https://ar.alooytv18.xyz";
+var FALLBACK_URLS = ["https://af.ilooytv.cc", "https://ah.alooytv18.xyz"];
 var DOMAIN_CACHE = null;
 var DOMAIN_PROBED = false;
 var DEFAULT_TMDB_API_KEY = "8265bd1679663a7ea12ac168da84d2e8";
@@ -165,12 +166,15 @@ async function resolveActiveDomain() {
     return String(s.domain).trim().replace(/\/+$/, "");
   }
   if (ACTIVE_DOMAIN_CACHE) return ACTIVE_DOMAIN_CACHE;
-  var gate = await safeTextFetch(GATEWAY_URL, { timeoutMs: 2800 });
-  if (gate && gate.text) {
-    var m = gate.text.match(/href=["'](https?:\/\/[^"']*(?:a|i)looy-?tv[^"']*\.xyz)[^"']*["']/i);
-    if (m && m[1]) {
-      ACTIVE_DOMAIN_CACHE = m[1].replace(/^(https?:\/\/[^/?#]+).*$/i, "$1");
-      return ACTIVE_DOMAIN_CACHE;
+  var gateways = [GATEWAY_URL, FALLBACK_GATEWAY_URL];
+  for (var gi = 0; gi < gateways.length; gi++) {
+    var gate = await safeTextFetch(gateways[gi], { timeoutMs: 2800 });
+    if (gate && gate.text) {
+      var m = gate.text.match(/href=["'](https?:\/\/[^"']*(?:a|i)looy-?tv[^"']*\.(?:xyz|cc))[^"']*["']/i);
+      if (m && m[1]) {
+        ACTIVE_DOMAIN_CACHE = m[1].replace(/^(https?:\/\/[^/?#]+).*$/i, "$1");
+        return ACTIVE_DOMAIN_CACHE;
+      }
     }
   }
   ACTIVE_DOMAIN_CACHE = FALLBACK_DOMAIN;

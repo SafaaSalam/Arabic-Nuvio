@@ -19,7 +19,7 @@ const FALLBACK_DOMAINS = {
   cinemana: [],
   cee: [],
   "3isk": ["https://3isko.com", "https://eshq.cam", "https://al3sk.online"],
-  alooytv: ["https://ilooytv.ink", "https://ah.alooytv18.xyz", "https://ag.ilooytv.xyz"],
+  alooytv: ["https://ar.alooytv18.xyz", "https://af.ilooytv.cc", "https://ah.alooytv18.xyz", "https://fitnur.com/alooytv", "https://ilooytv.ink"],
   akwam: ["https://akwam.ss", "https://akwam.live"],
   faselhd: ["https://web11118x.faselhdx.life", "https://fasel-hd.net", "https://w.fasel-hd.net", "https://www.fasel-hd.co"],
   mycima: ["https://mycima.recipes", "https://wecima.delivery", "https://mycima.tours", "https://mycima.living"],

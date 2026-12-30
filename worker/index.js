@@ -2676,7 +2676,7 @@ function detectSourceProvider(baseId, meta, targetUrl) {
     [/cee\.buzz/i, "cee"],
     [/3shq|3isk|eshq|al3sk/i, "3isk"],
     [/akwam|ak\.sv/i, "akwam"],
-    [/alooy/i, "alooytv"],
+    [/alooy|ilooy|fitnur\.com\/alooy/i, "alooytv"],
     [/q-drama/i, "qdrama"],
     [/krmz/i, "krmzy"],
     [/myseed/i, "myseed"],

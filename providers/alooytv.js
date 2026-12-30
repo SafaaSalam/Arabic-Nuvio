@@ -344,9 +344,10 @@ async function getStreams(tmdbId, mediaType, season, episode) {
     var sm;
     while ((sm = srcRegex.exec(targetHtml)) !== null) {
       var src = sm[1].trim();
-      if (!src || src === "https://vid7.0" || seen[src]) continue;
+      if (!src || /^https?:\/\/vid\d*\.0\/?$/i.test(src) || !/^https?:\/\/[^/?#]+\.[^/?#]+\//i.test(src) || seen[src]) continue;
       seen[src] = true;
       var isHls = src.indexOf(".m3u8") !== -1;
+      var refDomain = domain.replace(/\/+$/, "");
       streams.push({
         name: PROVIDER_NAME + " - HD",
         title: "AlooyTv \u2022 Direct " + (isHls ? "HLS" : "MP4"),
@@ -356,8 +357,15 @@ async function getStreams(tmdbId, mediaType, season, episode) {
         provider: "alooytv",
         type: isHls ? "hls" : "mp4",
         headers: safeHeaders({
-          "User-Agent": USER_AGENT,
-          "Referer": domain + "/"
+          "User-Agent": "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36",
+          "Accept": "*/*",
+          "Accept-Encoding": "identity",
+          "Accept-Language": "ar-IQ,ar;q=0.9,en-US;q=0.8,en;q=0.7",
+          "Referer": refDomain + "/",
+          "Origin": refDomain,
+          "Sec-Fetch-Site": "cross-site",
+          "Sec-Fetch-Mode": "no-cors",
+          "Sec-Fetch-Dest": "video"
         }),
         subtitles: []
       });

@@ -2737,7 +2737,13 @@ async function resolveVixSrcStreams(tmdbId, type, season, episode, label = "VixS
     const isMovie = type === "movie";
     const apiPath = isMovie ? `movie/${tmdbId}` : `tv/${tmdbId}/${season || 1}/${episode || 1}`;
     const t0Res = await fetchWithTimeout(`${base}/api/${apiPath}`, {
-      headers: { "User-Agent": UA, Referer: `${base}/` },
+      headers: {
+        "User-Agent": UA,
+        Accept: "application/json, text/plain, */*",
+        "Accept-Language": "en-US,en;q=0.9",
+        Referer: `${base}/`,
+        Origin: base,
+      },
     }, 7500, true);
     if (!t0Res || !t0Res.ok) return [];
     const api = await t0Res.json();
@@ -3222,7 +3228,7 @@ async function handleStreamInner(type, rawId, dataBase, respondAndCache, onProgr
   // without dropping any source, emitting each provider's results immediately as it finishes.
   const buckets = { source: [], cine: [], cee: [], myseed: [], vix: [], catalog: [] };
   const tasks = [];
-  let sourceSettled = !targetUrl;
+  let sourceSettled = !targetUrl && !isDirectCineby;
   if (targetUrl) {
     tasks.push(resolveLiveStreamsFromPage(targetUrl, providerLabel).then(async (r) => {
       buckets.source = await filterPlayableStreams(r || [], true);
@@ -3307,7 +3313,11 @@ async function handleStreamInner(type, rawId, dataBase, respondAndCache, onProgr
       buckets.vix = r || [];
       emit("vixsrc", buckets.vix);
       return buckets.vix;
+    }).finally(() => {
+      if (isDirectCineby) sourceSettled = true;
     }));
+  } else if (isDirectCineby) {
+    sourceSettled = true;
   } else if (directImdb && !tmdbInfoEarly && !isDead("vixsrc")) {
     tasks.push(
       resolveTmdbSearchInfo(directImdb, type).then((ti) => {
@@ -3413,7 +3423,7 @@ async function handleStreamInner(type, rawId, dataBase, respondAndCache, onProgr
   } else if (sourceProvider === "myseed") {
     combined = dedupeStreams([...buckets.source, ...buckets.myseed, ...buckets.cine, ...buckets.cee, ...buckets.catalog, ...buckets.vix]);
   } else if (sourceProvider === "ramoflix" || sourceProvider === "flixmomo" || sourceProvider === "cinebymom") {
-    combined = dedupeStreams([...buckets.source, ...rankTopProvidersFirst([...buckets.cine, ...buckets.cee, ...buckets.myseed, ...buckets.vix, ...buckets.catalog])]);
+    combined = dedupeStreams([...buckets.vix, ...buckets.source, ...rankTopProvidersFirst([...buckets.cine, ...buckets.cee, ...buckets.myseed, ...buckets.catalog])]);
   } else if (sourceProvider) {
     // Keep verified primary streams first, followed immediately by Cinemana -> CEE -> MySeed -> all other working sources
     const srcVerified = buckets.source.filter((s) => s._verified);
@@ -3896,32 +3906,51 @@ export default {
             data = { meta: { id: decodedId, type, name: title, poster, posterShape: "poster", website: pageUrl, ...(videos ? { videos } : {}) } };
           }
         }
-        if (!data && /^cinebymom_(\d+)$/i.test(decodedId)) {
+        // Always build Cineby.mom metadata + ALL seasons/episodes live from TMDB (never use stale 1-episode static stubs).
+        if (/^cinebymom_(\d+)$/i.test(decodedId)) {
           const tid = decodedId.match(/^cinebymom_(\d+)$/i)[1];
           const tmdbType = type === "movie" ? "movie" : "tv";
-          const details = await fetchJsonCached(`https://api.themoviedb.org/3/${tmdbType}/${tid}?api_key=${TMDB_API_KEY}&append_to_response=external_ids`, 600000, 3500);
+          const details = await fetchJsonCached(`https://api.themoviedb.org/3/${tmdbType}/${tid}?api_key=${TMDB_API_KEY}&append_to_response=external_ids`, 600000, 4500);
           if (details && details.id) {
             const poster = details.poster_path ? `https://image.tmdb.org/t/p/w500${details.poster_path}` : undefined;
             const bg = details.backdrop_path ? `https://image.tmdb.org/t/p/original${details.backdrop_path}` : poster;
             const year = (details.release_date || details.first_air_date || "").slice(0, 4);
             let videos;
             if (type === "series" && Array.isArray(details.seasons)) {
-              const seasonLists = await Promise.all(
-                details.seasons.filter((s) => s && s.season_number > 0).slice(0, 8).map((s) =>
-                  fetchJsonCached(`https://api.themoviedb.org/3/tv/${tid}/season/${s.season_number}?api_key=${TMDB_API_KEY}`, 600000, 3200)
+              const realSeasons = details.seasons
+                .filter((s) => s && s.season_number > 0)
+                .sort((a, b) => a.season_number - b.season_number);
+              const fetchedSeasons = await Promise.all(
+                realSeasons.slice(0, 25).map((s) =>
+                  fetchJsonCached(`https://api.themoviedb.org/3/tv/${tid}/season/${s.season_number}?api_key=${TMDB_API_KEY}`, 600000, 4000)
                 )
               );
               videos = [];
-              for (const sl of seasonLists) {
-                for (const ep of (sl && sl.episodes) || []) {
-                  videos.push({
-                    id: `${decodedId}:${ep.season_number}:${ep.episode_number}`,
-                    title: ep.name || `Episode ${ep.episode_number}`,
-                    season: ep.season_number,
-                    episode: ep.episode_number,
-                    released: ep.air_date ? `${ep.air_date}T00:00:00.000Z` : undefined,
-                    thumbnail: ep.still_path ? `https://image.tmdb.org/t/p/w500${ep.still_path}` : poster,
-                  });
+              for (let si = 0; si < realSeasons.length; si++) {
+                const sInfo = realSeasons[si];
+                const sl = si < fetchedSeasons.length ? fetchedSeasons[si] : null;
+                const eps = (sl && Array.isArray(sl.episodes) && sl.episodes.length > 0) ? sl.episodes : null;
+                if (eps) {
+                  for (const ep of eps) {
+                    videos.push({
+                      id: `${decodedId}:${ep.season_number}:${ep.episode_number}`,
+                      title: ep.name || `Episode ${ep.episode_number}`,
+                      season: ep.season_number,
+                      episode: ep.episode_number,
+                      released: ep.air_date ? `${ep.air_date}T00:00:00.000Z` : undefined,
+                      thumbnail: ep.still_path ? `https://image.tmdb.org/t/p/w500${ep.still_path}` : poster,
+                    });
+                  }
+                } else if (sInfo.episode_count > 0) {
+                  for (let en = 1; en <= sInfo.episode_count; en++) {
+                    videos.push({
+                      id: `${decodedId}:${sInfo.season_number}:${en}`,
+                      title: `Episode ${en}`,
+                      season: sInfo.season_number,
+                      episode: en,
+                      thumbnail: poster,
+                    });
+                  }
                 }
               }
             }
@@ -3943,7 +3972,7 @@ export default {
             };
           }
         }
-        if (data && data.meta && type === "series") {
+        if (data && data.meta && type === "series" && !/^cinebymom_\d+$/i.test(decodedId)) {
           await enrichMetaEpisodes(data.meta, decodedId);
         }
         if (data && data.meta && Array.isArray(data.meta.videos) && data.meta.videos.length > 0) {

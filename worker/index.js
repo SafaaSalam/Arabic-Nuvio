@@ -1364,7 +1364,7 @@ async function resolveEgySeedStreams(html, watchUrl) {
 
 async function resolveShoofliveStreams(html, pageUrl) {
   const playerUrls = [...new Set([
-    ...html.matchAll(/https?:\/\/shooof\.online\/play\/[^\s"'<>\\]+/gi),
+    ...html.matchAll(/https?:\/\/shooof\.online\/(?:play|albaplayer)\/[^\s"'<>\\]+/gi),
   ].map((m) => m[0].replace(/&amp;/g, "&")))];
   if (playerUrls.length === 0) return [];
   const pPage = await fetchTextSafe(playerUrls[0], pageUrl, 6000);
@@ -2233,7 +2233,7 @@ const LIVE_DIRECT_SITES = [
   { id: "animerco", label: "ANIMERCO", domains: ["https://jet.animerco.org", "https://gat.animerco.org", "https://eva.animerco.org"], search: "/?s={q}" },
   { id: "faselhd", label: "FASELHD", domains: ["https://web12306x.faselhdx.life", "https://web11118x.faselhdx.life"], search: "/?s={q}" },
   { id: "egyseed", label: "EGYSEED", domains: ["https://egyseed.org"], search: "/?s={q}" },
-  { id: "shooflive", label: "SHOOFLIVE", domains: ["https://shooflive.watch"], search: "/?s={q}" },
+  { id: "shooflive", label: "SHOOFLIVE", domains: ["https://shooflive.vip", "https://shooflive.watch"], search: "/?s={q}" },
 ];
 
 // Order titles with Arabic first for Arabic CMS sites so non-English shows
@@ -2971,9 +2971,9 @@ async function handleStreamInner(type, rawId, dataBase, respondAndCache, onProgr
     targetUrl = slug.startsWith("http") ? slug : `https://egybeest.com/${slug}`;
   } else if (baseId.startsWith("shooflive_")) {
     const slug = decodeURIComponent(baseId.slice(10).replace(/~([0-9a-fA-F]{2})/g, "%$1")).replace(/__/g, "/").replace(/^\/+/, "");
-    targetUrl = slug.startsWith("http") ? slug : `https://shooflive.watch/${slug}`;
+    targetUrl = slug.startsWith("http") ? slug : `https://shooflive.vip/${slug}`;
     if (!meta) {
-      const page = await fetchTextSafe(targetUrl, "https://shooflive.watch/", 4500);
+      const page = await fetchTextSafe(targetUrl, "https://shooflive.vip/", 4500);
       if (page && page.text) {
         const rawTitle = (page.text.match(/<h1[^>]*>([\s\S]*?)<\/h1>/i)?.[1] || page.text.match(/<title>([\s\S]*?)<\/title>/i)?.[1] || "")
           .replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
@@ -3382,9 +3382,9 @@ export default {
           const cfg = SHOOFLIVE_CATALOGS[catId];
           const perPage = cfg.isMovie ? 50 : 45;
           const page = Math.floor(Number(skip || 0) / perPage) + 1;
-          const r = await fetchTextSafe(`https://shooflive.watch${cfg.path}${page > 1 ? `page/${page}/` : ""}`, "https://shooflive.watch/", 5000);
+          const r = await fetchTextSafe(`https://shooflive.vip${cfg.path}${page > 1 ? `page/${page}/` : ""}`, "https://shooflive.vip/", 5000);
           if (r && r.text) {
-            const baseOrigin = new URL(r.url || "https://shooflive.watch").origin;
+            const baseOrigin = new URL(r.url || "https://shooflive.vip").origin;
             const metas = [];
             const seen = new Set();
             for (const m of r.text.matchAll(/<article\b[^>]*>([\s\S]*?)<\/article>/gi)) {
@@ -3545,10 +3545,10 @@ export default {
         }
         if (!data && /^shooflive_/i.test(decodedId)) {
           const slug = decodeURIComponent(decodedId.slice(10).replace(/~([0-9a-fA-F]{2})/g, "%$1")).replace(/__/g, "/").replace(/^\/+/, "");
-          const pageUrl = slug.startsWith("http") ? slug : `https://shooflive.watch/${slug}`;
-          const pr = await fetchTextSafe(pageUrl, "https://shooflive.watch/", 5000);
+          const pageUrl = slug.startsWith("http") ? slug : `https://shooflive.vip/${slug}`;
+          const pr = await fetchTextSafe(pageUrl, "https://shooflive.vip/", 5000);
           if (pr && pr.text) {
-            const baseOrigin = new URL(pr.url || "https://shooflive.watch").origin;
+            const baseOrigin = new URL(pr.url || "https://shooflive.vip").origin;
             const title = (pr.text.match(/<h1[^>]*>([\s\S]*?)<\/h1>/i)?.[1] || pr.text.match(/<title>([\s\S]*?)<\/title>/i)?.[1] || slug)
               .replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
             let rawPoster =

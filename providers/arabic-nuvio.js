@@ -102,7 +102,7 @@ var DIRECT_CMS_SITES = [
   { label: "Animerco", domains: ["https://jet.animerco.org", "https://gat.animerco.org", "https://eva.animerco.org"], search: "/?s={q}", prio: 79 },
   { label: "FaselHD", domains: ["https://web12306x.faselhdx.life", "https://web11118x.faselhdx.life"], search: "/?s={q}", prio: 86 },
   { label: "EgySeed", domains: ["https://egyseed.org"], search: "/?s={q}", prio: 84 },
-  { label: "ShoofLive", domains: ["https://shooflive.vip", "https://shooflive.watch"], search: "/?s={q}", prio: 85 }
+  { label: "ShoofLive", domains: ["https://shooflive.vip", "https://shooflive.watch"], search: "/search/?keywords={q}", prio: 85 }
 ];
 
 // Quick fallback sites queried only if Tier 1 + Worker + VixSrc return 0 streams.
@@ -1657,8 +1657,8 @@ async function resolveGenericArabicSite(site, parsed, metaInfo) {
       }
     }
     var html = pr.text;
-    // Follow /watch/ or ?do=watch sub-page if present (MySeed, Aflaam, 3isk, Shahid4U...)
-    var wLinkM = html.match(/<a[^>]*href=["'](https?:\/\/[^"']*\/watch\/[^"'?#]*|[^"']*do=watch[^"']*)["']/i);
+    // Follow /watch/, /servers/, or ?do=watch sub-page if present (MySeed, Aflaam, 3isk, Shahid4U, ShoofLive...)
+    var wLinkM = html.match(/<a[^>]*href=["'](https?:\/\/[^"']*\/(?:watch|servers)\/[^"'?#]*|[^"']*do=watch[^"']*)["']/i);
     if (wLinkM && wLinkM[1]) {
       var wUrl = absUrl(wLinkM[1], pageUrl);
       if (wUrl && wUrl !== pageUrl) {

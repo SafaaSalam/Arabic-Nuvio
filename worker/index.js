@@ -1422,7 +1422,7 @@ async function resolveLiveStreamsFromPage(pageUrl, labelPrefix) {
     found = await resolveEgybeestStreams(html, finalUrl, pageCookie);
   } else if (html.includes("data-watch-token") && html.includes("mz_watch_player")) {
     found = await resolveEgySeedStreams(html, finalUrl);
-  } else if (/shooof\.online\/play\//i.test(html)) {
+  } else if (/shooof\.online\/(?:play|albaplayer)\//i.test(html)) {
     found = await resolveShoofliveStreams(html, finalUrl);
   } else if (html.includes("data-watch-url") || html.includes("go.php?id=")) {
     found = await resolveEshqStreams(html, finalUrl);
@@ -1430,9 +1430,9 @@ async function resolveLiveStreamsFromPage(pageUrl, labelPrefix) {
     found = await resolve3iskkStreams(html, finalUrl);
   }
 
-  // 2. Follow /watch/ sub-page (EgyBeest, EgySeed, MySeed, Aflaam, Akwam, Al3sk ?do=watch)
+  // 2. Follow /watch/ or /servers/ sub-page (EgyBeest, EgySeed, MySeed, Aflaam, Akwam, ShoofLive, Al3sk ?do=watch)
   if (found.length === 0) {
-    const watchLinkM = html.match(/<a[^>]*href=["'](https?:\/\/[^"']*\/watch\/[^"'?#]*|[^"']*do=watch[^"']*)["']/i) ||
+    const watchLinkM = html.match(/<a[^>]*href=["'](https?:\/\/[^"']*\/(?:watch|servers)\/[^"'?#]*|[^"']*do=watch[^"']*)["']/i) ||
                        html.match(/<a[^>]*href=["']([^"']+)["'][^>]*class=["'][^"']*(?:watch_player|xtgo|link-show)[^"']*["']/i);
     if (watchLinkM && watchLinkM[1]) {
       const normalizedWatch = watchLinkM[1].replace(/([^:])\/\/watch\//i, "$1/watch/");
@@ -1446,6 +1446,8 @@ async function resolveLiveStreamsFromPage(pageUrl, labelPrefix) {
             found = await resolveEgySeedStreams(wPage.text, wPage.url);
           } else if (wPage.text.includes("get__watch__server") || wPage.text.includes("data-qu=")) {
             found = await resolveMySeedStreams(wPage.text, wPage.url);
+          } else if (/shooof\.online\/(?:play|albaplayer)\//i.test(wPage.text)) {
+            found = await resolveShoofliveStreams(wPage.text, wPage.url);
           }
           html = `${wPage.text}\n${html}`;
           finalUrl = wPage.url;
@@ -2233,7 +2235,7 @@ const LIVE_DIRECT_SITES = [
   { id: "animerco", label: "ANIMERCO", domains: ["https://jet.animerco.org", "https://gat.animerco.org", "https://eva.animerco.org"], search: "/?s={q}" },
   { id: "faselhd", label: "FASELHD", domains: ["https://web12306x.faselhdx.life", "https://web11118x.faselhdx.life"], search: "/?s={q}" },
   { id: "egyseed", label: "EGYSEED", domains: ["https://egyseed.org"], search: "/?s={q}" },
-  { id: "shooflive", label: "SHOOFLIVE", domains: ["https://shooflive.vip", "https://shooflive.watch"], search: "/?s={q}" },
+  { id: "shooflive", label: "SHOOFLIVE", domains: ["https://shooflive.vip", "https://shooflive.watch"], search: "/search/?keywords={q}" },
 ];
 
 // Order titles with Arabic first for Arabic CMS sites so non-English shows

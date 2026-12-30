@@ -8,7 +8,7 @@
  */
 
 var DEFAULT_MAIN_URL = "https://akwam.ss";
-var FALLBACK_URLS = ["https://akwam.ss", "https://akwam.live"];
+var FALLBACK_URLS = ["https://akwam.ss"];
 var DOMAIN_CACHE = null;
 var DOMAIN_PROBED = false;
 var DEFAULT_TMDB_API_KEY = "8265bd1679663a7ea12ac168da84d2e8";

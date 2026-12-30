@@ -299,6 +299,33 @@ function cleanEpisodeTitle(title) {
     .trim();
 }
 
+const JUNK_CATALOG_NAME_RE = /^(?:moviesdrive|bollyflix|akwam|mycima|wecima|faselhd|topcinema|shahid4u|cimaclub|aflaam|alooytv|lodynet|krmzy|eseek|anime4up|animerco|witanime|qdrama|myseed|egybeest|egyseed|egybet|shooflive|home|movies|series|all|search|login|register|contact|dmca|privacy|terms|page\s*\d*)$/i;
+const SPORTS_HIGHLIGHT_RE = /\b(?:highlights?|full\s*match|extended\s*highlights?|\bvs\.?\s+\w+.*\d{4}|premier\s*league|la\s*liga|serie\s*a|champions\s*league|europa\s*league|motd|match\s*of\s*the\s*day)\b/i;
+
+function isJunkCatalogItem(item) {
+  if (!item || !item.id || !item.name) return true;
+  const name = String(item.name).trim();
+  if (name.length < 2) return true;
+  if (JUNK_CATALOG_NAME_RE.test(name)) return true;
+  // Filter football/sports highlight clips out of Movies & Series discovery/hero rows
+  if (!String(item.id).startsWith("replaymatch_") && SPORTS_HIGHLIGHT_RE.test(name) && /\b(?:20\d{2}|december|november|october|september|august|july|june|may|april|march|february|january)\b/i.test(name)) {
+    return true;
+  }
+  return false;
+}
+
+function sanitizeDisplayTitle(raw) {
+  let s = String(raw || "").trim();
+  if (!s) return "";
+  // Drop bracketed language/quality junk e.g. [Hindi – English], (Dual Audio), [1080p]
+  s = s.replace(/\s*[\[\(](?:[^\]\)]*(?:hindi|english|urdu|tamil|telugu|dual\s*audio|multi\s*audio|sub|dub|web-?dl|webrip|bluray|brrip|hdrip|hdtv|hevc|x264|x265|aac|1080p|720p|480p|2160p|4k|uhd)[^\]\)]*)[\]\)]/gi, " ");
+  // Strip Arabic SEO wrappers
+  s = s.replace(/(?:^|\s)(?:مشاهدة|مشاهده|ومشاهدة|ومشاهده|تحميل|وتحميل|فيلم|فلم|افلام|أفلام|مسلسل|انمي|أنمي|برنامج|مترجم|مترجمة|مترجمه|مدبلج|مدبلجة|مدبلجه|اون\s*لاين|أون\s*لاين|كامل|كاملة|كامله|بجودة|بجوده|جودة|جوده|عالية|عاليه|حصريا|حصرياً|نسخة|نسخه)(?=$|\s)/gi, " ");
+  // Remove trailing dangling open brackets/parens and stray punctuation
+  s = s.replace(/[\(\[\{]+\s*$/, "").replace(/\s*[-–—:|\/•]+\s*$/, "").replace(/\s+/g, " ").trim();
+  return s || String(raw || "").trim();
+}
+
 function upsertSeriesEpisode(seriesStore, sourcePrefix, item, episodeUrl) {
   const epInfo = extractEpisodeMetadata(item.slug || item.name);
   const slug = item.slug || cleanEpisodeTitle(String(item.name)).replace(/\s+/g, "-");
@@ -1622,11 +1649,18 @@ async function main() {
     const perSource = {};
     for (const r of rowItems.values()) {
       const before = r.metas.length;
-      r.metas = r.metas.filter((m) => {
-        const ok = isPlayableItem(m, playable);
-        if (!ok && m && m.id) { const p = String(m.id).split("_")[0]; perSource[p] = (perSource[p] || 0) + 1; }
-        return ok;
-      });
+      r.metas = r.metas
+        .filter((m) => {
+          if (isJunkCatalogItem(m)) return false;
+          const ok = isPlayableItem(m, playable);
+          if (!ok && m && m.id) { const p = String(m.id).split("_")[0]; perSource[p] = (perSource[p] || 0) + 1; }
+          return ok;
+        })
+        .map((m) => {
+          const cleaned = sanitizeDisplayTitle(m.name);
+          if (cleaned && cleaned !== m.name) return Object.assign({}, m, { name: cleaned });
+          return m;
+        });
       hidden += before - r.metas.length;
     }
     console.log(`   🚫 Hidden ${hidden} catalog items without playable streams ${JSON.stringify(perSource)}`);

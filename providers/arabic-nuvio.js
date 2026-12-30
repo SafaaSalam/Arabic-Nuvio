@@ -906,6 +906,19 @@ async function resolveTmdbMetadata(parsed) {
       out.arabicTitle = hitAr.title || hitAr.name || null;
       addTitle(out.arabicTitle);
     }
+    // Fallback to Cinemeta if TMDB returned no titles for this IMDb ID
+    if (out.titles.length === 0) {
+      var cmType = parsed.type === "movie" ? "movie" : "series";
+      var cm = await safeJsonFetch("https://v3-cinemeta.strem.io/meta/" + cmType + "/" + encodeURIComponent(out.imdbId) + ".json", { timeoutMs: 3000 });
+      if (cm && cm.meta && cm.meta.name) {
+        out.originalTitle = out.originalTitle || String(cm.meta.name).trim();
+        addTitle(cm.meta.name);
+        if (!out.year && cm.meta.releaseInfo) {
+          var cmYm = String(cm.meta.releaseInfo).match(/\b((?:19|20)\d{2})\b/);
+          if (cmYm) out.year = cmYm[1];
+        }
+      }
+    }
     return saveMeta(out);
   }
   var tvdbM = id.match(/^tvdb:(\d+)$/i);
@@ -936,6 +949,25 @@ async function resolveTmdbMetadata(parsed) {
     if (out.tmdbId) {
       var tvdbExt = await safeJsonFetch("https://api.themoviedb.org/3/" + epType + "/" + out.tmdbId + "/external_ids?api_key=" + key, { timeoutMs: 3000 });
       if (tvdbExt && tvdbExt.imdb_id) out.imdbId = String(tvdbExt.imdb_id).toLowerCase();
+    }
+    // Fallback when TMDB has no mapping for a TVDB ID (e.g. Xperience + TVDB setups on Android)
+    if (!out.tmdbId && out.titles.length === 0) {
+      var tvdbMeta = await safeJsonFetch(getWorkerBase() + "/meta/" + parsed.stremioType + "/" + encodeURIComponent(id) + ".json", { timeoutMs: 3000 });
+      if (tvdbMeta && tvdbMeta.meta) {
+        if (tvdbMeta.meta.imdb_id && /^tt\d+$/i.test(String(tvdbMeta.meta.imdb_id))) {
+          out.imdbId = String(tvdbMeta.meta.imdb_id).toLowerCase();
+        }
+        if (tvdbMeta.meta.name) addTitle(stripBoilerplateTitle(tvdbMeta.meta.name) || tvdbMeta.meta.name);
+        if (!out.year && tvdbMeta.meta.releaseInfo) {
+          var tYm = String(tvdbMeta.meta.releaseInfo).match(/\b((?:19|20)\d{2})\b/);
+          if (tYm) out.year = tYm[1];
+        }
+      }
+      if (out.titles.length === 0 && out.imdbId) {
+        var tvdbCmType = parsed.type === "movie" ? "movie" : "series";
+        var tvdbCm = await safeJsonFetch("https://v3-cinemeta.strem.io/meta/" + tvdbCmType + "/" + encodeURIComponent(out.imdbId) + ".json", { timeoutMs: 2800 });
+        if (tvdbCm && tvdbCm.meta && tvdbCm.meta.name) addTitle(tvdbCm.meta.name);
+      }
     }
     return saveMeta(out);
   }

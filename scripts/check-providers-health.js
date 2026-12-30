@@ -31,6 +31,7 @@ const PROVIDER_CATEGORIES = {
   qdrama: "asian",
   lodynet: "asian",
   alooytv: "arabic_tv",
+  bristege: "arabic_tv",
   myseed: "arabic_tv",
 };
 

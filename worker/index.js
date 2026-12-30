@@ -2274,6 +2274,7 @@ const LIVE_DIRECT_SITES = [
   { id: "faselhd", label: "FASELHD", domains: ["https://web12306x.faselhdx.life", "https://web11118x.faselhdx.life"], search: "/?s={q}" },
   { id: "egyseed", label: "EGYSEED", domains: ["https://egyseed.org"], search: "/?s={q}" },
   { id: "shooflive", label: "SHOOFLIVE", domains: ["https://shooflive.vip", "https://shooflive.watch"], search: "/search/?keywords={q}" },
+  { id: "bristege", label: "BRISTEGE", domains: ["https://brsteej.space", "https://brstej.cam"], search: "/search.php?keywords={q}" },
 ];
 
 // Order titles with Arabic first for Arabic CMS sites so non-English shows
@@ -2717,6 +2718,7 @@ function detectSourceProvider(baseId, meta, targetUrl) {
     [/3shq|3isk|eshq|al3sk/i, "3isk"],
     [/akwam|ak\.sv/i, "akwam"],
     [/alooy|ilooy|fitnur\.com\/alooy/i, "alooytv"],
+    [/brstee?j|bristeg/i, "bristege"],
     [/q-drama/i, "qdrama"],
     [/krmz/i, "krmzy"],
     [/myseed/i, "myseed"],
@@ -2739,6 +2741,7 @@ function detectSourceProvider(baseId, meta, targetUrl) {
 const PREFIX_BASES = {
   myseed: "https://m.myseed.tv",
   akwam: "https://akwam.ss",
+  bristege: "https://brsteej.space",
   "3isk": "https://3shq.net",
   qdrama: "https://hd.q-drama.com",
   lodynet: "https://lodynet.watch",

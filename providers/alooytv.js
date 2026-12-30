@@ -10,13 +10,14 @@
 var GATEWAY_URL = "https://ilooytv.ink/";
 var FALLBACK_GATEWAY_URL = "https://fitnur.com/alooytv";
 var FALLBACK_DOMAIN = "https://af.ilooytv.cc";
-var DEFAULT_MAIN_URL = "https://ar.alooytv18.xyz";
-var FALLBACK_URLS = ["https://af.ilooytv.cc", "https://ah.alooytv18.xyz"];
+var DEFAULT_MAIN_URL = "https://as.alooytv18.xyz";
+var FALLBACK_URLS = ["https://ar.alooytv18.xyz", "https://af.ilooytv.cc", "https://ah.alooytv18.xyz"];
 var DOMAIN_CACHE = null;
 var DOMAIN_PROBED = false;
 var DEFAULT_TMDB_API_KEY = "8265bd1679663a7ea12ac168da84d2e8";
 var PROVIDER_NAME = "AlooyTv";
-var USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36";
+// AlooyTV serves dead eg-tube.com links to desktop UAs and live vid*.zxhjuhgth1.xyz MP4s to mobile UAs.
+var USER_AGENT = "Mozilla/5.0 (Linux; Android 13; SM-S918B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36";
 
 function getSettings() {
   var s = (typeof globalThis !== "undefined" && globalThis.SCRAPER_SETTINGS) ? globalThis.SCRAPER_SETTINGS : {};
@@ -243,9 +244,10 @@ async function getStreams(tmdbId, mediaType, season, episode) {
     var watchUrl = null;
 
     if (targetInfo.customSlug) {
+      var cleanSlug = targetInfo.customSlug.replace(/^\/+|\/+$/g, "").replace(/^watch\//i, "");
       watchUrl = targetInfo.customSlug.indexOf("http") === 0
         ? targetInfo.customSlug
-        : (domain + "/watch/" + targetInfo.customSlug.replace(/^\/+|\/+$/g, "") + (targetInfo.customSlug.indexOf(".html") !== -1 ? "" : ".html"));
+        : (domain + "/watch/" + cleanSlug + (cleanSlug.indexOf(".html") !== -1 ? "" : ".html"));
     } else if (targetInfo.titles && targetInfo.titles.length > 0) {
       var searchHits = await Promise.all(targetInfo.titles.slice(0, 3).map(function (q) {
         return safeTextFetch(domain + "/search?q=" + encodeURIComponent(q), {
@@ -357,7 +359,7 @@ async function getStreams(tmdbId, mediaType, season, episode) {
         provider: "alooytv",
         type: isHls ? "hls" : "mp4",
         headers: safeHeaders({
-          "User-Agent": "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36",
+          "User-Agent": USER_AGENT,
           "Accept": "*/*",
           "Accept-Encoding": "identity",
           "Accept-Language": "ar-IQ,ar;q=0.9,en-US;q=0.8,en;q=0.7",

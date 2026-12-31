@@ -805,12 +805,12 @@
         "id": "folder-src_alooytv_series",
         "title": "AlooyTv — Series",
         "name": "AlooyTv — Series",
-        "coverImageUrl": "https://at.alooytv18.xyz/uploads/video_thumb/2027.jpg",
+        "coverImageUrl": "https://at.alooytv18.xyz/uploads/video_thumb/2015.jpg",
         "focusGifEnabled": true,
         "coverEmoji": "📺",
         "tileShape": "POSTER",
         "hideTitle": false,
-        "heroBackdropUrl": "https://at.alooytv18.xyz/uploads/video_thumb/2027.jpg",
+        "heroBackdropUrl": "https://at.alooytv18.xyz/uploads/video_thumb/2015.jpg",
         "titleLogoUrl": "https://fitnur.com/uploads/avatars/c5ae8dadf88bcea9549657ec451a1563.jpg",
         "sources": [
           {
@@ -1248,7 +1248,7 @@
     "id": "sports-replays-collection",
     "title": "Sports & Football Replays",
     "name": "Sports & Football Replays",
-    "backdropImageUrl": "https://fullmatchshows.com/wp-content/uploads/2024/12/Manchester-City-vs-Everton.jpg",
+    "backdropImageUrl": "https://fullmatchshows.com/wp-content/uploads/2024/12/Fulham-vs-Arsenal.jpg",
     "pinToTop": false,
     "focusGlowEnabled": true,
     "viewMode": "TABBED_GRID",
@@ -1258,12 +1258,12 @@
         "id": "folder-src_replaymatch_movies",
         "title": "FullMatchShows — Movies",
         "name": "FullMatchShows — Movies",
-        "coverImageUrl": "https://fullmatchshows.com/wp-content/uploads/2024/12/Manchester-City-vs-Everton.jpg",
+        "coverImageUrl": "https://fullmatchshows.com/wp-content/uploads/2024/12/Fulham-vs-Arsenal.jpg",
         "focusGifEnabled": true,
         "coverEmoji": "🎬",
         "tileShape": "POSTER",
         "hideTitle": false,
-        "heroBackdropUrl": "https://fullmatchshows.com/wp-content/uploads/2024/12/Manchester-City-vs-Everton.jpg",
+        "heroBackdropUrl": "https://fullmatchshows.com/wp-content/uploads/2024/12/Fulham-vs-Arsenal.jpg",
         "titleLogoUrl": "https://fullmatchshows.com/wp-content/uploads/2024/04/LOGOSASO.png",
         "sources": [
           {

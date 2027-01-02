@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2027-01-02T04:53:19.166Z",
+  "updatedAt": "2027-01-02T17:54:34.769Z",
   "sampleQuery": {
     "imdbId": "tt0816692",
     "tmdbId": "157336",
@@ -8,8 +8,8 @@
   },
   "summary": {
     "total": 27,
-    "healthy": 12,
-    "degraded": 13,
+    "healthy": 6,
+    "degraded": 19,
     "dead_domain": 2,
     "broken_scraper": 0
   },
@@ -22,7 +22,7 @@
       "file": "providers/3isk.js",
       "status": "healthy",
       "streams": 1,
-      "latencyMs": 5251,
+      "latencyMs": 4851,
       "domain": "https://3shq.net",
       "httpStatus": null,
       "reason": "Returned playable stream URL(s)"
@@ -30,14 +30,14 @@
     "aflaam": {
       "id": "aflaam",
       "category": "general",
-      "testedQuery": "Interstellar (157336)",
+      "testedQuery": "The Beekeeper (866398)",
       "file": "providers/aflaam.js",
-      "status": "healthy",
-      "streams": 2,
-      "latencyMs": 3779,
-      "domain": "https://aflaam.com",
-      "httpStatus": null,
-      "reason": "Returned playable stream URL(s)"
+      "status": "degraded",
+      "streams": 0,
+      "latencyMs": 18223,
+      "domain": "https://v3-cinemeta.strem.io",
+      "httpStatus": 200,
+      "reason": "Domain reachable (HTTP 200) but 0 streams returned (check selectors or catalog match)"
     },
     "aflamstream": {
       "id": "aflamstream",
@@ -46,7 +46,7 @@
       "file": "providers/aflamstream.js",
       "status": "degraded",
       "streams": 0,
-      "latencyMs": 7057,
+      "latencyMs": 2795,
       "domain": "https://aflamstream.com",
       "httpStatus": 200,
       "reason": "Domain reachable (HTTP 200) but 0 streams returned (check selectors or catalog match)"
@@ -58,7 +58,7 @@
       "file": "providers/aia2tv.js",
       "status": "healthy",
       "streams": 1,
-      "latencyMs": 7239,
+      "latencyMs": 7078,
       "domain": "https://ww2.asia2tv.pw",
       "httpStatus": null,
       "reason": "Returned playable stream URL(s)"
@@ -66,14 +66,14 @@
     "akwam": {
       "id": "akwam",
       "category": "general",
-      "testedQuery": "Interstellar (157336)",
+      "testedQuery": "The Beekeeper (866398)",
       "file": "providers/akwam.js",
-      "status": "healthy",
-      "streams": 6,
-      "latencyMs": 6896,
+      "status": "degraded",
+      "streams": 0,
+      "latencyMs": 9733,
       "domain": "https://akwam.ss",
-      "httpStatus": null,
-      "reason": "Returned playable stream URL(s)"
+      "httpStatus": 200,
+      "reason": "Domain reachable (HTTP 200) but 0 streams returned (check selectors or catalog match)"
     },
     "alooytv": {
       "id": "alooytv",
@@ -82,7 +82,7 @@
       "file": "providers/alooytv.js",
       "status": "healthy",
       "streams": 1,
-      "latencyMs": 2209,
+      "latencyMs": 2535,
       "domain": "https://ilooytv.ink",
       "httpStatus": null,
       "reason": "Returned playable stream URL(s)"
@@ -94,7 +94,7 @@
       "file": "providers/anime4up.js",
       "status": "degraded",
       "streams": 0,
-      "latencyMs": 2937,
+      "latencyMs": 1773,
       "domain": "https://animee4up.com",
       "httpStatus": 403,
       "reason": "Domain reachable (HTTP 403, likely WAF/geo-block)"
@@ -106,7 +106,7 @@
       "file": "providers/animerco.js",
       "status": "degraded",
       "streams": 0,
-      "latencyMs": 2932,
+      "latencyMs": 915,
       "domain": "https://jet.animerco.org",
       "httpStatus": 403,
       "reason": "Domain reachable (HTTP 403, likely WAF/geo-block)"
@@ -118,7 +118,7 @@
       "file": "providers/bristege.js",
       "status": "degraded",
       "streams": 0,
-      "latencyMs": 3654,
+      "latencyMs": 4572,
       "domain": "https://brsteej.space",
       "httpStatus": 200,
       "reason": "Domain reachable (HTTP 200) but 0 streams returned (check selectors or catalog match)"
@@ -130,7 +130,7 @@
       "file": "providers/cee.js",
       "status": "dead_domain",
       "streams": 0,
-      "latencyMs": 18079,
+      "latencyMs": 18162,
       "domain": "https://cee.buzz",
       "httpStatus": 0,
       "reason": "All domains unreachable: https://cee.buzz (timeout)"
@@ -142,7 +142,7 @@
       "file": "providers/cimaclub.js",
       "status": "degraded",
       "streams": 0,
-      "latencyMs": 7435,
+      "latencyMs": 8531,
       "domain": "https://w.cimacub.com",
       "httpStatus": 200,
       "reason": "Domain reachable (HTTP 200) but 0 streams returned (check selectors or catalog match)"
@@ -150,14 +150,14 @@
     "cinebymom": {
       "id": "cinebymom",
       "category": "general",
-      "testedQuery": "Interstellar (157336)",
+      "testedQuery": "The Beekeeper (866398)",
       "file": "providers/cinebymom.js",
-      "status": "healthy",
-      "streams": 1,
-      "latencyMs": 435,
+      "status": "degraded",
+      "streams": 0,
+      "latencyMs": 757,
       "domain": "https://cineby.mom",
-      "httpStatus": null,
-      "reason": "Returned playable stream URL(s)"
+      "httpStatus": 200,
+      "reason": "Domain reachable (HTTP 200) but 0 streams returned (check selectors or catalog match)"
     },
     "cinemana": {
       "id": "cinemana",
@@ -166,7 +166,7 @@
       "file": "providers/cinemana.js",
       "status": "dead_domain",
       "streams": 0,
-      "latencyMs": 18032,
+      "latencyMs": 18039,
       "domain": "https://cinemana.shabakaty.cc",
       "httpStatus": 0,
       "reason": "All domains unreachable: https://cinemana.shabakaty.cc (timeout)"
@@ -178,7 +178,7 @@
       "file": "providers/egybeest.js",
       "status": "degraded",
       "streams": 0,
-      "latencyMs": 370,
+      "latencyMs": 274,
       "domain": "https://egybeest.com",
       "httpStatus": 403,
       "reason": "Domain reachable (HTTP 403, likely WAF/geo-block)"
@@ -190,7 +190,7 @@
       "file": "providers/egybet.js",
       "status": "healthy",
       "streams": 6,
-      "latencyMs": 2945,
+      "latencyMs": 3092,
       "domain": "https://egybesttv.net",
       "httpStatus": null,
       "reason": "Returned playable stream URL(s)"
@@ -202,7 +202,7 @@
       "file": "providers/eseek.js",
       "status": "healthy",
       "streams": 7,
-      "latencyMs": 2784,
+      "latencyMs": 3426,
       "domain": "https://qeseh.net",
       "httpStatus": null,
       "reason": "Returned playable stream URL(s)"
@@ -214,7 +214,7 @@
       "file": "providers/faselhd.js",
       "status": "degraded",
       "streams": 0,
-      "latencyMs": 10576,
+      "latencyMs": 7504,
       "domain": "https://web12306x.faselhdx.life",
       "httpStatus": 429,
       "reason": "Domain reachable (HTTP 429, likely WAF/geo-block)"
@@ -226,7 +226,7 @@
       "file": "providers/faselhd2.js",
       "status": "degraded",
       "streams": 0,
-      "latencyMs": 9151,
+      "latencyMs": 6454,
       "domain": "https://web12306x.faselhdx.life",
       "httpStatus": 429,
       "reason": "Domain reachable (HTTP 429, likely WAF/geo-block)"
@@ -234,26 +234,26 @@
     "flixmomo": {
       "id": "flixmomo",
       "category": "general",
-      "testedQuery": "Interstellar (157336)",
+      "testedQuery": "The Beekeeper (866398)",
       "file": "providers/flixmomo.js",
-      "status": "healthy",
-      "streams": 1,
-      "latencyMs": 754,
+      "status": "degraded",
+      "streams": 0,
+      "latencyMs": 1619,
       "domain": "https://flixmomo.city",
-      "httpStatus": null,
-      "reason": "Returned playable stream URL(s)"
+      "httpStatus": 200,
+      "reason": "Domain reachable (HTTP 200) but 0 streams returned (check selectors or catalog match)"
     },
     "krmzy": {
       "id": "krmzy",
       "category": "turkish",
-      "testedQuery": "Uzak Sehir (274556)",
+      "testedQuery": "Kurulus: Osman (95594)",
       "file": "providers/krmzy.js",
-      "status": "healthy",
-      "streams": 7,
-      "latencyMs": 2010,
+      "status": "degraded",
+      "streams": 0,
+      "latencyMs": 4188,
       "domain": "https://krmzi.org",
-      "httpStatus": null,
-      "reason": "Returned playable stream URL(s)"
+      "httpStatus": 200,
+      "reason": "Domain reachable (HTTP 200) but 0 streams returned (check selectors or catalog match)"
     },
     "lodynet": {
       "id": "lodynet",
@@ -262,7 +262,7 @@
       "file": "providers/lodynet.js",
       "status": "degraded",
       "streams": 0,
-      "latencyMs": 7338,
+      "latencyMs": 8212,
       "domain": "https://lodynet.watch",
       "httpStatus": 200,
       "reason": "Domain reachable (HTTP 200) but 0 streams returned (check selectors or catalog match)"
@@ -274,10 +274,10 @@
       "file": "providers/mycima.js",
       "status": "degraded",
       "streams": 0,
-      "latencyMs": 12448,
+      "latencyMs": 1208,
       "domain": "https://mycima.business",
-      "httpStatus": 200,
-      "reason": "Domain reachable (HTTP 200) but 0 streams returned (check selectors or catalog match)"
+      "httpStatus": 403,
+      "reason": "Domain reachable (HTTP 403, likely WAF/geo-block)"
     },
     "myseed": {
       "id": "myseed",
@@ -286,7 +286,7 @@
       "file": "providers/myseed.js",
       "status": "healthy",
       "streams": 1,
-      "latencyMs": 6531,
+      "latencyMs": 6563,
       "domain": "https://m.myseed.tv",
       "httpStatus": null,
       "reason": "Returned playable stream URL(s)"
@@ -298,7 +298,7 @@
       "file": "providers/qdrama.js",
       "status": "degraded",
       "streams": 0,
-      "latencyMs": 1188,
+      "latencyMs": 857,
       "domain": "https://w4.q-drama.com",
       "httpStatus": 403,
       "reason": "Domain reachable (HTTP 403, likely WAF/geo-block)"
@@ -306,14 +306,14 @@
     "ramoflix": {
       "id": "ramoflix",
       "category": "general",
-      "testedQuery": "Interstellar (157336)",
+      "testedQuery": "The Beekeeper (866398)",
       "file": "providers/ramoflix.js",
-      "status": "healthy",
-      "streams": 1,
-      "latencyMs": 2691,
+      "status": "degraded",
+      "streams": 0,
+      "latencyMs": 5003,
       "domain": "https://ramoflix.org",
-      "httpStatus": null,
-      "reason": "Returned playable stream URL(s)"
+      "httpStatus": 200,
+      "reason": "Domain reachable (HTTP 200) but 0 streams returned (check selectors or catalog match)"
     },
     "shahid4u": {
       "id": "shahid4u",
@@ -322,7 +322,7 @@
       "file": "providers/shahid4u.js",
       "status": "degraded",
       "streams": 0,
-      "latencyMs": 774,
+      "latencyMs": 893,
       "domain": "https://sheed4u.net",
       "httpStatus": 403,
       "reason": "Domain reachable (HTTP 403, likely WAF/geo-block)"
@@ -334,7 +334,7 @@
       "file": "providers/topcinema.js",
       "status": "degraded",
       "streams": 0,
-      "latencyMs": 6315,
+      "latencyMs": 9046,
       "domain": "https://topcineema.info",
       "httpStatus": 200,
       "reason": "Domain reachable (HTTP 200) but 0 streams returned (check selectors or catalog match)"
